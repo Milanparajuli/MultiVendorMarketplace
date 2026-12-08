@@ -1,0 +1,19 @@
+# Local development against infra/docker-compose.yml (Postgres on localhost:5433, services on localhost).
+# The keys below are defaults for the variables that application.yaml requires; a real environment
+# variable with the same name still wins. Secrets are never defaulted: export them from server/.env.
+SUPPORT_EMAIL: acc@xyz.com
+AUTH_URL: http://localhost:8081
+VENDOR_URL: http://localhost:8082
+CATALOG_URL: http://localhost:8083
+INVENTORY_URL: http://localhost:8084
+DEVICE_URL: http://localhost:8085
+GATEWAY_ALLOWED_ORIGINS: http://localhost:3000
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.multivendor.marketplace: DEBUG

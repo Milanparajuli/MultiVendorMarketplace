@@ -1,0 +1,130 @@
+# Public API gateway. This file holds what is true in every environment; service URLs have no default here:
+# application-<local|development|uat|production>.yaml or the environment supplies them.
+# Routes only the public API of each service; /internal/** and service actuators are never
+# routed, so they are reachable only on the private service network.
+server:
+  port: ${GATEWAY_PORT:8088}
+  shutdown: graceful
+  forward-headers-strategy: native
+  error:
+    whitelabel:
+      enabled: false
+
+spring:
+  application:
+    name: gateway-service
+  threads:
+    virtual:
+      enabled: true
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: auth
+              uri: ${AUTH_URL}
+              predicates:
+                - Path=/api/v1/auth/**,/api/v1/users/**,/api/v1/admin/users/**
+            - id: vendor
+              uri: ${VENDOR_URL}
+              predicates:
+                - Path=/api/v1/vendors/**,/api/v1/stores/**,/api/v1/admin/vendors/**
+            - id: catalog
+              uri: ${CATALOG_URL}
+              predicates:
+                - Path=/api/v1/products/**,/api/v1/categories/**,/api/v1/catalog/**,/api/v1/admin/catalog/**
+            - id: inventory
+              uri: ${INVENTORY_URL}
+              predicates:
+                - Path=/api/v1/inventory/**
+            - id: device
+              uri: ${DEVICE_URL}
+              predicates:
+                - Path=/api/v1/devices/**,/api/v1/admin/devices/**
+            # Only the public API description is reachable; the internal one stays on the service network.
+            - id: auth-service-docs
+              uri: ${AUTH_URL}
+              predicates:
+                - Path=/docs/auth-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
+            - id: vendor-service-docs
+              uri: ${VENDOR_URL}
+              predicates:
+                - Path=/docs/vendor-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
+            - id: catalog-service-docs
+              uri: ${CATALOG_URL}
+              predicates:
+                - Path=/docs/catalog-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
+            - id: inventory-service-docs
+              uri: ${INVENTORY_URL}
+              predicates:
+                - Path=/docs/inventory-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
+            - id: device-service-docs
+              uri: ${DEVICE_URL}
+              predicates:
+                - Path=/docs/device-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 15s
+
+mvm:
+  http:
+    max-request-size: 1MB
+  support:
+    contact-email: ${SUPPORT_EMAIL}
+  api-docs:
+    # The gateway has no API of its own; it only shows the services' documents.
+    service-groups: false
+  gateway:
+    allowed-origins: ${GATEWAY_ALLOWED_ORIGINS}
+    auth-rate-limit: ${GATEWAY_AUTH_RATE_LIMIT:20}
+    auth-rate-window: 1m
+
+# API documentation: one Swagger UI at /docs listing every service's public API. Disabled in production.
+springdoc:
+  swagger-ui:
+    path: /docs
+    urls-primary-name: catalog-service
+    urls:
+      - name: auth-service
+        url: /docs/auth-service/v3/api-docs/public
+      - name: vendor-service
+        url: /docs/vendor-service/v3/api-docs/public
+      - name: catalog-service
+        url: /docs/catalog-service/v3/api-docs/public
+      - name: inventory-service
+        url: /docs/inventory-service/v3/api-docs/public
+      - name: device-service
+        url: /docs/device-service/v3/api-docs/public
+    try-it-out-enabled: true
+    persist-authorization: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  pattern:
+    correlation: "[%X{traceId:-}] "
