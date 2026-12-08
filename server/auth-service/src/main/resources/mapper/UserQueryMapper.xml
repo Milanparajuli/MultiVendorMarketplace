@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.multivendor.marketplace.auth.user.UserQueryMapper">
+
+    <resultMap id="userRow" type="com.multivendor.marketplace.auth.user.UserRow">
+        <constructor>
+            <arg name="id" column="id" javaType="java.util.UUID"/>
+            <arg name="email" column="email" javaType="string"/>
+            <arg name="phone" column="phone" javaType="string"/>
+            <arg name="fullName" column="full_name" javaType="string"/>
+            <arg name="status" column="status" javaType="com.multivendor.marketplace.auth.user.UserStatus"/>
+            <arg name="roles" column="roles" javaType="java.util.List"
+                 typeHandler="com.multivendor.marketplace.common.data.mybatis.StringListTypeHandler"/>
+            <arg name="lastLoginAt" column="last_login_at" javaType="java.time.Instant"/>
+            <arg name="createdAt" column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="filters">
+        <where>
+            <if test="pattern != null">
+                (u.email ilike #{pattern} escape '\' or u.full_name ilike #{pattern} escape '\')
+            </if>
+            <if test="status != null">and u.status = #{status}</if>
+            <if test="role != null">
+                and exists (select 1 from user_roles fr where fr.user_id = u.id and fr.role = #{role})
+            </if>
+        </where>
+    </sql>
+
+    <select id="search" resultMap="userRow">
+        select u.id, u.email, u.phone, u.full_name, u.status, u.last_login_at, u.created_at,
+               coalesce((select array_agg(r.role order by r.role) from user_roles r where r.user_id = u.id),
+                        '{}'::varchar[]) as roles
+        from users u
+        <include refid="filters"/>
+        order by
+        <choose>
+            <when test="page.sortProperty == 'email'">u.email</when>
+            <when test="page.sortProperty == 'fullName'">u.full_name</when>
+            <when test="page.sortProperty == 'lastLoginAt'">u.last_login_at</when>
+            <otherwise>u.created_at</otherwise>
+        </choose>
+        <choose>
+            <when test="page.descending">desc nulls last, u.id desc</when>
+            <otherwise>asc nulls last, u.id asc</otherwise>
+        </choose>
+        limit #{page.limit} offset #{page.offset}
+    </select>
+
+    <select id="count" resultType="long">
+        select count(*) from users u
+        <include refid="filters"/>
+    </select>
+</mapper>
