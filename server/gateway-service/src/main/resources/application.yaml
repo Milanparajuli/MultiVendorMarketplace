@@ -41,6 +41,10 @@ spring:
               uri: ${DEVICE_URL}
               predicates:
                 - Path=/api/v1/devices/**,/api/v1/admin/devices/**
+            - id: order
+              uri: ${ORDER_URL}
+              predicates:
+                - Path=/api/v1/addresses/**,/api/v1/cart/**,/api/v1/checkout/**,/api/v1/orders/**,/api/v1/sales/**,/api/v1/admin/orders/**,/api/v1/admin/coupons/**
             # Only the public API description is reachable; the internal one stays on the service network.
             - id: auth-service-docs
               uri: ${AUTH_URL}
@@ -74,6 +78,13 @@ spring:
               uri: ${DEVICE_URL}
               predicates:
                 - Path=/docs/device-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
+            - id: order-service-docs
+              uri: ${ORDER_URL}
+              predicates:
+                - Path=/docs/order-service/v3/api-docs/public
                 - Method=GET
               filters:
                 - StripPrefix=2
@@ -111,6 +122,8 @@ springdoc:
         url: /docs/inventory-service/v3/api-docs/public
       - name: device-service
         url: /docs/device-service/v3/api-docs/public
+      - name: order-service
+        url: /docs/order-service/v3/api-docs/public
     try-it-out-enabled: true
     persist-authorization: false
 

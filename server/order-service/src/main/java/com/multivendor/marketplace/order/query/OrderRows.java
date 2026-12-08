@@ -1,0 +1,28 @@
+package com.multivendor.marketplace.order.query;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+public final class OrderRows {
+
+    private OrderRows() {
+    }
+
+    /** A customer order in a list. {@code storeCount}: how many stores it was split into. */
+    public record OrderSummaryRow(UUID id, String orderNumber, String status, String paymentStatus, String paymentMethod,
+                                  BigDecimal totalPayable, int itemCount, int storeCount, String imageUrl, Instant placedAt) {
+    }
+
+    /** A customer order in the staff list. */
+    public record AdminOrderRow(UUID id, String orderNumber, UUID customerId, String status, String paymentStatus,
+                                String paymentMethod, BigDecimal totalPayable, BigDecimal verifiedPaid, BigDecimal refunded,
+                                int storeCount, Instant placedAt, Instant paymentDueAt) {
+    }
+
+    /** A vendor order in the vendor's list. {@code readyToShip}: accepted and, if prepaid, fully paid. */
+    public record SaleSummaryRow(UUID id, String orderNumber, String customerOrderNumber, String status, String paymentMethod,
+                                 boolean readyToShip, BigDecimal netAmount, int itemCount, Instant placedAt,
+                                 Instant acceptanceDueAt) {
+    }
+}

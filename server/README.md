@@ -16,10 +16,11 @@ and version. Nothing builds them together.
 | `catalog-service`   | 8083 | Categories, products, variants, moderation, public product search | `mvm_catalog` |
 | `inventory-service` | 8084 | Stock levels, movements, reservations, returns | `mvm_inventory` |
 | `device-service`    | 8085 | Each user's devices, sign-in history (incl. failed attempts), device sign-out, push tokens | `mvm_device` |
+| `order-service`     | 8086 | Addresses, cart, checkout (coupon split, stock hold), one order split per store, vendor accept/reject/dispatch, delivery proof, payment and acceptance deadlines | `mvm_order` |
 | `platform-commons`  | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, outbox/inbox, API docs | — |
 | `infra/`            | —    | Local Docker Compose stack and Postgres init | — |
 
-Planned next, following the same template: `order-service` (cart, checkout), `payment-service`,
+Planned next, following the same template: `payment-service`,
 `finance-service` (commission, earnings, settlement, ledger), `media-service`, `notification-service`.
 
 ## Profiles

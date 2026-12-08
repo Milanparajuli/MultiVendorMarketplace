@@ -1,0 +1,30 @@
+package com.multivendor.marketplace.order.query;
+
+import com.multivendor.marketplace.common.data.QueryPage;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** Read-only order lists. SQL in {@code resources/mapper/OrderQueryMapper.xml}. */
+@Mapper
+public interface OrderQueryMapper {
+
+    List<OrderRows.OrderSummaryRow> customerOrders(@Param("customerId") UUID customerId, @Param("afterAt") Instant afterAt,
+                                                   @Param("afterId") UUID afterId, @Param("limit") int limit);
+
+    List<OrderRows.SaleSummaryRow> vendorOrders(@Param("vendorId") UUID vendorId, @Param("status") String status,
+                                                @Param("page") QueryPage page);
+
+    long countVendorOrders(@Param("vendorId") UUID vendorId, @Param("status") String status);
+
+    List<OrderRows.AdminOrderRow> adminOrders(@Param("f") AdminFilter filter, @Param("page") QueryPage page);
+
+    long countAdminOrders(@Param("f") AdminFilter filter);
+
+    /** All optional. {@code orderNumber} matches exactly (HB-1001) or the customer part of a vendor number. */
+    record AdminFilter(String status, String paymentStatus, String orderNumber, UUID customerId, Instant from, Instant to) {
+    }
+}

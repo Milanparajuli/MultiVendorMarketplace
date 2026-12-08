@@ -1,0 +1,34 @@
+package com.multivendor.marketplace.order.client;
+
+import com.multivendor.marketplace.common.api.ApiResponse;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.service.annotation.GetExchange;
+import org.springframework.web.service.annotation.HttpExchange;
+import org.springframework.web.service.annotation.PostExchange;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+
+/** inventory-service's stock API (scopes inventory.reserve and inventory.read). */
+@HttpExchange("/internal/v1")
+public interface InventoryClient {
+
+    /** All lines or none; idempotent on reference. */
+    @PostExchange("/reservations")
+    ApiResponse<Object> reserve(@RequestBody ReserveRequest request);
+
+    @GetExchange("/stock")
+    ApiResponse<List<Availability>> availability(@RequestParam("variantIds") Collection<UUID> variantIds);
+
+    record ReserveRequest(String reference, Instant expiresAt, List<Line> lines) {
+    }
+
+    record Line(UUID variantId, int quantity) {
+    }
+
+    record Availability(UUID variantId, int available) {
+    }
+}

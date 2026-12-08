@@ -28,3 +28,4 @@ create_service_db mvm_vendor    mvm_vendor    "${VENDOR_DB_PASSWORD:?VENDOR_DB_P
 create_service_db mvm_catalog   mvm_catalog   "${CATALOG_DB_PASSWORD:?CATALOG_DB_PASSWORD is required}"
 create_service_db mvm_inventory mvm_inventory "${INVENTORY_DB_PASSWORD:?INVENTORY_DB_PASSWORD is required}"
 create_service_db mvm_device    mvm_device    "${DEVICE_DB_PASSWORD:?DEVICE_DB_PASSWORD is required}"
+create_service_db mvm_order     mvm_order     "${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD is required}"

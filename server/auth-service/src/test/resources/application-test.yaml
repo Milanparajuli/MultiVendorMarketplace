@@ -12,6 +12,8 @@ mvm:
         secret: test-inventory-service-secret-0123456789abcd
       device-service:
         secret: test-device-service-secret-0123456789abcdef0
+      order-service:
+        secret: test-order-service-secret-0123456789abcdef
       auth-service:
         secret: test-auth-service-secret-0123456789abcdef012
   internal-client:

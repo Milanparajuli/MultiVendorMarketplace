@@ -70,6 +70,9 @@ mvm:
       device-service:
         secret: ${DEVICE_SERVICE_CLIENT_SECRET}
         scopes: [ internal, auth.sessions.revoke ]
+      order-service:
+        secret: ${ORDER_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, vendor.read, catalog.read, inventory.reserve, inventory.read, events.deliver ]
       # auth-service itself, to deliver its own events (it fetches its token from itself like any service).
       auth-service:
         secret: ${AUTH_SERVICE_CLIENT_SECRET}

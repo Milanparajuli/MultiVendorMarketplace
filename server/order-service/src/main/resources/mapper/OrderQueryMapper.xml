@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- Read-side SQL. Only #{...} parameters; sorting through a fixed <choose>. -->
+<mapper namespace="com.multivendor.marketplace.order.query.OrderQueryMapper">
+
+    <select id="customerOrders" resultType="com.multivendor.marketplace.order.query.OrderRows$OrderSummaryRow">
+        select o.id, o.order_number, o.status, o.payment_status, o.payment_method, o.total_payable,
+               (select coalesce(sum(i.quantity), 0) from vendor_orders v join order_items i on i.vendor_order_id = v.id
+                 where v.customer_order_id = o.id) as item_count,
+               (select count(*) from vendor_orders v where v.customer_order_id = o.id) as store_count,
+               (select i.image_url from vendor_orders v join order_items i on i.vendor_order_id = v.id
+                 where v.customer_order_id = o.id order by v.order_number, i.product_title limit 1) as image_url,
+               o.placed_at
+        from customer_orders o
+        where o.customer_id = #{customerId}
+        <if test="afterId != null">and (o.placed_at, o.id) &lt; (#{afterAt}, #{afterId})</if>
+        order by o.placed_at desc, o.id desc
+        limit #{limit}
+    </select>
+
+    <sql id="vendorOrderWhere">
+        where v.vendor_id = #{vendorId}
+        <if test="status != null">and v.status = #{status}</if>
+    </sql>
+
+    <select id="vendorOrders" resultType="com.multivendor.marketplace.order.query.OrderRows$SaleSummaryRow">
+        select v.id, v.order_number, o.order_number as customer_order_number, v.status, o.payment_method,
+               (v.status = 'ACCEPTED' and (o.payment_method = 'CASH_ON_DELIVERY' or o.payment_status in ('PAID', 'OVERPAID'))) as ready_to_ship,
+               v.goods_subtotal - v.discount_total as net_amount,
+               (select coalesce(sum(i.quantity), 0) from order_items i where i.vendor_order_id = v.id) as item_count,
+               o.placed_at, v.acceptance_due_at
+        from vendor_orders v join customer_orders o on o.id = v.customer_order_id
+        <include refid="vendorOrderWhere"/>
+        order by
+        <choose>
+            <when test="page.sortProperty == 'acceptanceDueAt'">v.acceptance_due_at</when>
+            <otherwise>o.placed_at</otherwise>
+        </choose>
+        <choose>
+            <when test="page.descending">desc</when>
+            <otherwise>asc</otherwise>
+        </choose>, v.id
+        limit #{page.size} offset #{page.offset}
+    </select>
+
+    <select id="countVendorOrders" resultType="long">
+        select count(*) from vendor_orders v <include refid="vendorOrderWhere"/>
+    </select>
+
+    <sql id="adminWhere">
+        <where>
+            <if test="f.status != null">o.status = #{f.status}</if>
+            <if test="f.paymentStatus != null">and o.payment_status = #{f.paymentStatus}</if>
+            <if test="f.orderNumber != null">and o.order_number = #{f.orderNumber}</if>
+            <if test="f.customerId != null">and o.customer_id = #{f.customerId}</if>
+            <if test="f.from != null">and o.placed_at &gt;= #{f.from}</if>
+            <if test="f.to != null">and o.placed_at &lt; #{f.to}</if>
+        </where>
+    </sql>
+
+    <select id="adminOrders" resultType="com.multivendor.marketplace.order.query.OrderRows$AdminOrderRow">
+        select o.id, o.order_number, o.customer_id, o.status, o.payment_status, o.payment_method, o.total_payable,
+               o.verified_paid, o.refunded,
+               (select count(*) from vendor_orders v where v.customer_order_id = o.id) as store_count,
+               o.placed_at, o.payment_due_at
+        from customer_orders o
+        <include refid="adminWhere"/>
+        order by
+        <choose>
+            <when test="page.sortProperty == 'totalPayable'">o.total_payable</when>
+            <otherwise>o.placed_at</otherwise>
+        </choose>
+        <choose>
+            <when test="page.descending">desc</when>
+            <otherwise>asc</otherwise>
+        </choose>, o.id
+        limit #{page.size} offset #{page.offset}
+    </select>
+
+    <select id="countAdminOrders" resultType="long">
+        select count(*) from customer_orders o <include refid="adminWhere"/>
+    </select>
+</mapper>

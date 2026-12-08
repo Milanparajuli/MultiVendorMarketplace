@@ -1,0 +1,86 @@
+# Order service: Addresses, cart, coupons, checkout, customer and vendor orders, cancellations and delivery
+# This file holds what is true in every environment. Environment-specific values have no default here:
+# application-<local|development|uat|production>.yaml supplies them, or the environment does.
+server:
+  port: ${ORDER_PORT:8086}
+  shutdown: graceful
+  forward-headers-strategy: native
+  error:
+    whitelabel:
+      enabled: false
+
+spring:
+  application:
+    name: order-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${ORDER_DB_URL}
+    username: ${ORDER_DB_USERNAME:mvm_order}
+    password: ${ORDER_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+
+mvm:
+  http:
+    max-request-size: 256KB
+  support:
+    contact-email: ${SUPPORT_EMAIL}
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER}
+      jwk-set-uri: ${AUTH_URL}/.well-known/jwks.json
+      audiences: [ mvm-api, mvm-internal ]
+  internal-client:
+    token-uri: ${AUTH_URL}/internal/v1/auth/service-token
+    client-id: order-service
+    client-secret: ${ORDER_SERVICE_CLIENT_SECRET}
+  vendor-access:
+    vendor-url: ${VENDOR_URL}
+  order:
+    # The rules of guide 2.2; the Product Owner may change them.
+    delivery-charge: 500
+    payment-window: 24h
+    acceptance-window: 24h
+    reservation-grace: 1h
+    catalog-url: ${CATALOG_URL}
+    inventory-url: ${INVENTORY_URL}
+  outbox:
+    source: order-service
+    subscribers:
+      order.placed: [ ]
+      order.payment-completed: [ inventory-service ]
+      order.stock-released: [ inventory-service ]
+      order.vendor-order-dispatched: [ inventory-service ]
+      order.vendor-order-delivered: [ ]
+    endpoints:
+      inventory-service: ${INVENTORY_URL}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  pattern:
+    correlation: "[%X{traceId:-}] "
