@@ -1,0 +1,273 @@
+package com.multivendor.marketplace.inventory;
+
+import com.multivendor.marketplace.common.security.CurrentUser;
+import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.common.vendor.VendorAccess;
+import com.multivendor.marketplace.inventory.reservation.ReservationService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Guide chapter 5: the three numbers, the last unit, movement history, returns. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(InventoryTestSupport.class)
+class InventoryFlowIntegrationTest {
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JsonMapper json;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    ReservationService reservations;
+    @MockitoBean
+    VendorAccess access;
+
+    final UUID vendor = UUID.randomUUID();
+    final UUID owner = UUID.randomUUID();
+    String ownerToken;
+    final String orders = InventoryTestSupport.serviceToken("order-service", "internal inventory.reserve inventory.read");
+
+    @BeforeEach
+    void setUp() {
+        ownerToken = InventoryTestSupport.userToken(owner, Role.CUSTOMER, Role.VENDOR_OWNER);
+        given(access.require(any(), any())).willAnswer(inv -> CurrentUser.require().id());
+    }
+
+    @Test
+    void earbudsFollowTheGuideTable() throws Exception {
+        UUID earbuds = newVariant("TN-EARBUDS");
+        move(earbuds, "RESTOCK", 50, null).andExpect(jsonPath("$.data.available").value(50));
+
+        // Sita's order confirmed: 50 / 1 / 49.
+        reserve("SO-1001", null, earbuds, 1).andExpect(status().isCreated());
+        levels(earbuds, 50, 1, 49);
+        // Dispatched: 49 / 0 / 49.
+        internal(post("/internal/v1/reservations/SO-1001/dispatch"), Map.of("variantIds", List.of(earbuds))).andExpect(status().isOk());
+        levels(earbuds, 49, 0, 49);
+        // Another customer orders 2, then cancels before dispatch: 49 / 2 / 47, then 49 / 0 / 49.
+        reserve("SO-1002", Instant.now().plusSeconds(86_400), earbuds, 2);
+        levels(earbuds, 49, 2, 47);
+        internal(post("/internal/v1/reservations/SO-1002/release"), Map.of("reason", "Customer cancelled"))
+                .andExpect(jsonPath("$.data.status").value("CLOSED"))
+                .andExpect(jsonPath("$.data.lines[0].status").value("RELEASED"));
+        levels(earbuds, 49, 0, 49);
+
+        // Retrying a reservation is harmless; reusing its reference for something else is refused.
+        reserve("SO-1003", null, earbuds, 3).andExpect(status().isCreated());
+        reserve("SO-1003", null, earbuds, 3).andExpect(status().isCreated());
+        levels(earbuds, 49, 3, 46);
+        reserve("SO-1003", null, earbuds, 4).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RESERVATION_REFERENCE_CONFLICT"));
+
+        // Every change is in the history, newest first, with its cause.
+        JsonNode history = body(call(get(items() + "/" + earbuds + "/movements"), ownerToken, null)).get("data").get("content");
+        List<String> types = new ArrayList<>();
+        history.forEach(m -> types.add(m.get("movementType").asString()));
+        assertThat(types).containsExactly("RESERVE", "RELEASE", "RESERVE", "DISPATCH", "RESERVE", "RESTOCK");
+
+        // History cannot be rewritten.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.sql("delete from stock_movements").update())
+                .hasMessageContaining("append-only");
+    }
+
+    @Test
+    void onlyOneCustomerGetsTheLastUnit() throws Exception {
+        UUID largeBowl = newVariant("HC-BOWL-L");
+        move(largeBowl, "RESTOCK", 1, null);
+        int buyers = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(buyers);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Integer>> results = new ArrayList<>();
+        for (int i = 0; i < buyers; i++) {
+            String reference = "SO-RACE-" + i + "-" + largeBowl.toString().substring(0, 8);
+            Callable<Integer> buy = () -> {
+                start.await();
+                return reserve(reference, null, largeBowl, 1).andReturn().getResponse().getStatus();
+            };
+            results.add(pool.submit(buy));
+        }
+        start.countDown();
+        List<Integer> statuses = new ArrayList<>();
+        for (Future<Integer> f : results) {
+            statuses.add(f.get());
+        }
+        pool.shutdown();
+        assertThat(statuses).containsOnlyOnce(201);
+        assertThat(statuses.stream().filter(s -> s == 409).count()).isEqualTo(buyers - 1);
+        levels(largeBowl, 1, 1, 0);
+
+        // The losers are told which line failed and why.
+        reserve("SO-LATE-" + largeBowl.toString().substring(0, 8), null, largeBowl, 1)
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"))
+                .andExpect(jsonPath("$.errors[0].field").value("lines[0].quantity"))
+                .andExpect(jsonPath("$.errors[0].message").value("only 0 available"));
+
+        // Going out of stock was announced to the catalogue.
+        assertThat(jdbc.sql("""
+                        select count(*) from outbox_events e join outbox_deliveries d on d.event_id = e.id
+                        where e.event_type = 'inventory.availability-changed' and d.subscriber = 'catalog-service'
+                          and e.aggregate_id = :id and (e.payload ->> 'inStock')::boolean = false
+                        """).param("id", largeBowl.toString()).query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void unpaidHoldsExpireAndReturnToSale() throws Exception {
+        UUID scarf = newVariant("EW-SCARF");
+        move(scarf, "RESTOCK", 2, null);
+        String reference = "SO-EXP-" + scarf.toString().substring(0, 8);
+        reserve(reference, Instant.now().plusSeconds(2), scarf, 2);
+        levels(scarf, 2, 2, 0);
+        jdbc.sql("update reservations set expires_at = now() - interval '1 minute' where reference = :r").param("r", reference).update();
+        reservations.expireBatch();
+        levels(scarf, 2, 0, 2);
+        internal(get("/internal/v1/reservations/" + reference), null)
+                .andExpect(jsonPath("$.data.status").value("CLOSED"))
+                .andExpect(jsonPath("$.data.lines[0].status").value("EXPIRED"));
+        assertThat(jdbc.sql("select count(*) from outbox_events where event_type = 'inventory.reservation-expired' and payload ->> 'reference' = :r")
+                .param("r", reference).query(Long.class).single()).isEqualTo(1);
+
+        // A confirmed (paid) hold never expires.
+        String paid = "SO-PAID-" + scarf.toString().substring(0, 8);
+        reserve(paid, Instant.now().plusSeconds(3600), scarf, 1);
+        internal(post("/internal/v1/reservations/" + paid + "/confirm"), null).andExpect(jsonPath("$.data.expiresAt").isEmpty());
+    }
+
+    @Test
+    void returnsAndCorrections() throws Exception {
+        UUID scarf = newVariant("EW-SCARF-2");
+        move(scarf, "RESTOCK", 5, null);
+
+        // Resaleable return goes back on sale; damaged is recorded but not sellable; each return counts once (guide 5.6).
+        String ret = "RT-" + scarf.toString().substring(0, 8);
+        internal(post("/internal/v1/returns"), Map.of("reference", ret, "variantId", scarf, "quantity", 1, "resaleable", true))
+                .andExpect(jsonPath("$.data.physical").value(6));
+        internal(post("/internal/v1/returns"), Map.of("reference", ret, "variantId", scarf, "quantity", 1, "resaleable", true))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RETURN_ALREADY_RECORDED"));
+        internal(post("/internal/v1/returns"), Map.of("reference", ret + "-B", "variantId", scarf, "quantity", 1, "resaleable", false))
+                .andExpect(jsonPath("$.data.physical").value(6)).andExpect(jsonPath("$.data.damaged").value(1));
+
+        // Manual changes need a reason (guide 5.5).
+        move(scarf, "ADJUSTMENT", -1, null).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        move(scarf, "COUNT", 4, "Monthly count").andExpect(jsonPath("$.data.physical").value(4));
+
+        // Physical stock may not drop below what open orders hold.
+        reserve("SO-HOLD-" + scarf.toString().substring(0, 8), null, scarf, 3);
+        move(scarf, "DAMAGE", 2, "Water damage").andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("BELOW_RESERVED"));
+        move(scarf, "DAMAGE", 1, "Water damage").andExpect(jsonPath("$.data.physical").value(3))
+                .andExpect(jsonPath("$.data.damaged").value(2)).andExpect(jsonPath("$.data.available").value(0));
+
+        // Low-stock list.
+        call(get(items() + "?lowStock=true"), ownerToken, null).andExpect(jsonPath("$.data.content[0].sku").value("EW-SCARF-2"));
+    }
+
+    @Test
+    void accessRules() throws Exception {
+        UUID item = newVariant("X-1");
+        // Another vendor's item looks absent.
+        call(get("/api/v1/inventory/vendors/" + UUID.randomUUID() + "/items/" + item), ownerToken, null)
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("STOCK_ITEM_NOT_FOUND"));
+        // Customers and wrong scopes are refused on the internal API.
+        call(post("/internal/v1/reservations"), ownerToken, Map.of()).andExpect(status().isForbidden());
+        mvc.perform(get("/internal/v1/stock").param("variantIds", item.toString())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + InventoryTestSupport.serviceToken("x", "internal inventory.reserve")))
+                .andExpect(status().isForbidden());
+        // Order references are validated.
+        reserve("bad ref!", null, item, 1).andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("reference"));
+    }
+
+    // ---- helpers --------------------------------------------------------------------------------------------
+
+    private String items() {
+        return "/api/v1/inventory/vendors/" + vendor + "/items";
+    }
+
+    /** As if catalog-service announced a new variant. */
+    private UUID newVariant(String sku) throws Exception {
+        UUID variantId = UUID.randomUUID();
+        String event = json.writeValueAsString(Map.of("id", UUID.randomUUID(), "type", "catalog.variant-created", "aggregateId", variantId,
+                "source", "catalog-service", "occurredAt", Instant.now().toString(),
+                "payload", Map.of("variantId", variantId, "productId", UUID.randomUUID(), "vendorId", vendor, "sku", sku)));
+        mvc.perform(post("/internal/v1/events").contentType(MediaType.APPLICATION_JSON).content(event)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + InventoryTestSupport.serviceToken("catalog-service", "internal events.deliver")))
+                .andExpect(status().isOk());
+        return variantId;
+    }
+
+    private ResultActions move(UUID variant, String type, int quantity, String reason) throws Exception {
+        Map<String, Object> body = new java.util.HashMap<>(Map.of("type", type, "quantity", quantity));
+        if (reason != null) {
+            body.put("reason", reason);
+        }
+        return call(post(items() + "/" + variant + "/movements"), ownerToken, body);
+    }
+
+    private ResultActions reserve(String reference, Instant expiresAt, UUID variant, int quantity) throws Exception {
+        Map<String, Object> body = new java.util.HashMap<>(Map.of("reference", reference,
+                "lines", List.of(Map.of("variantId", variant, "quantity", quantity))));
+        if (expiresAt != null) {
+            body.put("expiresAt", expiresAt.toString());
+        }
+        return internal(post("/internal/v1/reservations"), body);
+    }
+
+    private void levels(UUID variant, int physical, int reserved, int available) throws Exception {
+        call(get(items() + "/" + variant), ownerToken, null)
+                .andExpect(jsonPath("$.data.physical").value(physical))
+                .andExpect(jsonPath("$.data.reserved").value(reserved))
+                .andExpect(jsonPath("$.data.available").value(available));
+    }
+
+    private ResultActions internal(MockHttpServletRequestBuilder request, Object body) throws Exception {
+        return call(request, orders, body);
+    }
+
+    private ResultActions call(MockHttpServletRequestBuilder request, String token, Object body) throws Exception {
+        request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+        }
+        return mvc.perform(request);
+    }
+
+    private JsonNode body(ResultActions result) throws Exception {
+        return json.readTree(result.andReturn().getResponse().getContentAsString());
+    }
+}

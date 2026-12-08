@@ -1,0 +1,93 @@
+package com.multivendor.marketplace.inventory.web;
+
+import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.common.api.CursorPage;
+import com.multivendor.marketplace.common.api.PageResponse;
+import com.multivendor.marketplace.common.data.Pages;
+import com.multivendor.marketplace.common.data.QueryPage;
+import com.multivendor.marketplace.common.data.SqlLike;
+import com.multivendor.marketplace.common.vendor.VendorAccess;
+import com.multivendor.marketplace.inventory.query.InventoryQueryService;
+import com.multivendor.marketplace.inventory.query.InventoryRows.MovementRow;
+import com.multivendor.marketplace.inventory.query.InventoryRows.StockItemRow;
+import com.multivendor.marketplace.inventory.stock.StockService;
+import com.multivendor.marketplace.inventory.web.dto.InventoryDtos.MovementRequest;
+import com.multivendor.marketplace.inventory.web.dto.InventoryDtos.StockLevelsResponse;
+import com.multivendor.marketplace.inventory.web.dto.InventoryDtos.ThresholdRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Set;
+import java.util.UUID;
+
+/** A vendor team's stock (guide chapter 5). Every call checks MANAGE_INVENTORY with vendor-service. */
+@Validated
+@RestController
+@RequestMapping("/api/v1/inventory/vendors/{vendorId}/items")
+@RequiredArgsConstructor
+public class VendorInventoryController {
+
+    private static final Set<String> SORTABLE = Set.of("sku", "available", "updatedAt");
+
+    private final StockService stock;
+    private final InventoryQueryService queries;
+    private final VendorAccess access;
+
+    /** The vendor's stock: physical, reserved, available and damaged per variant. Filter by SKU or low stock. Paged. Needs MANAGE_INVENTORY. */
+    @GetMapping
+    public ApiResponse<PageResponse<StockItemRow>> list(@PathVariable UUID vendorId,
+                                                        @RequestParam(required = false) @Size(max = 64) String q,
+                                                        @RequestParam(defaultValue = "false") boolean lowStock,
+                                                        @RequestParam(defaultValue = "0") int page,
+                                                        @RequestParam(defaultValue = "20") int size,
+                                                        @RequestParam(required = false) String sort) {
+        access.require(vendorId, StockService.PERMISSION);
+        var pageable = Pages.request(page, size, sort, SORTABLE, Sort.by(Sort.Direction.ASC, "sku"));
+        return ApiResponse.ok(queries.items(vendorId, SqlLike.contains(q), lowStock, QueryPage.of(pageable)), "Stock loaded.");
+    }
+
+    /** Stock numbers for one variant. Needs MANAGE_INVENTORY. */
+    @GetMapping("/{variantId}")
+    public ApiResponse<StockItemRow> get(@PathVariable UUID vendorId, @PathVariable UUID variantId) {
+        access.require(vendorId, StockService.PERMISSION);
+        return ApiResponse.ok(queries.item(vendorId, variantId), "Stock item loaded.");
+    }
+
+    /** RESTOCK and DAMAGE take a unit count, ADJUSTMENT a signed change, COUNT the counted total. */
+    @PostMapping("/{variantId}/movements")
+    public ApiResponse<StockLevelsResponse> move(@PathVariable UUID vendorId, @PathVariable UUID variantId,
+                                                 @Valid @RequestBody MovementRequest body) {
+        var levels = stock.move(vendorId, variantId, body.type(), body.quantity(), body.reason());
+        return ApiResponse.ok(StockLevelsResponse.from(levels), "Stock updated.");
+    }
+
+    /** Stock history for one variant, newest first, with cause, reference and who made the change. Cursor-paginated. Needs MANAGE_INVENTORY. */
+    @GetMapping("/{variantId}/movements")
+    public ApiResponse<CursorPage<MovementRow>> movements(@PathVariable UUID vendorId, @PathVariable UUID variantId,
+                                                          @RequestParam(required = false) @Size(max = 200) String cursor,
+                                                          @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
+        access.require(vendorId, StockService.PERMISSION);
+        return ApiResponse.ok(queries.movements(vendorId, variantId, cursor, size), "Stock history loaded.");
+    }
+
+    /** Set the available level at or below which the variant counts as low stock. Needs MANAGE_INVENTORY. */
+    @PutMapping("/{variantId}/threshold")
+    public ApiResponse<StockLevelsResponse> threshold(@PathVariable UUID vendorId, @PathVariable UUID variantId,
+                                                      @Valid @RequestBody ThresholdRequest body) {
+        return ApiResponse.ok(StockLevelsResponse.from(stock.setThreshold(vendorId, variantId, body.threshold())),
+                "Low-stock alert level updated.");
+    }
+}

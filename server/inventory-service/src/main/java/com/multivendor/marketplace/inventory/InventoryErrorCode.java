@@ -1,0 +1,39 @@
+package com.multivendor.marketplace.inventory;
+
+import com.multivendor.marketplace.common.error.ErrorCode;
+import org.springframework.http.HttpStatus;
+
+public enum InventoryErrorCode implements ErrorCode {
+
+    STOCK_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "Stock item not found."),
+    INSUFFICIENT_STOCK(HttpStatus.CONFLICT, "Some items are no longer available in the requested quantity."),
+    BELOW_RESERVED(HttpStatus.UNPROCESSABLE_CONTENT, "Physical stock cannot go below the units reserved for open orders."),
+    REASON_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "Please give a reason for this stock change."),
+    RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Reservation not found."),
+    RESERVATION_REFERENCE_CONFLICT(HttpStatus.CONFLICT, "A different reservation already uses this reference."),
+    RESERVATION_LINE_NOT_RESERVED(HttpStatus.CONFLICT, "These items are no longer reserved for this order."),
+    RETURN_ALREADY_RECORDED(HttpStatus.CONFLICT, "This return has already been recorded.");
+
+    private final HttpStatus httpStatus;
+    private final String defaultMessage;
+
+    InventoryErrorCode(HttpStatus httpStatus, String defaultMessage) {
+        this.httpStatus = httpStatus;
+        this.defaultMessage = defaultMessage;
+    }
+
+    @Override
+    public String code() {
+        return name();
+    }
+
+    @Override
+    public HttpStatus httpStatus() {
+        return httpStatus;
+    }
+
+    @Override
+    public String defaultMessage() {
+        return defaultMessage;
+    }
+}

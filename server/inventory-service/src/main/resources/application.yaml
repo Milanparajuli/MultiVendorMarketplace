@@ -1,0 +1,77 @@
+# Inventory service: physical, reserved and available stock per variant, reservations, movement history.
+# This file holds what is true in every environment. Environment-specific values have no default here:
+# application-<local|development|uat|production>.yaml supplies them, or the environment does.
+server:
+  port: ${INVENTORY_PORT:8084}
+  shutdown: graceful
+  forward-headers-strategy: native
+  error:
+    whitelabel:
+      enabled: false
+
+spring:
+  application:
+    name: inventory-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${INVENTORY_DB_URL}
+    username: ${INVENTORY_DB_USERNAME:mvm_inventory}
+    password: ${INVENTORY_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+
+mvm:
+  http:
+    max-request-size: 256KB
+  support:
+    contact-email: ${SUPPORT_EMAIL}
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER}
+      jwk-set-uri: ${AUTH_URL}/.well-known/jwks.json
+      audiences: [ mvm-api, mvm-internal ]
+  internal-client:
+    token-uri: ${AUTH_URL}/internal/v1/auth/service-token
+    client-id: inventory-service
+    client-secret: ${INVENTORY_SERVICE_CLIENT_SECRET}
+  vendor-access:
+    vendor-url: ${VENDOR_URL}
+  outbox:
+    source: inventory-service
+    subscribers:
+      inventory.availability-changed: [ catalog-service ]
+      # No consumers yet: notifications will take low-stock, orders will take reservation-expired.
+      inventory.low-stock: [ ]
+      inventory.reservation-expired: [ ]
+    endpoints:
+      catalog-service: ${CATALOG_URL}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  pattern:
+    correlation: "[%X{traceId:-}] "

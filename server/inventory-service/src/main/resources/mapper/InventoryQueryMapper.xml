@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.multivendor.marketplace.inventory.query.InventoryQueryMapper">
+
+    <sql id="itemColumns">
+        s.variant_id, s.product_id, s.sku, s.physical, s.reserved, s.physical - s.reserved as available, s.damaged,
+        s.low_stock_threshold, (s.physical - s.reserved &lt;= s.low_stock_threshold) as low_stock, s.updated_at
+    </sql>
+
+    <sql id="itemFilters">
+        where s.vendor_id = #{vendorId}
+        <if test="pattern != null">and lower(s.sku) like lower(#{pattern}) escape '\'</if>
+        <if test="lowStockOnly">and s.physical - s.reserved &lt;= s.low_stock_threshold</if>
+    </sql>
+
+    <select id="searchItems" resultType="com.multivendor.marketplace.inventory.query.InventoryRows$StockItemRow">
+        select <include refid="itemColumns"/>
+        from stock_items s
+        <include refid="itemFilters"/>
+        order by
+        <choose>
+            <when test="page.sortProperty == 'available'">s.physical - s.reserved</when>
+            <when test="page.sortProperty == 'updatedAt'">s.updated_at</when>
+            <otherwise>s.sku</otherwise>
+        </choose>
+        <choose>
+            <when test="page.descending">desc</when>
+            <otherwise>asc</otherwise>
+        </choose>, s.variant_id
+        limit #{page.limit} offset #{page.offset}
+    </select>
+
+    <select id="countItems" resultType="long">
+        select count(*) from stock_items s
+        <include refid="itemFilters"/>
+    </select>
+
+    <select id="findItem" resultType="com.multivendor.marketplace.inventory.query.InventoryRows$StockItemRow">
+        select <include refid="itemColumns"/>
+        from stock_items s
+        where s.vendor_id = #{vendorId} and s.variant_id = #{variantId}
+    </select>
+
+    <select id="findMovements" resultType="com.multivendor.marketplace.inventory.query.InventoryRows$MovementRow">
+        select m.id, m.movement_type, m.physical_delta, m.reserved_delta, m.damaged_delta, m.physical_after, m.reserved_after,
+               m.damaged_after, m.reason, m.reference, m.actor, m.created_at
+        from stock_movements m
+        where m.variant_id = #{variantId}
+        <if test="afterId != null">and (m.created_at, m.id) &lt; (#{afterAt}, #{afterId})</if>
+        order by m.created_at desc, m.id desc
+        limit #{limit}
+    </select>
+
+    <select id="findAvailability" resultType="com.multivendor.marketplace.inventory.query.InventoryRows$AvailabilityRow">
+        select s.variant_id, s.vendor_id, s.physical - s.reserved as available
+        from stock_items s
+        where s.variant_id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+</mapper>

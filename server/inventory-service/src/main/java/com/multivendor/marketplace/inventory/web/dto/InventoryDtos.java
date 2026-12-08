@@ -1,0 +1,79 @@
+package com.multivendor.marketplace.inventory.web.dto;
+
+import com.multivendor.marketplace.inventory.reservation.ReservationService;
+import com.multivendor.marketplace.inventory.stock.MovementType;
+import com.multivendor.marketplace.inventory.stock.StockLevels;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Future;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+public final class InventoryDtos {
+
+    public static final String SAFE_TEXT = "^[^<>\\p{Cntrl}]*$";
+    /** Order references from the order service, e.g. "VO-2026-000123". */
+    public static final String REFERENCE = "^[A-Za-z0-9][A-Za-z0-9._:-]{2,99}$";
+    public static final int MAX_QUANTITY = 100_000;
+
+    private InventoryDtos() {
+    }
+
+    public record MovementRequest(
+            @NotNull MovementType type,
+            @Min(-MAX_QUANTITY) @Max(MAX_QUANTITY) int quantity,
+            @Size(max = 500) @Pattern(regexp = SAFE_TEXT) String reason) {
+    }
+
+    public record ThresholdRequest(@Min(0) @Max(MAX_QUANTITY) int threshold) {
+    }
+
+    public record StockLevelsResponse(UUID variantId, String sku, int physical, int reserved, int available, int damaged,
+                                      int lowStockThreshold) {
+
+        public static StockLevelsResponse from(StockLevels s) {
+            return new StockLevelsResponse(s.variantId(), s.sku(), s.physical(), s.reserved(), s.available(), s.damaged(),
+                    s.lowStockThreshold());
+        }
+    }
+
+    public record ReservationLineRequest(@NotNull UUID variantId, @Min(1) @Max(1000) int quantity) {
+    }
+
+    /**
+     * @param expiresAt when an unpaid hold is released automatically (guide 5.4: prepaid orders, 24 hours);
+     *                  null for orders that do not expire, such as cash on delivery
+     */
+    public record ReserveRequest(
+            @NotBlank @Pattern(regexp = REFERENCE) String reference,
+            @Future Instant expiresAt,
+            @NotEmpty @Size(max = 100) List<@Valid @NotNull ReservationLineRequest> lines) {
+
+        public List<ReservationService.Line> toLines() {
+            return lines.stream().map(l -> new ReservationService.Line(l.variantId(), l.quantity())).toList();
+        }
+    }
+
+    public record ReleaseRequest(Set<@NotNull UUID> variantIds,
+                                 @NotBlank @Size(max = 500) @Pattern(regexp = SAFE_TEXT) String reason) {
+    }
+
+    public record DispatchRequest(@NotEmpty @Size(max = 100) Set<@NotNull UUID> variantIds) {
+    }
+
+    public record ReturnRequest(
+            @NotBlank @Pattern(regexp = REFERENCE) String reference,
+            @NotNull UUID variantId,
+            @Min(1) @Max(1000) int quantity,
+            @NotNull Boolean resaleable) {
+    }
+}

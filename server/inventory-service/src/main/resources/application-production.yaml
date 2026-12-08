@@ -1,0 +1,25 @@
+# Production. Every URL and secret must be supplied by the environment; nothing here has a default.
+spring:
+  flyway:
+    clean-disabled: true
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+
+server:
+  tomcat:
+    max-connections: 4096
+    connection-timeout: 10s
+
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    root: WARN
+    com.multivendor.marketplace: INFO
+
+# No API descriptions in production.
+springdoc:
+  api-docs:
+    enabled: false
