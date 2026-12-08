@@ -1,0 +1,190 @@
+# Himal Bazaar — backend
+
+Microservice backend for the multi-vendor marketplace described in `docs/working.txt`.
+Java 25, Spring Boot 4.2, Spring Cloud 2026.0, PostgreSQL 17.
+
+## Layout
+
+Every service is its own standalone Spring Boot project: own `pom.xml`, Maven wrapper, Dockerfile, database
+and version. Nothing builds them together.
+
+| Project            | Port | Owns                                                             | Database       |
+|--------------------|------|------------------------------------------------------------------|----------------|
+| `gateway-service`   | 8088 | The only public entry point: routing, CORS, auth rate limit, Swagger UI at `/docs` | — |
+| `auth-service`      | 8081 | Users, roles, sign-in, refresh tokens (per device), JWT signing, service tokens | `mvm_auth` |
+| `vendor-service`    | 8082 | Vendor applications, review, store profiles, staff, payout accounts | `mvm_vendor` |
+| `catalog-service`   | 8083 | Categories, products, variants, moderation, public product search | `mvm_catalog` |
+| `inventory-service` | 8084 | Stock levels, movements, reservations, returns | `mvm_inventory` |
+| `device-service`    | 8085 | Each user's devices, sign-in history (incl. failed attempts), device sign-out, push tokens | `mvm_device` |
+| `platform-commons`  | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, outbox/inbox, API docs | — |
+| `infra/`            | —    | Local Docker Compose stack and Postgres init | — |
+
+Planned next, following the same template: `order-service` (cart, checkout), `payment-service`,
+`finance-service` (commission, earnings, settlement, ledger), `media-service`, `notification-service`.
+
+## Profiles
+
+Every service needs exactly one of `local`, `development`, `uat`, `production` (`test` is for the test suites);
+it refuses to start with none or several. `application.yaml` holds what is the same everywhere and requires
+every URL and secret from the environment; `application-<profile>.yaml` holds what differs.
+
+| Profile | Use | Notes |
+|---------|-----|-------|
+| `local` | your machine and the Compose stack | localhost defaults for URLs; secrets still from `.env`; Swagger on |
+| `development`, `uat` | shared servers | everything from the environment; Swagger on, "Try it out" against `API_PUBLIC_URL` |
+| `production` | live | everything from the environment; Swagger and API docs **off** |
+
+```bash
+SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run     # from a service directory, with .env exported
+```
+
+## API documentation (Swagger)
+
+`http://localhost:8088/docs` lists every service's public API (`/api/**`). Descriptions come from the Javadoc on
+each endpoint, so the docs say exactly what the code says. Every operation documents its success envelope with
+the real `data` type, and every error status it can return with the shared error envelope and the **exact error
+codes** that status can carry for that service. Internal APIs (`/internal/**`) are documented per service at
+`/v3/api-docs/internal` and are not reachable through the gateway.
+
+## Run it
+
+```bash
+cd server
+scripts/generate-dev-secrets.sh                                     # once: random .env + RSA signing key
+docker compose -f infra/docker-compose.yml --env-file .env up --build -d
+curl localhost:8088/actuator/health
+docker compose -f infra/docker-compose.yml --env-file .env down     # stop (add -v to wipe the database)
+```
+
+The bootstrap administrator's email and password are in `.env`. Remove `BOOTSTRAP_ADMIN_*` once you have
+signed in; it is only used while no administrator exists.
+
+`generate-dev-secrets.sh` never changes an existing value: rerun it after pulling a new service and it only adds
+the missing keys. A new database is created only when the Postgres volume is first created; after adding a
+service, rerun `infra/postgres/init/01-create-service-databases.sh` inside the Postgres container; it is
+idempotent (see `agents/skills/new-microservice/reference/wiring.md`).
+
+Running a service from the IDE: start Postgres with the compose file, export the variables from `.env`, and run
+with the `local` profile (it already points at `localhost:5433` and the other services' local ports).
+
+Building and testing (tests use Testcontainers, so Docker must be running):
+
+```bash
+(cd platform-commons && ./mvnw install)   # services depend on the installed library
+for s in auth vendor catalog inventory device gateway; do (cd $s-service && ./mvnw verify); done
+```
+
+## The response contract
+
+Every response of every endpoint — success, business error, validation error, 401/403/404/405/413/429,
+gateway errors, a service being down — has exactly this shape. Only the values change.
+
+```json
+{
+  "status": false,
+  "code": "VALIDATION_FAILED",
+  "message": "Please correct the highlighted fields and try again.",
+  "data": null,
+  "errors": [{ "field": "email", "code": "Email", "message": "must be a well-formed email address" }],
+  "timestamp": "2026-12-08T11:40:00Z",
+  "traceId": "3f0c9e2a-…"
+}
+```
+
+* `status` — `true` on success only. `code` — `SUCCESS` or a stable error code (see each service's `*ErrorCode`
+  enum and `CommonErrorCode`). `message` — safe to show to users.
+* `data` — payload on success, `null` on error. Lists are `PageResponse` (page numbers, for back-office lists)
+  or `CursorPage` (`content`, `nextCursor`, `hasMore`, for high-volume public lists).
+* `errors` — field problems for `VALIDATION_FAILED`, otherwise `null`.
+* `traceId` — also in the `X-Request-Id` header; quote it when reporting a problem.
+
+The single exception is auth-service's `GET /.well-known/jwks.json`, a standard key document read by JWT libraries.
+
+### Message rules (`ApiMessages`, enforced by each service's `ErrorCodeConventionTest`)
+
+| Outcome | `message` |
+|---------|-----------|
+| Success | A short past-tense sentence ending in a period: "Product created.", "Device signed out." |
+| Validation (400) | Always "Please correct the highlighted fields and try again."; details are in `errors`. |
+| Business error (4xx) | A plain sentence saying what is wrong and, where useful, what to do. No stack traces, no SQL, no internal names. |
+| Timeout (504) | "The server took too long to respond. Please try again in a few minutes." |
+| Unavailable (503) | "The service is temporarily unavailable. Please try again in a few minutes." |
+| Unexpected (500, 502) | Always "Unable to proceed. Please try again or contact IT support at `SUPPORT_EMAIL` with reference `traceId`." |
+
+Error codes are UPPER_SNAKE_CASE and stable. Services never define their own 5xx codes: those come only from
+`CommonErrorCode`, so a client can rely on the list above.
+
+### Device headers
+
+Apps should send these on sign-in and refresh; they are optional, and invalid values are dropped rather than
+rejected: `X-Device-Id` (a random id generated once per install, 8–64 of `A-Z a-z 0-9 . _ : -`),
+`X-Device-Name` (up to 80 characters), `X-Client-Platform` (`web`, `android`, `ios`), `X-App-Version`.
+Send `X-Device-Id` to `GET /api/v1/devices` too, so the current device is marked.
+
+## Security model
+
+* **Tokens.** auth-service signs RS256 access tokens (15 min) and publishes the public key as a JWKS. Refresh
+  tokens are opaque, stored hashed, rotated on every use; replaying a used one revokes the whole session.
+  Sessions end after 30 days regardless. Accounts lock for 15 min after 5 wrong passwords.
+* **Every service validates every token** (signature, issuer, audience, expiry, token type). Nothing trusts
+  the gateway. User tokens reach `/api/**` only; service tokens reach `/internal/**` only, and each internal
+  endpoint also needs its own scope (e.g. `vendor.read`, `auth.vendor-roles`).
+* **Internal endpoints are never routed by the gateway** and services publish no ports in Compose.
+* **Service-to-service calls** are Spring HTTP interface clients (`@HttpExchange` interfaces, not Feign),
+  created by `InternalRestClientFactory.createClient(url, Type.class)`: client-credentials token from
+  auth-service, cached and refreshed, correlation id propagated, timeouts, no redirects, downstream errors
+  mapped into the same envelope.
+* **Events** go through a transactional outbox: written in the same transaction as the change, delivered to
+  each subscriber's `POST /internal/v1/events` with retries and backoff, de-duplicated by an inbox. A service may
+  only deliver events under its own name, and each event type is accepted only from the service that owns it.
+  Publishing a type that `mvm.outbox.subscribers` does not declare fails immediately (declare `[ ]` for "no
+  consumers yet"), so a typo cannot silently drop events.
+* **Vendor data access is by membership**, checked in vendor-service's database on every request. Roles in
+  the token (`VENDOR_OWNER`, `VENDOR_STAFF`) are only hints for the UI. Non-members get 404, not 403.
+* **Separation of duties.** Nobody reviews, verifies or reveals data for a vendor they belong to; the
+  applicant can never approve themselves; admins cannot change their own roles or status.
+* **Sensitive data.** Payout account numbers are AES-256-GCM encrypted, bound to their row; responses show the
+  last 4 digits; revealing the full number is an audited finance action.
+* **Audit.** Each service has an append-only `audit_log` (a trigger rejects UPDATE/DELETE), written in the same
+  transaction as the change. Status history tables are append-only too.
+* **Secrets** come only from the environment; services refuse to start without them. Nothing secret is committed.
+* Each service has its own database user that owns only its own database.
+
+## Persistence rules
+
+* **Writes: JPA.** Short transactions on one aggregate; `@Version` optimistic locking on every entity, so
+  concurrent edits fail with `CONCURRENT_MODIFICATION` instead of overwriting each other. Schema is owned by
+  Flyway migrations; Hibernate only validates it.
+* **Reads at scale: MyBatis.** Listings, search and reports are hand-written SQL in `resources/mapper/*.xml`,
+  returning flat records. Sort columns are chosen with a fixed `<choose>`, never spliced; `LIKE` input is
+  escaped (`SqlLike`); substring search uses `pg_trgm` GIN indexes. Statement timeout 10 s.
+* **Pagination.** Back-office lists: page numbers, max 100 rows. Public/high-volume lists: keyset cursors
+  (`CursorPage`), constant cost at any depth, no `count(*)`.
+* **Remote calls never run inside a database transaction.** A call that grants something happens before the
+  change is saved (a failure leaves nothing changed); a call that revokes happens after commit (a failure leaves
+  an extra role that grants no data access, and is logged). All internal write endpoints are idempotent.
+
+## Adding a service
+
+Use the `new-microservice` skill (`agents/skills/new-microservice/`): `SKILL.md` lists the rules and the
+workflow, `scripts/new-service.sh <name> <port> "<description>"` generates a correct empty service, and
+`reference/` holds the code patterns and the exact wiring snippets. In short:
+
+1. Generate the service with the script (never copy a service by hand).
+2. Depend on `common-core` (and `common-data` if it has a database) at a released platform version.
+3. Declare a `SecurityFilterChain` through `ApiSecurity.build(http, publicRules)`.
+4. Put domain errors in a `*ErrorCode` enum; throw `BusinessException`. Never build error bodies by hand.
+5. Register its client id, secret and scopes in auth-service's `mvm.auth.service-clients`.
+6. Add the profile files, an `ApiDocsConfig` registering its error codes, and Javadoc on every endpoint.
+7. Add its database to `infra/postgres/init`, its container to `infra/docker-compose.yml`, its secrets to
+   `scripts/generate-dev-secrets.sh` and `.env.example`, and its public routes and docs route to the gateway.
+
+## Not built yet (known gaps)
+
+* Cart/checkout, orders, payments, commission/earnings, settlement, accounting, media and notification services.
+* Vendor document uploads (needs object storage such as MinIO with pre-signed uploads).
+* Phone/email verification (OTP) and password reset (needs an SMS/email provider).
+* Gateway rate limiting is per instance; move counters to Redis before running more than one gateway.
+* Role grants/revokes between services are still synchronous and idempotent calls; move them to events.
+* Events are delivered over HTTP from each service's outbox; add a broker (e.g. Kafka) if fan-out grows.
+* Signing-key rotation (JWKS currently holds one key).

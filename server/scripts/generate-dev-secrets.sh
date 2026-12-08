@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Creates or completes server/.env with random secrets, and server/secrets/jwt-signing.pem, for local development.
+# Existing values are never changed: run it again after pulling new services and it only adds what is missing.
+# Never use these values outside your machine.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+command -v openssl >/dev/null || { echo "openssl is required" >&2; exit 1; }
+
+random() { openssl rand -base64 48 | tr -d '/+=\n' | cut -c1-"$1"; }
+
+mkdir -p secrets
+chmod 700 secrets
+if [[ ! -e secrets/jwt-signing.pem ]]; then
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/jwt-signing.pem 2>/dev/null
+  # The directory (0700) keeps the key private on this machine; the file itself must be readable by the
+  # container's non-root user, because Compose bind-mounts file secrets with host permissions.
+  chmod 644 secrets/jwt-signing.pem
+  echo "Created secrets/jwt-signing.pem"
+fi
+
+umask 077
+touch .env
+# identity-service was renamed auth-service: keep the existing database password under its new name.
+if grep -q '^IDENTITY_DB_PASSWORD=' .env && ! grep -q '^AUTH_DB_PASSWORD=' .env; then
+  sed -i.bak 's/^IDENTITY_DB_PASSWORD=/AUTH_DB_PASSWORD=/' .env && rm -f .env.bak
+  echo "Renamed IDENTITY_DB_PASSWORD to AUTH_DB_PASSWORD"
+fi
+
+added=()
+ensure() {
+  local key="$1" value="$2"
+  if ! grep -q "^${key}=" .env; then
+    printf '%s=%s\n' "$key" "$value" >> .env
+    added+=("$key")
+  fi
+}
+
+ensure POSTGRES_PASSWORD "$(random 32)"
+ensure AUTH_DB_PASSWORD "$(random 32)"
+ensure VENDOR_DB_PASSWORD "$(random 32)"
+ensure CATALOG_DB_PASSWORD "$(random 32)"
+ensure INVENTORY_DB_PASSWORD "$(random 32)"
+ensure DEVICE_DB_PASSWORD "$(random 32)"
+ensure JWT_ISSUER mvm-auth
+ensure JWT_PRIVATE_KEY_PATH "$(pwd)/secrets/jwt-signing.pem"
+ensure AUTH_SERVICE_CLIENT_SECRET "$(random 48)"
+ensure VENDOR_SERVICE_CLIENT_SECRET "$(random 48)"
+ensure CATALOG_SERVICE_CLIENT_SECRET "$(random 48)"
+ensure INVENTORY_SERVICE_CLIENT_SECRET "$(random 48)"
+ensure DEVICE_SERVICE_CLIENT_SECRET "$(random 48)"
+ensure VENDOR_DATA_KEY "$(openssl rand -base64 32)"
+ensure BOOTSTRAP_ADMIN_EMAIL admin@himalbazaar.local
+ensure BOOTSTRAP_ADMIN_PASSWORD "Admin-$(random 16)1"
+ensure SUPPORT_EMAIL acc@xyz.com
+ensure GATEWAY_ALLOWED_ORIGINS http://localhost:3000
+ensure API_PUBLIC_URL http://localhost:8088
+
+if ((${#added[@]})); then
+  echo "Added to .env: ${added[*]}"
+else
+  echo ".env already complete; nothing changed"
+fi
+echo "Bootstrap admin: $(grep '^BOOTSTRAP_ADMIN_EMAIL=' .env | cut -d= -f2) (password in .env)"

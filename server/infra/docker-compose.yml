@@ -1,0 +1,160 @@
+# Local stack: Postgres + every service. From server/:
+#   scripts/generate-dev-secrets.sh
+#   docker compose -f infra/docker-compose.yml --env-file .env up --build
+# Only the gateway (8088) and Postgres (5433, for your SQL client) are published, and only on localhost.
+# API documentation for the frontend: http://localhost:8088/docs
+name: mvm
+
+x-service: &service
+  restart: unless-stopped
+  networks: [backend]
+
+x-common-env: &common-env
+  SPRING_PROFILES_ACTIVE: local
+  JWT_ISSUER: ${JWT_ISSUER:-mvm-auth}
+  SUPPORT_EMAIL: ${SUPPORT_EMAIL:-acc@xyz.com}
+  AUTH_URL: http://auth-service:8081
+  VENDOR_URL: http://vendor-service:8082
+  CATALOG_URL: http://catalog-service:8083
+  INVENTORY_URL: http://inventory-service:8084
+  DEVICE_URL: http://device-service:8085
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?set in .env}
+      VENDOR_DB_PASSWORD: ${VENDOR_DB_PASSWORD:?set in .env}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?set in .env}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?set in .env}
+      DEVICE_DB_PASSWORD: ${DEVICE_DB_PASSWORD:?set in .env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - mvm-pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  auth-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: auth-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+      AUTH_DB_URL: jdbc:postgresql://postgres:5432/mvm_auth
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      JWT_PRIVATE_KEY_PATH: /run/secrets/jwt-signing.pem
+      AUTH_SERVICE_CLIENT_SECRET: ${AUTH_SERVICE_CLIENT_SECRET:?set in .env}
+      VENDOR_SERVICE_CLIENT_SECRET: ${VENDOR_SERVICE_CLIENT_SECRET:?set in .env}
+      CATALOG_SERVICE_CLIENT_SECRET: ${CATALOG_SERVICE_CLIENT_SECRET:?set in .env}
+      INVENTORY_SERVICE_CLIENT_SECRET: ${INVENTORY_SERVICE_CLIENT_SECRET:?set in .env}
+      DEVICE_SERVICE_CLIENT_SECRET: ${DEVICE_SERVICE_CLIENT_SECRET:?set in .env}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    secrets:
+      - jwt-signing.pem
+
+  vendor-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: vendor-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    environment:
+      <<: *common-env
+      VENDOR_DB_URL: jdbc:postgresql://postgres:5432/mvm_vendor
+      VENDOR_DB_PASSWORD: ${VENDOR_DB_PASSWORD}
+      VENDOR_SERVICE_CLIENT_SECRET: ${VENDOR_SERVICE_CLIENT_SECRET}
+      VENDOR_DATA_KEY: ${VENDOR_DATA_KEY:?set in .env}
+
+  catalog-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: catalog-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    environment:
+      <<: *common-env
+      CATALOG_DB_URL: jdbc:postgresql://postgres:5432/mvm_catalog
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD}
+      CATALOG_SERVICE_CLIENT_SECRET: ${CATALOG_SERVICE_CLIENT_SECRET}
+      CATALOG_ALLOWED_IMAGE_HOSTS: ${CATALOG_ALLOWED_IMAGE_HOSTS:-}
+
+  inventory-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: inventory-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    environment:
+      <<: *common-env
+      INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/mvm_inventory
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD}
+      INVENTORY_SERVICE_CLIENT_SECRET: ${INVENTORY_SERVICE_CLIENT_SECRET}
+
+  device-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: device-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    environment:
+      <<: *common-env
+      DEVICE_DB_URL: jdbc:postgresql://postgres:5432/mvm_device
+      DEVICE_DB_PASSWORD: ${DEVICE_DB_PASSWORD}
+      DEVICE_SERVICE_CLIENT_SECRET: ${DEVICE_SERVICE_CLIENT_SECRET}
+
+  gateway-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: gateway-service/Dockerfile
+    depends_on:
+      - auth-service
+      - vendor-service
+      - catalog-service
+      - inventory-service
+      - device-service
+    environment:
+      <<: *common-env
+      GATEWAY_ALLOWED_ORIGINS: ${GATEWAY_ALLOWED_ORIGINS:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:8088:8088"
+
+secrets:
+  jwt-signing.pem:
+    file: ../secrets/jwt-signing.pem
+
+networks:
+  backend:
+
+volumes:
+  mvm-pgdata:
