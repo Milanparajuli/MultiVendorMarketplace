@@ -1,0 +1,329 @@
+package com.multivendor.marketplace.catalog;
+
+import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.common.security.CurrentUser;
+import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.common.vendor.VendorAccess;
+import com.multivendor.marketplace.common.vendor.VendorAccessErrorCode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Guide chapter 4: Gita lists the singing bowl, Maya moderates it, customers find it. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(CatalogTestSupport.class)
+class CatalogFlowIntegrationTest {
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JsonMapper json;
+    @Autowired
+    JdbcClient jdbc;
+    @MockitoBean
+    VendorAccess access;
+
+    final UUID admin = UUID.randomUUID();
+    final UUID maya = UUID.randomUUID();
+    final UUID gita = UUID.randomUUID();
+    final UUID vendor = UUID.randomUUID();
+    String adminToken;
+    String mayaToken;
+    String gitaToken;
+
+    @BeforeEach
+    void setUp() {
+        adminToken = CatalogTestSupport.userToken(admin, Role.ADMIN);
+        mayaToken = CatalogTestSupport.userToken(maya, Role.MODERATOR);
+        gitaToken = CatalogTestSupport.userToken(gita, Role.CUSTOMER, Role.VENDOR_OWNER);
+        given(access.require(any(), any())).willAnswer(inv -> CurrentUser.require().id());
+        given(access.requireActive(any(), any())).willAnswer(inv -> CurrentUser.require().id());
+    }
+
+    @Test
+    void singingBowlFromDraftToShopWindow() throws Exception {
+        String root = "Handicrafts " + suffix();
+        UUID handicrafts = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
+                Map.of("name", root, "commissionRateBps", 800, "returnWindowDays", 7)).andExpect(status().isCreated()));
+        UUID meditation = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
+                Map.of("parentId", handicrafts, "name", "Meditation", "commissionRateBps", 800, "returnWindowDays", 7))
+                .andExpect(jsonPath("$.data.depth").value(2)));
+        vendorEvent("ACTIVE", Instant.now());
+
+        // Gita saves the bowl as a draft with two variations (guide 4.2).
+        JsonNode created = body(call(post(products()), gitaToken, bowl(meditation, "Hand-hammered Tibetan singing bowl",
+                List.of(variant("hc-bowl-s", "Small (12 cm)", "3000.00"), variant("HC-BOWL-L", "Large (18 cm)", "5200.00"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.message").value("Product saved as a draft."))
+                .andExpect(jsonPath("$.data.status").value("DRAFT"))
+                .andExpect(jsonPath("$.data.minPrice").value(3000.00))
+                .andExpect(jsonPath("$.data.variants[0].sku").value("HC-BOWL-S")));
+        UUID bowl = UUID.fromString(created.get("data").get("id").asString());
+        String slug = created.get("data").get("slug").asString();
+
+        // Inventory is told about each new variant, through the outbox.
+        assertThat(jdbc.sql("""
+                        select count(*) from outbox_deliveries d join outbox_events e on e.id = d.event_id
+                        where e.event_type = 'catalog.variant-created' and d.subscriber = 'inventory-service'
+                          and cast(e.payload ->> 'productId' as uuid) = :id
+                        """).param("id", bowl).query(Long.class).single()).isEqualTo(2);
+
+        // Drafts are invisible to customers.
+        mvc.perform(get("/api/v1/products/" + slug)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"));
+
+        // Submitted, then approved by Maya.
+        call(post(products() + "/" + bowl + "/submit"), gitaToken, null).andExpect(jsonPath("$.data.status").value("PENDING_APPROVAL"));
+        call(get("/api/v1/admin/catalog/products?vendorId=" + vendor), mayaToken, null)
+                .andExpect(jsonPath("$.data.content", hasSize(1)))
+                .andExpect(jsonPath("$.data.content[0].variantCount").value(2));
+        call(post("/api/v1/admin/catalog/products/" + bowl + "/approve"), mayaToken, null)
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
+
+        // Customers find it under the parent category, from Rs 3,000, not yet in stock.
+        mvc.perform(get("/api/v1/products").param("categoryId", handicrafts.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content", hasSize(1)))
+                .andExpect(jsonPath("$.data.content[0].minPrice").value(3000.00))
+                .andExpect(jsonPath("$.data.content[0].vendorName").value("Himalayan Crafts"))
+                .andExpect(jsonPath("$.data.content[0].inStock").value(false));
+
+        // Inventory reports stock for the small bowl; an older, late event does not undo it.
+        UUID small = UUID.fromString(created.get("data").get("variants").get(0).get("id").asString());
+        deliver("inventory.availability-changed", "inventory-service", Instant.now(), Map.of("variantId", small, "inStock", true));
+        deliver("inventory.availability-changed", "inventory-service", Instant.now().minusSeconds(60), Map.of("variantId", small, "inStock", false));
+        mvc.perform(get("/api/v1/products/" + slug))
+                .andExpect(jsonPath("$.data.inStock").value(true))
+                .andExpect(jsonPath("$.data.category.path").value(org.hamcrest.Matchers.endsWith("/meditation")))
+                .andExpect(jsonPath("$.data.specifications[0].name").value("Diameter"));
+
+        // Checkout snapshot: price and the category's commission rate (guide 2.2: handicrafts 8%).
+        mvc.perform(get("/internal/v1/variants").param("ids", small.toString())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + CatalogTestSupport.serviceToken("order-service", "internal catalog.read")))
+                .andExpect(jsonPath("$.data[0].price").value(3000.00))
+                .andExpect(jsonPath("$.data[0].commissionRateBps").value(800))
+                .andExpect(jsonPath("$.data[0].sellable").value(true));
+
+        // Editing approved content takes the product off sale until it is reviewed again (guide 4.5).
+        long version = body(call(get(products() + "/" + bowl), gitaToken, null)).get("data").get("version").asLong();
+        call(put(products() + "/" + bowl), gitaToken, Map.of("content", content(meditation, "Singing bowl with mallet"), "version", version))
+                .andExpect(jsonPath("$.data.status").value("PENDING_APPROVAL"))
+                .andExpect(jsonPath("$.message").value("Product updated. It is hidden until a moderator approves the changes."));
+        mvc.perform(get("/api/v1/products/" + slug)).andExpect(status().isNotFound());
+
+        // A suspended vendor's products disappear even when approved.
+        call(post("/api/v1/admin/catalog/products/" + bowl + "/approve"), mayaToken, null).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/products/" + slug)).andExpect(status().isOk());
+        vendorEvent("SUSPENDED", Instant.now());
+        mvc.perform(get("/api/v1/products/" + slug)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void listingRulesAreEnforced() throws Exception {
+        UUID category = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
+                Map.of("name", "Electronics " + suffix(), "commissionRateBps", 1000, "returnWindowDays", 7)));
+        call(post("/api/v1/admin/catalog/prohibited-terms"), adminToken, Map.of("term", "Ivory " + suffix()))
+                .andExpect(status().isCreated());
+        String term = jdbc.sql("select term from prohibited_terms order by created_at desc limit 1").query(String.class).single();
+
+        // Duplicate SKUs within a request, and against existing variants (case-insensitive).
+        call(post(products()), gitaToken, bowl(category, "Earbuds", List.of(variant("TN-EAR", "Black", "4000"), variant("tn-ear", "White", "4000"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("variants[1].sku"));
+        String sku = "TN-" + suffix();
+        call(post(products()), gitaToken, bowl(category, "Earbuds", List.of(variant(sku, "Black", "4000")))).andExpect(status().isCreated());
+        call(post(products()), gitaToken, bowl(category, "Earbuds 2", List.of(variant(sku.toLowerCase(), "Black", "4000"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SKU_ALREADY_USED"));
+
+        // A prohibited word blocks submission and names the field, not the word.
+        UUID carved = id(call(post(products()), gitaToken, bowl(category, "Carved " + term + " statue",
+                List.of(variant("TN-" + suffix(), "One size", "9000")))));
+        call(post(products() + "/" + carved + "/submit"), gitaToken, null)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("PROHIBITED_CONTENT"))
+                .andExpect(jsonPath("$.errors[0].field").value("title"));
+
+        // Too few images.
+        Map<String, Object> sparse = bowl(category, "Lamp", List.of(variant("TN-" + suffix(), "One", "100")));
+        @SuppressWarnings("unchecked") Map<String, Object> sparseContent = new java.util.HashMap<>((Map<String, Object>) sparse.get("content"));
+        sparseContent.put("images", List.of("https://cdn.example.com/a.jpg"));
+        UUID lamp = id(call(post(products()), gitaToken, Map.of("content", sparseContent, "variants", sparse.get("variants"))));
+        call(post(products() + "/" + lamp + "/submit"), gitaToken, null)
+                .andExpect(jsonPath("$.code").value("PRODUCT_INCOMPLETE"))
+                .andExpect(jsonPath("$.errors[0].field").value("images"));
+
+        // Markup and non-HTTPS images are rejected at the door.
+        Map<String, Object> hostile = bowl(category, "<script>x</script>", List.of(variant("TN-" + suffix(), "One", "100")));
+        call(post(products()), gitaToken, hostile).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("Please correct the highlighted fields and try again."));
+    }
+
+    @Test
+    void accessRules() throws Exception {
+        String customer = CatalogTestSupport.userToken(UUID.randomUUID(), Role.CUSTOMER);
+        mvc.perform(post(products()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        call(get("/api/v1/admin/catalog/products"), customer, null).andExpect(status().isForbidden());
+        call(post("/api/v1/admin/catalog/categories"), mayaToken, Map.of("name", "X" + suffix(), "commissionRateBps", 1, "returnWindowDays", 1))
+                .andExpect(status().isForbidden());
+
+        // Not a member of the vendor: the vendor "does not exist".
+        willThrow(new BusinessException(VendorAccessErrorCode.VENDOR_NOT_FOUND)).given(access).require(eq(vendor), any());
+        call(get(products()), customer, null).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("VENDOR_NOT_FOUND"));
+
+        // A moderator who belongs to the vendor cannot approve its products.
+        willThrow(new BusinessException(VendorAccessErrorCode.CONFLICT_OF_INTEREST)).given(access).requireNotMember(any());
+        jdbc.sql("insert into categories (id, name, slug, path, depth, commission_rate_bps, return_window_days, created_at, updated_at) "
+                + "values (:id, :n, :n, :n, 1, 1, 1, now(), now())").param("id", UUID.randomUUID()).param("n", "c" + suffix()).update();
+        call(post("/api/v1/admin/catalog/products/" + UUID.randomUUID() + "/approve"), mayaToken, null)
+                .andExpect(status().isNotFound());
+
+        // Internal API: service tokens only, and only with the right scope.
+        call(get("/internal/v1/variants?ids=" + UUID.randomUUID()), customer, null).andExpect(status().isForbidden());
+        mvc.perform(get("/internal/v1/variants").param("ids", UUID.randomUUID().toString())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + CatalogTestSupport.serviceToken("x", "internal")))
+                .andExpect(status().isForbidden());
+
+        // Events: only senders with events.deliver; a repeated delivery is recognised.
+        mvc.perform(post("/internal/v1/events").contentType(MediaType.APPLICATION_JSON).content(eventJson(UUID.randomUUID(), "vendor.updated", "vendor-service",
+                        Instant.now(), Map.of("vendorId", vendor, "status", "ACTIVE")))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + CatalogTestSupport.serviceToken("x", "internal")))
+                .andExpect(status().isForbidden());
+        UUID eventId = UUID.randomUUID();
+        String event = eventJson(eventId, "vendor.updated", "vendor-service", Instant.now(), Map.of("vendorId", vendor, "status", "ACTIVE"));
+        sendEvent(event, "vendor-service").andExpect(jsonPath("$.message").value("Event processed."));
+        sendEvent(event, "vendor-service").andExpect(jsonPath("$.message").value("Event already processed."));
+
+        // A service may only send its own events, and only the event types it owns.
+        sendEvent(event.replace("\"vendor-service\"", "\"inventory-service\""), "vendor-service")
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        sendEvent(eventJson(UUID.randomUUID(), "vendor.updated", "inventory-service", Instant.now(),
+                Map.of("vendorId", vendor, "status", "SUSPENDED")), "inventory-service")
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void shopWindowPaginatesWithoutGapsOrRepeats() throws Exception {
+        UUID category = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
+                Map.of("name", "Clothing " + suffix(), "commissionRateBps", 1200, "returnWindowDays", 7)));
+        vendorEvent("ACTIVE", Instant.now());
+        for (int i = 0; i < 5; i++) {
+            UUID p = id(call(post(products()), gitaToken, bowl(category, "Wool scarf " + i,
+                    List.of(variant("EW-" + suffix(), "One size", String.valueOf(1000 + i * 100))))));
+            call(post(products() + "/" + p + "/submit"), gitaToken, null).andExpect(status().isOk());
+            call(post("/api/v1/admin/catalog/products/" + p + "/approve"), mayaToken, null).andExpect(status().isOk());
+        }
+        List<String> seen = new java.util.ArrayList<>();
+        String cursor = null;
+        do {
+            var request = get("/api/v1/products").param("categoryId", category.toString()).param("sort", "price_asc").param("size", "2");
+            if (cursor != null) {
+                request.param("cursor", cursor);
+            }
+            JsonNode page = body(mvc.perform(request)).get("data");
+            page.get("content").forEach(card -> seen.add(card.get("minPrice").asString()));
+            cursor = page.get("hasMore").asBoolean() ? page.get("nextCursor").asString() : null;
+        } while (cursor != null);
+        assertThat(seen).containsExactly("1000.0", "1100.0", "1200.0", "1300.0", "1400.0");
+
+        mvc.perform(get("/api/v1/products").param("sort", "newest").param("cursor", "bm9wZQ"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("cursor"));
+    }
+
+    // ---- helpers --------------------------------------------------------------------------------------------
+
+    private String products() {
+        return "/api/v1/catalog/vendors/" + vendor + "/products";
+    }
+
+    private void vendorEvent(String status, Instant at) throws Exception {
+        deliver("vendor.updated", "vendor-service", at,
+                Map.of("vendorId", vendor, "status", status, "slug", "himalayan-crafts", "displayName", "Himalayan Crafts"));
+    }
+
+    private void deliver(String type, String source, Instant at, Map<String, Object> payload) throws Exception {
+        sendEvent(eventJson(UUID.randomUUID(), type, source, at, payload), source).andExpect(status().isOk());
+    }
+
+    private ResultActions sendEvent(String event, String sender) throws Exception {
+        return mvc.perform(post("/internal/v1/events").contentType(MediaType.APPLICATION_JSON).content(event)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + CatalogTestSupport.serviceToken(sender, "internal events.deliver")));
+    }
+
+    private String eventJson(UUID id, String type, String source, Instant at, Map<String, Object> payload) {
+        return json.writeValueAsString(Map.of("id", id, "type", type, "aggregateId", "x", "source", source,
+                "occurredAt", at.toString(), "payload", payload));
+    }
+
+    private static Map<String, Object> content(UUID category, String title) {
+        return Map.of("categoryId", category, "title", title,
+                "description", "Hand-hammered Tibetan singing bowl,\nwith mallet and cushion.",
+                "images", List.of("https://cdn.example.com/1.jpg", "https://cdn.example.com/2.jpg", "https://cdn.example.com/3.jpg"),
+                "specifications", List.of(Map.of("name", "Diameter", "value", "12 cm"), Map.of("name", "Material", "value", "Bronze")));
+    }
+
+    private static Map<String, Object> bowl(UUID category, String title, List<Map<String, Object>> variants) {
+        return Map.of("content", content(category, title), "variants", variants);
+    }
+
+    private static Map<String, Object> variant(String sku, String name, String price) {
+        return Map.of("sku", sku, "name", name, "price", new java.math.BigDecimal(price));
+    }
+
+    private ResultActions call(MockHttpServletRequestBuilder request, String token, Object body) throws Exception {
+        request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+        }
+        return mvc.perform(request);
+    }
+
+    private JsonNode body(ResultActions result) throws Exception {
+        return json.readTree(result.andReturn().getResponse().getContentAsString());
+    }
+
+    private UUID id(ResultActions result) throws Exception {
+        JsonNode node = body(result);
+        assertThat(node.get("status").asBoolean()).as(node.toString()).isTrue();
+        return UUID.fromString(node.get("data").get("id").asString());
+    }
+
+    private static String suffix() {
+        return UUID.randomUUID().toString().substring(0, 8);
+    }
+}

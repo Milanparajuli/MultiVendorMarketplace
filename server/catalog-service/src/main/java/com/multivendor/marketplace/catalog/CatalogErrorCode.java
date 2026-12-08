@@ -1,0 +1,46 @@
+package com.multivendor.marketplace.catalog;
+
+import com.multivendor.marketplace.common.error.ErrorCode;
+import org.springframework.http.HttpStatus;
+
+public enum CatalogErrorCode implements ErrorCode {
+
+    CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "Category not found."),
+    CATEGORY_NAME_TAKEN(HttpStatus.CONFLICT, "A category with this name already exists at this level."),
+    CATEGORY_TOO_DEEP(HttpStatus.UNPROCESSABLE_CONTENT, "Categories can be at most three levels deep."),
+    CATEGORY_INACTIVE(HttpStatus.UNPROCESSABLE_CONTENT, "This category is not open for new listings. Please choose another one."),
+    PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "Product not found."),
+    PRODUCT_NOT_EDITABLE(HttpStatus.CONFLICT, "This product can no longer be changed."),
+    INVALID_PRODUCT_TRANSITION(HttpStatus.CONFLICT, "This action is not possible in the product's current status."),
+    PRODUCT_INCOMPLETE(HttpStatus.UNPROCESSABLE_CONTENT, "The product is not ready for review. Please complete the highlighted items."),
+    PROHIBITED_CONTENT(HttpStatus.UNPROCESSABLE_CONTENT, "The listing contains words that are not allowed on the marketplace."),
+    SKU_ALREADY_USED(HttpStatus.CONFLICT, "This SKU is already used by another of your variants."),
+    VARIANT_NOT_FOUND(HttpStatus.NOT_FOUND, "Variant not found."),
+    LAST_ACTIVE_VARIANT(HttpStatus.UNPROCESSABLE_CONTENT, "A listed product needs at least one active variant. Hide the product instead."),
+    TOO_MANY_VARIANTS(HttpStatus.UNPROCESSABLE_CONTENT, "A product can have at most 50 variants."),
+    TERM_ALREADY_EXISTS(HttpStatus.CONFLICT, "This term is already on the prohibited list."),
+    TERM_NOT_FOUND(HttpStatus.NOT_FOUND, "Prohibited term not found.");
+
+    private final HttpStatus httpStatus;
+    private final String defaultMessage;
+
+    CatalogErrorCode(HttpStatus httpStatus, String defaultMessage) {
+        this.httpStatus = httpStatus;
+        this.defaultMessage = defaultMessage;
+    }
+
+    @Override
+    public String code() {
+        return name();
+    }
+
+    @Override
+    public HttpStatus httpStatus() {
+        return httpStatus;
+    }
+
+    @Override
+    public String defaultMessage() {
+        return defaultMessage;
+    }
+}

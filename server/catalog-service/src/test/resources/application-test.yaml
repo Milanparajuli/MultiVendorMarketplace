@@ -1,0 +1,12 @@
+# Test-only values. Real deployments supply these through the environment.
+JWT_ISSUER: mvm-auth
+SUPPORT_EMAIL: support@himalbazaar.test
+AUTH_URL: http://localhost:1
+VENDOR_URL: http://localhost:1
+INVENTORY_URL: http://localhost:1
+mvm:
+  internal-client:
+    client-secret: test-catalog-service-secret-0123456789abcdef
+  outbox:
+    initial-delay: 1h
+    poll-interval: 1h
