@@ -4,6 +4,7 @@ SUPPORT_EMAIL: support@himalbazaar.test
 AUTH_URL: http://localhost:1
 VENDOR_URL: http://localhost:1
 CATALOG_URL: http://localhost:1
+ORDER_URL: http://localhost:1
 mvm:
   internal-client:
     client-secret: test-inventory-service-secret-0123456789abcd

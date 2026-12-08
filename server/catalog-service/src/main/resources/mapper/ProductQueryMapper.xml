@@ -110,7 +110,8 @@
     </select>
 
     <select id="findVariantSnapshots" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$VariantSnapshotRow">
-        select v.id as variant_id, v.product_id, v.vendor_id, v.sku, p.title as product_title, v.name as variant_name,
+        select v.id as variant_id, v.product_id, v.vendor_id, vs.display_name as vendor_name, v.sku, p.title as product_title,
+               v.name as variant_name,
                v.price, <include refid="firstImage"/> as image_url, p.category_id, c.commission_rate_bps,
                c.return_window_days,
                (p.status = 'ACTIVE' and v.active and coalesce(vs.status = 'ACTIVE', false)) as sellable

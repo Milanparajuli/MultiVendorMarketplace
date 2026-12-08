@@ -134,6 +134,56 @@ public class ReservationService {
         return settle(reference, variantIds, MovementType.DISPATCH, null);
     }
 
+    // ---- for order-service events: act only on what is still held; anything else is already settled ----------
+
+    /** The order was paid: an active hold stops expiring. A missing or closed reservation is left alone. */
+    public void confirmHeld(String reference) {
+        tx.executeWithoutResult(status -> {
+            int updated = jdbc.sql("""
+                            update reservations set expires_at = null, updated_at = :now, version = version + 1
+                            where reference = :reference and status = 'ACTIVE' and expires_at is not null
+                            """)
+                    .param("now", Timestamp.from(clock.instant())).param("reference", reference).update();
+            if (updated > 0) {
+                audit.recordAs("order-service", "RESERVATION_CONFIRMED", "RESERVATION", reference, Map.of("reference", reference));
+            }
+        });
+    }
+
+    /** Releases the listed lines (all when empty) that are still held; expired, released or shipped lines are skipped. */
+    public void releaseHeld(String reference, Set<UUID> variantIds, String reason) {
+        settleHeld(reference, variantIds, MovementType.RELEASE, reason);
+    }
+
+    /**
+     * Ships the listed lines that are still held. A line that is no longer held cannot be shipped from the hold; that
+     * means the hold expired before payment was confirmed, which order-service's deadlines are set to prevent, so it is
+     * logged as an error for a stock correction instead of being retried forever.
+     */
+    public void dispatchHeld(String reference, Set<UUID> variantIds) {
+        Reservation settled = settleHeld(reference, variantIds, MovementType.DISPATCH, null);
+        if (settled != null) {
+            settled.lines().stream()
+                    .filter(l -> variantIds.contains(l.variantId()) && !"DISPATCHED".equals(l.status()))
+                    .forEach(l -> log.error("Order {} shipped variant {} whose hold was {}; correct its stock with an ADJUSTMENT",
+                            reference, l.variantId(), l.status()));
+        }
+    }
+
+    private Reservation settleHeld(String reference, Set<UUID> variantIds, MovementType type, String reason) {
+        return tx.execute(status -> {
+            Optional<Reservation> locked = jdbc.sql("select id, reference from reservations where reference = :reference for update")
+                    .param("reference", reference)
+                    .query((rs, n) -> new Reservation(rs.getObject("id", UUID.class), rs.getString("reference"), null, null, null, List.of()))
+                    .optional();
+            if (locked.isEmpty()) {
+                return null;
+            }
+            closeLines(locked.get(), variantIds, type, reason, "order-service");
+            return find(reference).orElseThrow();
+        });
+    }
+
     public Optional<Reservation> find(String reference) {
         return jdbc.sql("select id, reference, status, expires_at, created_at from reservations where reference = :reference")
                 .param("reference", reference)

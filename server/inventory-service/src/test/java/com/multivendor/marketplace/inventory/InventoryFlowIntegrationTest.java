@@ -169,6 +169,51 @@ class InventoryFlowIntegrationTest {
     }
 
     @Test
+    void orderEventsSettleOnlyWhatIsStillHeld() throws Exception {
+        UUID bowl = newVariant("OE-BOWL");
+        UUID tea = newVariant("OE-TEA");
+        move(bowl, "RESTOCK", 5, null);
+        move(tea, "RESTOCK", 5, null);
+        String reference = "HB-OE-" + bowl.toString().substring(0, 8);
+        internal(post("/internal/v1/reservations"), Map.of("reference", reference, "expiresAt", Instant.now().plusSeconds(3600).toString(),
+                "lines", List.of(Map.of("variantId", bowl, "quantity", 2), Map.of("variantId", tea, "quantity", 1)))).andExpect(status().isCreated());
+
+        // Paid: the hold stops expiring. Sent twice, nothing changes the second time.
+        orderEvent("order.payment-completed", Map.of("reference", reference, "variantIds", List.of())).andExpect(status().isOk());
+        orderEvent("order.payment-completed", Map.of("reference", reference, "variantIds", List.of())).andExpect(status().isOk());
+        internal(get("/internal/v1/reservations/" + reference), null).andExpect(jsonPath("$.data.expiresAt").isEmpty());
+
+        // The tea store rejects: its line goes back on sale; the bowl ships.
+        orderEvent("order.stock-released", Map.of("reference", reference, "variantIds", List.of(tea), "reason", "Vendor rejected"));
+        orderEvent("order.vendor-order-dispatched", Map.of("reference", reference, "variantIds", List.of(bowl)));
+        levels(tea, 5, 0, 5);
+        levels(bowl, 3, 0, 3);
+
+        // A late "release everything" (e.g. the customer's cancel raced the dispatch) cannot un-ship the bowl.
+        orderEvent("order.stock-released", Map.of("reference", reference, "variantIds", List.of(), "reason", "Order cancelled"))
+                .andExpect(status().isOk());
+        levels(bowl, 3, 0, 3);
+
+        // A release for a checkout whose hold was never made (checkout abandoned before inventory answered) is a no-op.
+        orderEvent("order.stock-released", Map.of("reference", "HB-NEVER-" + bowl, "variantIds", List.of(), "reason", "Checkout abandoned"))
+                .andExpect(status().isOk());
+
+        // Only order-service may send order events.
+        String forged = json.writeValueAsString(Map.of("id", UUID.randomUUID(), "type", "order.stock-released", "aggregateId", reference,
+                "source", "order-service", "occurredAt", Instant.now().toString(), "payload", Map.of("reference", reference)));
+        mvc.perform(post("/internal/v1/events").contentType(MediaType.APPLICATION_JSON).content(forged)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + InventoryTestSupport.serviceToken("catalog-service", "internal events.deliver")))
+                .andExpect(status().is4xxClientError());
+    }
+
+    private ResultActions orderEvent(String type, Map<String, Object> payload) throws Exception {
+        String event = json.writeValueAsString(Map.of("id", UUID.randomUUID(), "type", type, "aggregateId", payload.get("reference"),
+                "source", "order-service", "occurredAt", Instant.now().toString(), "payload", payload));
+        return mvc.perform(post("/internal/v1/events").contentType(MediaType.APPLICATION_JSON).content(event)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + InventoryTestSupport.serviceToken("order-service", "internal events.deliver")));
+    }
+
+    @Test
     void returnsAndCorrections() throws Exception {
         UUID scarf = newVariant("EW-SCARF-2");
         move(scarf, "RESTOCK", 5, null);

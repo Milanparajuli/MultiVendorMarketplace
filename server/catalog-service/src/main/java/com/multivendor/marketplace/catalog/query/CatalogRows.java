@@ -38,7 +38,7 @@ public final class CatalogRows {
      * What an order needs to know about a variant at checkout. {@code sellable} is true only when the product is
      * active, the variant is active and the vendor is active; stock is checked separately by inventory-service.
      */
-    public record VariantSnapshotRow(UUID variantId, UUID productId, UUID vendorId, String sku, String productTitle,
+    public record VariantSnapshotRow(UUID variantId, UUID productId, UUID vendorId, String vendorName, String sku, String productTitle,
                                      String variantName, BigDecimal price, String imageUrl, UUID categoryId,
                                      int commissionRateBps, int returnWindowDays, boolean sellable) {
     }
