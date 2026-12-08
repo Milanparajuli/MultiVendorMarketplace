@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.multivendor.marketplace.vendor.query.VendorQueryMapper">
+
+    <resultMap id="vendorSummary" type="com.multivendor.marketplace.vendor.query.VendorRows$VendorSummaryRow">
+        <constructor>
+            <arg name="id" column="id" javaType="java.util.UUID"/>
+            <arg name="businessName" column="business_name" javaType="string"/>
+            <arg name="slug" column="slug" javaType="string"/>
+            <arg name="ownerName" column="owner_name" javaType="string"/>
+            <arg name="contactEmail" column="contact_email" javaType="string"/>
+            <arg name="status" column="status" javaType="com.multivendor.marketplace.vendor.domain.VendorStatus"/>
+            <arg name="submittedAt" column="submitted_at" javaType="java.time.Instant"/>
+            <arg name="reviewedAt" column="reviewed_at" javaType="java.time.Instant"/>
+            <arg name="createdAt" column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="store" type="com.multivendor.marketplace.vendor.query.VendorRows$StoreRow">
+        <constructor>
+            <arg name="id" column="id" javaType="java.util.UUID"/>
+            <arg name="slug" column="slug" javaType="string"/>
+            <arg name="displayName" column="display_name" javaType="string"/>
+            <arg name="logoUrl" column="logo_url" javaType="string"/>
+            <arg name="description" column="description" javaType="string"/>
+            <arg name="categories" column="categories" javaType="java.util.List"
+                 typeHandler="com.multivendor.marketplace.common.data.mybatis.StringListTypeHandler"/>
+            <arg name="createdAt" column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="membership" type="com.multivendor.marketplace.vendor.query.VendorRows$MembershipRow">
+        <constructor>
+            <arg name="vendorId" column="vendor_id" javaType="java.util.UUID"/>
+            <arg name="businessName" column="business_name" javaType="string"/>
+            <arg name="displayName" column="display_name" javaType="string"/>
+            <arg name="slug" column="slug" javaType="string"/>
+            <arg name="status" column="status" javaType="com.multivendor.marketplace.vendor.domain.VendorStatus"/>
+            <arg name="role" column="role" javaType="com.multivendor.marketplace.vendor.member.MemberRole"/>
+            <arg name="permissions" column="permissions" javaType="java.util.List"
+                 typeHandler="com.multivendor.marketplace.common.data.mybatis.StringListTypeHandler"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="vendorFilters">
+        <where>
+            <if test="pattern != null">
+                (v.business_name ilike #{pattern} escape '\' or v.contact_email ilike #{pattern} escape '\')
+            </if>
+            <if test="status != null">and v.status = #{status}</if>
+        </where>
+    </sql>
+
+    <select id="searchVendors" resultMap="vendorSummary">
+        select v.id, v.business_name, v.slug, v.owner_name, v.contact_email, v.status, v.submitted_at, v.reviewed_at,
+               v.created_at
+        from vendors v
+        <include refid="vendorFilters"/>
+        order by
+        <choose>
+            <when test="page.sortProperty == 'businessName'">v.business_name</when>
+            <when test="page.sortProperty == 'submittedAt'">v.submitted_at</when>
+            <otherwise>v.created_at</otherwise>
+        </choose>
+        <choose>
+            <when test="page.descending">desc, v.id desc</when>
+            <otherwise>asc, v.id asc</otherwise>
+        </choose>
+        limit #{page.limit} offset #{page.offset}
+    </select>
+
+    <select id="countVendors" resultType="long">
+        select count(*) from vendors v
+        <include refid="vendorFilters"/>
+    </select>
+
+    <!-- Keyset pagination: seeks past (created_at, id) of the last row seen; cost is the same for every page. -->
+    <select id="listStores" resultMap="store">
+        select v.id, v.slug, v.display_name, v.logo_url, v.description, v.created_at,
+               coalesce((select array_agg(c.category_code order by c.category_code)
+                         from vendor_categories c where c.vendor_id = v.id), '{}'::varchar[]) as categories
+        from vendors v
+        where v.status = 'ACTIVE'
+        <if test="pattern != null">and v.display_name ilike #{pattern} escape '\'</if>
+        <if test="afterAt != null">and (v.created_at, v.id) &lt; (#{afterAt}, #{afterId})</if>
+        order by v.created_at desc, v.id desc
+        limit #{limit}
+    </select>
+
+    <select id="findMemberships" resultMap="membership">
+        select m.vendor_id, v.business_name, v.display_name, v.slug, v.status, m.role,
+               coalesce((select array_agg(p.permission order by p.permission)
+                         from vendor_member_permissions p where p.member_id = m.id), '{}'::varchar[]) as permissions
+        from vendor_members m
+        join vendors v on v.id = m.vendor_id
+        where m.user_id = #{userId} and m.status = 'ACTIVE'
+        order by v.created_at desc
+    </select>
+</mapper>

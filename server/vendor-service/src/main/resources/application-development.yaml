@@ -1,0 +1,12 @@
+# Shared development server: production-like settings with more detailed logs. Every URL and secret must be supplied by the environment.
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    com.multivendor.marketplace: DEBUG
+
+# "Try it out" in the gateway's Swagger UI sends requests through the gateway.
+mvm:
+  api-docs:
+    server-url: ${API_PUBLIC_URL}
