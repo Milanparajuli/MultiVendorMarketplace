@@ -49,6 +49,27 @@ The browser only ever calls this app, at `/api/gw/*` on the site it is on (same 
 Tokens never reach JavaScript: sign-in and sign-up answers are returned without them. `src/proxy.ts` keeps each
 site to its own pages and sends signed-out visitors of private pages to `/login`.
 
+## What each site covers
+
+- **Console** (`admin.<root>`): create a marketplace and follow its provisioning; plan, features, limits and
+  business rules; domains; suspend, mark overdue, reinstate or end it; plans; background jobs, both
+  everywhere and per marketplace.
+- **Storefront** (`<slug>.<root>`): home, search with filters, product and store pages, cart, and checkout
+  (address, payment method, coupon). Checkout sends a per-attempt id, so a double click cannot order twice.
+- **Account** (`/account`): orders with each store's progress, cancelling an order or one store's part,
+  paying by eSewa or Khalti (the wallet returns to `/account/payments/esewa|khalti`), or the bank or QR
+  details with a form to report the transfer. Also addresses, notifications, profile, password, email
+  verification, devices and sign-in history.
+- **Seller** (`/seller`): apply to open a store, pick one, then overview, profile, payout accounts, team,
+  products with variants and review, stock, commission rates, and orders (accept, reject, dispatch).
+- **Back office** (`/admin`): stores, catalogue review, categories, orders and delivery, coupons, payments,
+  manual payments, refunds, payment settings, staff and activity. Recording or verifying money follows the
+  four-eyes rule: the person who records a payment or refund cannot verify or approve it. Money requests
+  carry an `Idempotency-Key`.
+
+Push notifications to the browser (`/devices/*/push-token`) are not wired yet: that needs a Firebase web app
+configuration.
+
 ## Code layout
 
 Follows `agents/AGENTS.md`: features live under `src/app/(public)` and `src/app/(private)`, each with its own
