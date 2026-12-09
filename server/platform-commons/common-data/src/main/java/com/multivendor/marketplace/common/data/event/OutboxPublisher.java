@@ -41,9 +41,10 @@ public class OutboxPublisher {
         UUID id = UuidV7.generate();
         Timestamp now = Timestamp.from(clock.instant());
         jdbc.sql("""
-                        insert into outbox_events (id, event_type, aggregate_id, payload, occurred_at)
-                        values (:id, :type, :aggregateId, cast(:payload as jsonb), :occurredAt)
+                        insert into outbox_events (id, event_type, aggregate_id, payload, occurred_at, tenant_id)
+                        values (:id, :type, :aggregateId, cast(:payload as jsonb), :occurredAt, :tenant)
                         """)
+                .param("tenant", com.multivendor.marketplace.common.tenant.TenantContext.current())
                 .param("id", id).param("type", type).param("aggregateId", String.valueOf(aggregateId))
                 .param("payload", jsonMapper.writeValueAsString(payload)).param("occurredAt", now)
                 .update();

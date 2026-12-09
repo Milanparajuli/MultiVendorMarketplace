@@ -51,6 +51,7 @@ public final class ApiDocsConfiguration {
                 .group(name)
                 .pathsToMatch(pathPattern)
                 .addOpenApiCustomizer(customizer(name, serviceName, serverUrl, serviceCodes))
+                .addOperationCustomizer(ApiDocsConfiguration::planFeature)
                 .build();
     }
 
@@ -81,8 +82,37 @@ public final class ApiDocsConfiguration {
         };
     }
 
+    /** Names the plan feature an endpoint needs ({@code @RequiresFeature}) in its description and as {@code x-plan-feature}. */
+    static Operation planFeature(Operation operation, org.springframework.web.method.HandlerMethod handler) {
+        var required = handler.getMethodAnnotation(com.multivendor.marketplace.common.tenant.RequiresFeature.class);
+        if (required == null) {
+            required = org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(handler.getBeanType(),
+                    com.multivendor.marketplace.common.tenant.RequiresFeature.class);
+        }
+        if (required != null) {
+            String note = "**Plan feature:** `" + required.value().name() + "` (" + required.value().description()
+                    + "). Without it: 403 `FEATURE_NOT_IN_PLAN`.";
+            operation.setDescription(operation.getDescription() == null || operation.getDescription().isBlank()
+                    ? note : operation.getDescription() + "\n\n" + note);
+            operation.addExtension("x-plan-feature", required.value().name());
+        }
+        return operation;
+    }
+
+    /** The marketplace header the gateway reads; documented on every public operation. */
+    private static io.swagger.v3.oas.models.parameters.Parameter tenantHeader() {
+        return new io.swagger.v3.oas.models.parameters.HeaderParameter().name("X-Tenant").required(false)
+                .description("The marketplace's slug (e.g. `himalbazaar`), or `platform` for the super-admin console. Not needed on a "
+                        + "marketplace's own verified domain. The gateway turns it into `X-Tenant-Id`; a client-sent `X-Tenant-Id` is ignored.")
+                .schema(new Schema<String>().type("string").pattern("^[a-z0-9-]{1,40}$")).example("himalbazaar");
+    }
+
     private static void document(Operation operation, String path, PathItem.HttpMethod method, boolean secured,
                                  Map<Integer, List<ErrorCode>> byStatus) {
+        if (path.startsWith("/api/") && (operation.getParameters() == null
+                || operation.getParameters().stream().noneMatch(p -> "X-Tenant".equals(p.getName())))) {
+            operation.addParametersItem(tenantHeader());
+        }
         ApiResponses responses = operation.getResponses() == null ? new ApiResponses() : operation.getResponses();
         boolean write = method != PathItem.HttpMethod.GET && method != PathItem.HttpMethod.HEAD;
         boolean hasInput = write || (operation.getParameters() != null && !operation.getParameters().isEmpty())
@@ -194,6 +224,17 @@ public final class ApiDocsConfiguration {
                 - Business rules (4xx): one or two sentences saying what is wrong and what to do.
                 - Timeouts (504) and unavailable dependencies (503): ask to try again in a few minutes.
                 - Anything unexpected (500): always "Unable to proceed. Please try again or contact IT support at <support email> with reference <traceId>."
+
+                ## Marketplaces (tenants)
+
+                Every marketplace has its own users, stores, products and orders; nothing is shared between them. Send the
+                marketplace's slug in `X-Tenant` (or call from its own domain). Tokens are issued for one marketplace and are
+                refused in any other (403 `TENANT_MISMATCH`). The super-admin uses `X-Tenant: platform`.
+
+                What a marketplace may use depends on its plan: an endpoint that names a **Plan feature** answers 403
+                `FEATURE_NOT_IN_PLAN` without it, and plan limits answer 422 `QUOTA_EXCEEDED`. A suspended marketplace answers
+                403 `TENANT_SUSPENDED`; one with an overdue subscription is read-only (403 `TENANT_READ_ONLY`); one still being
+                set up answers 409 `TENANT_NOT_READY`.
 
                 ## Lists
 

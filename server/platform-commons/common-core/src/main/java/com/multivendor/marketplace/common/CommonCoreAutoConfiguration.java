@@ -142,8 +142,71 @@ public class CommonCoreAutoConfiguration {
 
         @Bean
         ApiSecurity apiSecurity(JwtDecoder jwtDecoder, PlatformJwtAuthenticationConverter converter,
-                                RestAuthenticationEntryPoint entryPoint, RestAccessDeniedHandler deniedHandler) {
-            return new ApiSecurity(jwtDecoder, converter, entryPoint, deniedHandler);
+                                RestAuthenticationEntryPoint entryPoint, RestAccessDeniedHandler deniedHandler,
+                                ObjectProvider<com.multivendor.marketplace.common.tenant.TenantFilter> tenantFilter) {
+            ApiSecurity security = new ApiSecurity(jwtDecoder, converter, entryPoint, deniedHandler);
+            tenantFilter.ifAvailable(security::setTenantFilter);
+            return security;
+        }
+    }
+
+    /**
+     * Marketplace tenancy ({@code mvm.tenancy.enabled=true}): every request is bound to one tenant, checked
+     * against the tenant's status, and endpoints marked {@code @RequiresFeature} are checked against its plan.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(prefix = "mvm.tenancy", name = "enabled", havingValue = "true")
+    @EnableConfigurationProperties(com.multivendor.marketplace.common.tenant.TenancyProperties.class)
+    static class TenancyConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean
+        com.multivendor.marketplace.common.tenant.TenantDirectoryClient tenantDirectoryClient(
+                InternalRestClientFactory clients, com.multivendor.marketplace.common.tenant.TenancyProperties properties) {
+            if (!StringUtils.hasText(properties.tenantUrl())) {
+                throw new IllegalStateException("mvm.tenancy.tenant-url must be set");
+            }
+            return clients.createClient(properties.tenantUrl(), com.multivendor.marketplace.common.tenant.TenantDirectoryClient.class);
+        }
+
+        @Bean
+        com.multivendor.marketplace.common.tenant.TenantEntitlements tenantEntitlements(
+                com.multivendor.marketplace.common.tenant.TenantDirectoryClient directory,
+                com.multivendor.marketplace.common.tenant.TenancyProperties properties, Clock clock) {
+            return new com.multivendor.marketplace.common.tenant.TenantEntitlements(directory, properties.maxAge(), clock);
+        }
+
+        @Bean
+        com.multivendor.marketplace.common.tenant.TenantFilter tenantFilter(
+                com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements,
+                com.multivendor.marketplace.common.tenant.TenancyProperties properties, ApiResponseWriter writer) {
+            return new com.multivendor.marketplace.common.tenant.TenantFilter(entitlements, properties, writer);
+        }
+
+        /** The filter runs inside the security chain only; keep Boot from also adding it to the servlet chain. */
+        @Bean
+        FilterRegistrationBean<com.multivendor.marketplace.common.tenant.TenantFilter> tenantFilterRegistration(
+                com.multivendor.marketplace.common.tenant.TenantFilter filter) {
+            FilterRegistrationBean<com.multivendor.marketplace.common.tenant.TenantFilter> registration = new FilterRegistrationBean<>(filter);
+            registration.setEnabled(false);
+            return registration;
+        }
+
+        @Bean
+        org.springframework.web.servlet.config.annotation.WebMvcConfigurer requiresFeatureConfigurer(
+                com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements) {
+            var interceptor = new com.multivendor.marketplace.common.tenant.RequiresFeatureInterceptor(entitlements);
+            return new org.springframework.web.servlet.config.annotation.WebMvcConfigurer() {
+                @Override
+                public void addInterceptors(org.springframework.web.servlet.config.annotation.InterceptorRegistry registry) {
+                    registry.addInterceptor(interceptor);
+                }
+            };
+        }
+
+        @Bean
+        ErrorCodeRegistry tenantErrorCodes() {
+            return ErrorCodeRegistry.of(com.multivendor.marketplace.common.tenant.TenantErrorCode.values());
         }
     }
 

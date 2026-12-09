@@ -28,6 +28,9 @@ public class InboundEventController {
         if (!event.source().equals(caller.getName())) {
             throw new BusinessException(CommonErrorCode.FORBIDDEN);
         }
-        return service.receive(event) ? ApiResponse.ok("Event processed.") : ApiResponse.ok("Event already processed.");
+        // The handler works in the event's marketplace, whatever header the call carried.
+        boolean processed = event.tenant() == null ? service.receive(event)
+                : com.multivendor.marketplace.common.tenant.TenantContext.call(event.tenant(), () -> service.receive(event));
+        return processed ? ApiResponse.ok("Event processed.") : ApiResponse.ok("Event already processed.");
     }
 }

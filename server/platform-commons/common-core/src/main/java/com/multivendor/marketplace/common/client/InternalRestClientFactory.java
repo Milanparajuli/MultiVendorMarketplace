@@ -68,6 +68,10 @@ public class InternalRestClientFactory {
             if (traceId != null) {
                 request.getHeaders().set(TraceContext.HEADER, traceId);
             }
+            String tenant = com.multivendor.marketplace.common.tenant.TenantContext.current();
+            if (tenant != null) {
+                request.getHeaders().set(com.multivendor.marketplace.common.tenant.TenantContext.HEADER, tenant);
+            }
             request.getHeaders().setBearerAuth(tokenProvider.getToken());
             ClientHttpResponse response = execution.execute(request, body);
             if (response.getStatusCode().value() != 401) {

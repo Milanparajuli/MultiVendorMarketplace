@@ -81,20 +81,20 @@ public class OutboxRelay {
                               limit :batch
                               for update skip locked)
                         returning d.event_id, d.subscriber, d.attempts, e.event_type, e.aggregate_id, e.occurred_at,
-                                  e.payload::text as payload
+                                  e.payload::text as payload, e.tenant_id
                         """)
                 .param("leaseUntil", Timestamp.from(now.plus(properties.leaseDuration())))
                 .param("now", Timestamp.from(now))
                 .param("batch", properties.batchSize())
                 .query((rs, n) -> new Claimed(rs.getObject("event_id", UUID.class), rs.getString("subscriber"),
                         rs.getInt("attempts"), rs.getString("event_type"), rs.getString("aggregate_id"),
-                        rs.getTimestamp("occurred_at").toInstant(), rs.getString("payload")))
+                        rs.getTimestamp("occurred_at").toInstant(), rs.getString("payload"), rs.getString("tenant_id")))
                 .list());
     }
 
     private void deliver(Claimed d) {
         EventEnvelope envelope = new EventEnvelope(d.eventId(), d.type(), d.aggregateId(), properties.source(),
-                d.occurredAt(), jsonMapper.readTree(d.payload()));
+                d.occurredAt(), jsonMapper.readTree(d.payload()), d.tenant());
         try {
             client(d.subscriber()).post().uri("/internal/v1/events")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -153,6 +153,6 @@ public class OutboxRelay {
     }
 
     private record Claimed(UUID eventId, String subscriber, int attempts, String type, String aggregateId,
-                           Instant occurredAt, String payload) {
+                           Instant occurredAt, String payload, String tenant) {
     }
 }

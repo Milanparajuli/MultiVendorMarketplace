@@ -32,7 +32,18 @@ public class ApiSecurity {
         this.accessDeniedHandler = accessDeniedHandler;
     }
 
+    private jakarta.servlet.Filter tenantFilter;
+
+    /** Adds the tenant check right after token authentication (when tenancy is enabled). */
+    public void setTenantFilter(jakarta.servlet.Filter tenantFilter) {
+        this.tenantFilter = tenantFilter;
+    }
+
     public SecurityFilterChain build(HttpSecurity http, ApiAuthorizationRules rules) throws Exception {
+        if (tenantFilter != null) {
+            http.addFilterAfter(tenantFilter,
+                    org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter.class);
+        }
         http
                 // Bearer tokens only, never cookies, so cross-site request forgery does not apply.
                 .csrf(AbstractHttpConfigurer::disable)

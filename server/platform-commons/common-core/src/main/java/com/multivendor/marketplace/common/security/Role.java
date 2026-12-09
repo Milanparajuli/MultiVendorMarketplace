@@ -13,7 +13,9 @@ public enum Role {
     /** Marketplace staff: payment verification, refunds, settlements, accounting. */
     FINANCE,
     /** Marketplace owner/administrator. */
-    ADMIN;
+    ADMIN,
+    /** Platform owner: creates marketplaces and sets their plans. Exists only at the platform level, never in a marketplace. */
+    SUPER_ADMIN;
 
     public String authority() {
         return "ROLE_" + name();

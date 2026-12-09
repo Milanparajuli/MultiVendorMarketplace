@@ -18,6 +18,7 @@ import java.util.UUID;
  * @param source      the publishing service
  * @param occurredAt  when it happened; delivery order is not guaranteed, so receivers compare this to skip stale events
  * @param payload     event-specific data
+ * @param tenant      the marketplace it happened in (a tenant id), or {@code platform}; null only for events about no tenant
  */
 public record EventEnvelope(
         @NotNull UUID id,
@@ -25,5 +26,6 @@ public record EventEnvelope(
         @NotBlank @Size(max = 100) String aggregateId,
         @NotBlank @Size(max = 60) String source,
         @NotNull Instant occurredAt,
-        @NotNull JsonNode payload) {
+        @NotNull JsonNode payload,
+        @Size(max = 36) @Pattern(regexp = "^(platform|[0-9a-f-]{36})$") String tenant) {
 }

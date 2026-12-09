@@ -70,9 +70,9 @@ public class CommonDataAutoConfiguration {
         }
     }
 
-    /** Receiving: active when the service declares at least one {@link EventHandler}. */
+    /** Receiving: active when the service declares an {@link EventHandler} or takes part in tenancy (tenant events). */
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnBean(EventHandler.class)
+    @org.springframework.context.annotation.Conditional(ReceivesEvents.class)
     @EnableScheduling
     static class InboxConfiguration {
 
@@ -84,6 +84,90 @@ public class CommonDataAutoConfiguration {
         @Bean
         InboundEventController inboundEventController(InboundEventService service) {
             return new InboundEventController(service);
+        }
+    }
+
+    static class ReceivesEvents extends org.springframework.boot.autoconfigure.condition.AnyNestedCondition {
+        ReceivesEvents() {
+            super(ConfigurationPhase.REGISTER_BEAN);
+        }
+
+        @ConditionalOnBean(EventHandler.class)
+        static class HasHandler {
+        }
+
+        @ConditionalOnProperty(prefix = "mvm.tenancy", name = "enabled", havingValue = "true")
+        static class TenancyEnabled {
+        }
+    }
+
+    /** Every tenant-aware service drops cached entitlements when tenant-service announces a change. */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(prefix = "mvm.tenancy", name = "enabled", havingValue = "true")
+    static class TenantEventsConfiguration {
+
+        @Bean
+        EventHandler tenantEntitlementsChangedHandler(com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements) {
+            return com.multivendor.marketplace.common.data.tenant.TenantEventHandlers.entitlementsChanged(entitlements);
+        }
+    }
+
+    /**
+     * Schema per tenant ({@code mvm.tenancy.schema-per-tenant=true}): the data source follows the current tenant,
+     * each tenant's schema is created when the tenant is announced and migrated at every start.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(prefix = "mvm.tenancy", name = "schema-per-tenant", havingValue = "true")
+    static class SchemaPerTenantConfiguration {
+
+        @Bean
+        static org.springframework.beans.factory.config.BeanPostProcessor tenantSchemaDataSourceWrapper() {
+            return new org.springframework.beans.factory.config.BeanPostProcessor() {
+                @Override
+                public Object postProcessAfterInitialization(Object bean, String beanName) {
+                    if (bean instanceof javax.sql.DataSource ds
+                            && !(bean instanceof com.multivendor.marketplace.common.data.tenant.TenantSchemaDataSource)) {
+                        return new com.multivendor.marketplace.common.data.tenant.TenantSchemaDataSource(ds);
+                    }
+                    return bean;
+                }
+            };
+        }
+
+        @Bean
+        com.multivendor.marketplace.common.data.tenant.TenantSchemas tenantSchemas(javax.sql.DataSource dataSource, Clock clock) {
+            javax.sql.DataSource raw = dataSource instanceof com.multivendor.marketplace.common.data.tenant.TenantSchemaDataSource routed
+                    ? routed.getTargetDataSource() : dataSource;
+            return new com.multivendor.marketplace.common.data.tenant.TenantSchemas(raw, clock);
+        }
+
+        /** Runs after Flyway has created the platform tables, before the service takes traffic. */
+        @Bean
+        org.springframework.beans.factory.SmartInitializingSingleton tenantSchemaMigrations(
+                com.multivendor.marketplace.common.data.tenant.TenantSchemas schemas,
+                com.multivendor.marketplace.common.tenant.TenancyProperties properties) {
+            return () -> {
+                if (properties.allowPlatform()) {
+                    schemas.prepare(com.multivendor.marketplace.common.tenant.TenantContext.PLATFORM);
+                }
+                schemas.migrateAll();
+            };
+        }
+
+        @Bean
+        EventHandler tenantCreatedHandler(com.multivendor.marketplace.common.data.tenant.TenantSchemas schemas,
+                                          com.multivendor.marketplace.common.tenant.TenantDirectoryClient directory,
+                                          @Value("${spring.application.name}") String serviceName,
+                                          org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.common.data.tenant.TenantInitializer> initializers) {
+            return com.multivendor.marketplace.common.data.tenant.TenantEventHandlers.tenantCreated(schemas, directory, serviceName,
+                    initializers.orderedStream().toList());
+        }
+
+        @Bean
+        com.multivendor.marketplace.common.data.tenant.QuotaCounter quotaCounter(JdbcClient jdbc,
+                                                                                 com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements,
+                                                                                 Clock clock) {
+            return new com.multivendor.marketplace.common.data.tenant.QuotaCounter(jdbc, entitlements, clock);
         }
     }
 

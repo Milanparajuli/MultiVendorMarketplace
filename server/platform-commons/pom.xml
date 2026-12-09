@@ -24,6 +24,7 @@
     <modules>
         <module>common-core</module>
         <module>common-data</module>
+        <module>common-test</module>
     </modules>
 
     <properties>
@@ -54,6 +55,11 @@
             <dependency>
                 <groupId>com.multivendor.marketplace</groupId>
                 <artifactId>common-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.multivendor.marketplace</groupId>
+                <artifactId>common-data</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>
