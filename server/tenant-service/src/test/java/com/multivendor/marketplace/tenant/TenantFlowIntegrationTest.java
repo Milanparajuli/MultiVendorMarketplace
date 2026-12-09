@@ -105,6 +105,14 @@ class TenantFlowIntegrationTest {
                 .andExpect(jsonPath("$.data.tenantId").value(id.toString()));
         call(get("/internal/v1/tenants/resolve?slug=nope-" + suffix()), TenantTestSupport.serviceToken("gateway-service", "internal tenant.read"), null)
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("TENANT_NOT_FOUND"));
+
+        // Every marketplace and its status, for the scheduler; only with tenant.read.
+        call(get("/internal/v1/tenants"), TenantTestSupport.serviceToken("scheduler-service", "internal tenant.read"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.tenantId == '" + id + "')].slug").value(hasItem(slug)))
+                .andExpect(jsonPath("$.data[?(@.tenantId == '" + id + "')].status").value(hasItem("ACTIVE")));
+        call(get("/internal/v1/tenants"), TenantTestSupport.serviceToken("scheduler-service", "internal"), null)
+                .andExpect(status().isForbidden());
     }
 
     @Test

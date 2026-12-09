@@ -31,6 +31,22 @@ public class InternalTenantController {
 
     private final TenantDirectory directory;
     private final TenantAdminService tenants;
+    private final com.multivendor.marketplace.tenant.tenant.TenantRepository tenantsRepo;
+
+    /** One marketplace in {@link #list}. */
+    public record MarketplaceEntry(UUID tenantId, String slug, com.multivendor.marketplace.common.tenant.TenantStatus status) {
+    }
+
+    /**
+     * Every marketplace with its status, for platform services that work across all of them (scheduler-service).
+     * Scope tenant.read.
+     */
+    @GetMapping
+    @PreAuthorize("hasAuthority('SCOPE_tenant.read')")
+    public ApiResponse<java.util.List<MarketplaceEntry>> list() {
+        return ApiResponse.ok(tenantsRepo.findAll(org.springframework.data.domain.Sort.by("createdAt")).stream()
+                .map(t -> new MarketplaceEntry(t.getId(), t.getSlug(), t.getStatus())).toList(), "Marketplaces loaded.");
+    }
 
     /** What the marketplace may do now. Scope tenant.read. Cached by the caller until a change event. */
     @GetMapping("/{tenantId}/entitlements")

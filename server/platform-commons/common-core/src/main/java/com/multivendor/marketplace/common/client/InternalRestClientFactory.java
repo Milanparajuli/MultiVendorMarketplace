@@ -33,9 +33,15 @@ public class InternalRestClientFactory {
     }
 
     public RestClient create(String baseUrl) {
+        return create(baseUrl, properties.readTimeout());
+    }
+
+    /** As {@link #create(String)}, waiting up to {@code readTimeout} for an answer (calls that do long work). */
+    public RestClient create(String baseUrl, java.time.Duration readTimeout) {
         return RestClient.builder()
                 .baseUrl(baseUrl)
-                .requestFactory(requestFactory(properties))
+                .requestFactory(requestFactory(new InternalClientProperties(properties.tokenUri(), properties.clientId(),
+                        properties.clientSecret(), properties.connectTimeout(), readTimeout)))
                 .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
                 .requestInterceptor(authenticationInterceptor())
                 .defaultStatusHandler(HttpStatusCode::isError, new DownstreamErrorHandler(jsonMapper))
@@ -49,6 +55,10 @@ public class InternalRestClientFactory {
      */
     public <T> T createClient(String baseUrl, Class<T> type) {
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(create(baseUrl))).build().createClient(type);
+    }
+
+    public <T> T createClient(String baseUrl, Class<T> type, java.time.Duration readTimeout) {
+        return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(create(baseUrl, readTimeout))).build().createClient(type);
     }
 
     public static JdkClientHttpRequestFactory requestFactory(InternalClientProperties properties) {
