@@ -13,7 +13,7 @@ public final class CatalogRows {
     /** A product card in the public shop window. */
     public record ProductCardRow(UUID id, String slug, String title, BigDecimal minPrice, BigDecimal maxPrice, String imageUrl,
                                  boolean inStock, UUID vendorId, String vendorSlug, String vendorName, UUID categoryId,
-                                 Instant publishedAt) {
+                                 Instant publishedAt, int ratingCount, BigDecimal ratingAverage) {
     }
 
     /** A product in back-office lists (vendor's own listings, moderation queue). */
@@ -25,7 +25,8 @@ public final class CatalogRows {
     /** Public product page header. */
     public record PublicProductRow(UUID id, String slug, String title, String description, BigDecimal minPrice,
                                    BigDecimal maxPrice, UUID vendorId, String vendorSlug, String vendorName, UUID categoryId,
-                                   String categoryName, String categoryPath, Instant publishedAt) {
+                                   String categoryName, String categoryPath, Instant publishedAt, int ratingCount,
+                                   BigDecimal ratingAverage) {
     }
 
     public record PublicVariantRow(UUID id, String sku, String name, BigDecimal price, boolean inStock) {

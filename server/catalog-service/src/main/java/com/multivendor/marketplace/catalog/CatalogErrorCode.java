@@ -23,7 +23,10 @@ public enum CatalogErrorCode implements ErrorCode {
     COMMISSION_OUT_OF_BOUNDS(HttpStatus.UNPROCESSABLE_CONTENT, "This commission rate is outside the range the platform allows this marketplace."),
     COMMISSION_RULE_OVERLAPS(HttpStatus.CONFLICT, "Another rule already covers this store and category for part of that period. End it first."),
     COMMISSION_RULE_NOT_FOUND(HttpStatus.NOT_FOUND, "Commission rule not found."),
-    COMMISSION_RULE_ENDED(HttpStatus.CONFLICT, "This commission rule has already ended.");
+    COMMISSION_RULE_ENDED(HttpStatus.CONFLICT, "This commission rule has already ended."),
+    REVIEW_NOT_ALLOWED(HttpStatus.UNPROCESSABLE_CONTENT, "You can review a product once it has been delivered to you."),
+    REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "Review not found."),
+    WISHLIST_FULL(HttpStatus.UNPROCESSABLE_CONTENT, "Your wishlist can hold up to 200 products. Please remove one first.");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

@@ -14,6 +14,8 @@ public class SecurityConfig {
     SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ApiSecurity apiSecurity) throws Exception {
         return apiSecurity.build(http, registry -> registry
                 // The shop window: active products of active vendors, and the category tree.
-                .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*", "/api/v1/categories").permitAll());
+                .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*", "/api/v1/categories").permitAll()
+                // Product reviews (summary and list); writing one needs a signed-in customer who received it.
+                .requestMatchers(HttpMethod.GET, "/api/v1/products/*/reviews").permitAll());
     }
 }

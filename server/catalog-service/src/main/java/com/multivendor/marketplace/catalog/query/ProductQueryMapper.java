@@ -21,6 +21,8 @@ public interface ProductQueryMapper {
 
     CatalogRows.PublicProductRow findPublicProduct(@Param("slug") String slug);
 
+    List<CatalogRows.ProductCardRow> wishlist(@Param("customerId") UUID customerId);
+
     List<CatalogRows.PublicVariantRow> findPublicVariants(@Param("productId") UUID productId);
 
     List<String> findImages(@Param("productId") UUID productId);

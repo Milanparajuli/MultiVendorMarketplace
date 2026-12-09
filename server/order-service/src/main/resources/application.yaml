@@ -71,11 +71,12 @@ mvm:
       order.payment-completed: [ inventory-service ]
       order.stock-released: [ inventory-service ]
       order.vendor-order-dispatched: [ inventory-service ]
-      order.vendor-order-delivered: [ ]
+      order.vendor-order-delivered: [ catalog-service ]
       order.vendor-order-status-changed: [ communication-service ]
     endpoints:
       inventory-service: ${INVENTORY_URL}
       communication-service: ${COMMUNICATION_URL}
+      catalog-service: ${CATALOG_URL}
 
 management:
   endpoints:

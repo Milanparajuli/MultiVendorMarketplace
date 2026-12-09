@@ -34,12 +34,6 @@ public class ContentScreen {
 
     @Transactional(readOnly = true)
     public void check(Product product) {
-        List<Pattern> patterns = terms.findAll().stream()
-                .map(t -> Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(normalize(t.getTerm())) + "(?![\\p{L}\\p{N}])"))
-                .toList();
-        if (patterns.isEmpty()) {
-            return;
-        }
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("title", product.getTitle());
         fields.put("description", product.getDescription());
@@ -47,8 +41,23 @@ public class ContentScreen {
             var spec = product.getSpecifications().get(i);
             fields.put("specifications[" + i + "]", spec.getName() + " " + spec.getValue());
         }
+        check(fields);
+    }
+
+    /** Screens any customer-facing text (e.g. a review); field name to text, null texts skipped. */
+    @Transactional(readOnly = true)
+    public void check(Map<String, String> fields) {
+        List<Pattern> patterns = terms.findAll().stream()
+                .map(t -> Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(normalize(t.getTerm())) + "(?![\\p{L}\\p{N}])"))
+                .toList();
+        if (patterns.isEmpty()) {
+            return;
+        }
         List<ApiFieldError> errors = new ArrayList<>();
         fields.forEach((field, text) -> {
+            if (text == null) {
+                return;
+            }
             String normalized = normalize(text);
             if (patterns.stream().anyMatch(p -> p.matcher(normalized).find())) {
                 errors.add(new ApiFieldError(field, "PROHIBITED_TERM", "contains a term that is not allowed"));

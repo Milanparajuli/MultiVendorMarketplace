@@ -7,6 +7,11 @@
         p.status = 'ACTIVE' and vs.status = 'ACTIVE'
     </sql>
 
+    <!-- Average of visible reviews to one decimal, or null before the first one. -->
+    <sql id="rating">
+        p.rating_count, case when p.rating_count &gt; 0 then round(p.rating_sum::numeric / p.rating_count, 1) end as rating_average
+    </sql>
+
     <sql id="firstImage">
         (select i.url from product_images i where i.product_id = p.id order by i.position limit 1)
     </sql>
@@ -14,7 +19,8 @@
     <select id="browse" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$ProductCardRow">
         select p.id, p.slug, p.title, p.min_price, p.max_price, <include refid="firstImage"/> as image_url,
                exists (select 1 from product_variants v where v.product_id = p.id and v.active and v.in_stock) as in_stock,
-               p.vendor_id, vs.slug as vendor_slug, vs.display_name as vendor_name, p.category_id, p.published_at
+               p.vendor_id, vs.slug as vendor_slug, vs.display_name as vendor_name, p.category_id, p.published_at,
+               <include refid="rating"/>
         from products p
         join vendor_states vs on vs.vendor_id = p.vendor_id
         <where>
@@ -55,11 +61,24 @@
     <select id="findPublicProduct" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$PublicProductRow">
         select p.id, p.slug, p.title, p.description, p.min_price, p.max_price, p.vendor_id, vs.slug as vendor_slug,
                vs.display_name as vendor_name, p.category_id, c.name as category_name, c.path as category_path,
-               p.published_at
+               p.published_at, <include refid="rating"/>
         from products p
         join vendor_states vs on vs.vendor_id = p.vendor_id
         join categories c on c.id = p.category_id
         where p.slug = #{slug} and <include refid="publicVisible"/>
+    </select>
+
+    <!-- A customer's wishlist, newest first; only products still in the shop window. -->
+    <select id="wishlist" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$ProductCardRow">
+        select p.id, p.slug, p.title, p.min_price, p.max_price, <include refid="firstImage"/> as image_url,
+               exists (select 1 from product_variants v where v.product_id = p.id and v.active and v.in_stock) as in_stock,
+               p.vendor_id, vs.slug as vendor_slug, vs.display_name as vendor_name, p.category_id, p.published_at,
+               <include refid="rating"/>
+        from wishlist_items w
+        join products p on p.id = w.product_id
+        join vendor_states vs on vs.vendor_id = p.vendor_id
+        where w.customer_id = #{customerId} and <include refid="publicVisible"/>
+        order by w.added_at desc, p.id
     </select>
 
     <select id="findPublicVariants" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$PublicVariantRow">

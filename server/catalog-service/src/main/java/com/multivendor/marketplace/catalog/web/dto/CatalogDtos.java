@@ -196,7 +196,7 @@ public final class CatalogDtos {
     public record PublicProductResponse(UUID id, String slug, String title, String description, BigDecimal minPrice,
                                         BigDecimal maxPrice, boolean inStock, VendorRef vendor, CategoryRef category,
                                         List<String> images, List<SpecificationDto> specifications,
-                                        List<CatalogRows.PublicVariantRow> variants) {
+                                        List<CatalogRows.PublicVariantRow> variants, int ratingCount, BigDecimal ratingAverage) {
 
         public static PublicProductResponse from(PublicProduct d) {
             CatalogRows.PublicProductRow p = d.product();
@@ -204,7 +204,8 @@ public final class CatalogDtos {
                     d.variants().stream().anyMatch(CatalogRows.PublicVariantRow::inStock),
                     new VendorRef(p.vendorId(), p.vendorSlug(), p.vendorName()),
                     new CategoryRef(p.categoryId(), p.categoryName(), p.categoryPath()), d.images(),
-                    d.specifications().stream().map(s -> new SpecificationDto(s.name(), s.value())).toList(), d.variants());
+                    d.specifications().stream().map(s -> new SpecificationDto(s.name(), s.value())).toList(), d.variants(),
+                    p.ratingCount(), p.ratingAverage());
         }
     }
 

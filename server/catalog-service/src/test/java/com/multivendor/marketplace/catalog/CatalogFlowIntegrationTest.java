@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -376,6 +377,75 @@ class CatalogFlowIntegrationTest {
         return body(mvc.perform(get("/internal/v1/variants").param("ids", variant.toString())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + CatalogTestSupport.serviceToken("order-service", "internal catalog.read")))
                 .andExpect(status().isOk())).get("data").get(0).get("commissionRateBps").asInt();
+    }
+
+    @Test
+    void customersWhoReceivedAProductReviewItAndAnyoneSavesItToTheirWishlist() throws Exception {
+        UUID category = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
+                Map.of("name", "Tea " + suffix(), "commissionRateBps", 500, "returnWindowDays", 7)).andExpect(status().isCreated()));
+        vendorEvent("ACTIVE", Instant.now());
+        JsonNode created = body(call(post(products()), gitaToken, bowl(category, "Ilam first flush tea " + suffix(),
+                List.of(variant("TEA-" + suffix(), "100 g", "650.00")))).andExpect(status().isCreated()));
+        UUID tea = UUID.fromString(created.get("data").get("id").asString());
+        String slug = created.get("data").get("slug").asString();
+        call(post(products() + "/" + tea + "/submit"), gitaToken, null);
+        call(post("/api/v1/admin/catalog/products/" + tea + "/approve"), mayaToken, null).andExpect(status().isOk());
+
+        UUID ram = UUID.randomUUID();
+        String ramToken = CatalogTestSupport.userToken(ram, Role.CUSTOMER);
+
+        // Wishlist: saved once however often, listed as a shop card, removable.
+        call(put("/api/v1/catalog/wishlist/" + tea), ramToken, null).andExpect(jsonPath("$.message").value("Saved to your wishlist."));
+        call(put("/api/v1/catalog/wishlist/" + tea), ramToken, null).andExpect(status().isOk());
+        call(put("/api/v1/catalog/wishlist/" + UUID.randomUUID()), ramToken, null).andExpect(status().isNotFound());
+        call(get("/api/v1/catalog/wishlist"), ramToken, null).andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].slug").value(slug));
+        call(get("/api/v1/catalog/wishlist/ids"), ramToken, null).andExpect(jsonPath("$.data[0]").value(tea.toString()));
+        mvc.perform(get("/api/v1/catalog/wishlist")).andExpect(status().isUnauthorized());
+
+        // Not delivered to Ram yet: he may not review it.
+        call(get("/api/v1/products/" + tea + "/reviews/mine"), ramToken, null).andExpect(jsonPath("$.data.canReview").value(false));
+        call(put("/api/v1/products/" + tea + "/reviews/mine"), ramToken, Map.of("rating", 5))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("REVIEW_NOT_ALLOWED"));
+
+        // Delivered (order-service's event, delivered twice): now he may, once; editing replaces it.
+        Map<String, Object> delivered = Map.of("vendorOrderId", UUID.randomUUID(), "orderNumber", "HB-1001-A", "vendorId", vendor,
+                "deliveredAt", Instant.now().toString(), "customerId", ram, "reviewerName", "Ram T.", "productIds", List.of(tea));
+        deliver("order.vendor-order-delivered", "order-service", Instant.now(), delivered);
+        deliver("order.vendor-order-delivered", "order-service", Instant.now(), delivered);
+        call(put("/api/v1/products/" + tea + "/reviews/mine"), ramToken, Map.of("rating", 3, "title", "Fine"))
+                .andExpect(jsonPath("$.data.reviewerName").value("Ram T."));
+        UUID review = id(call(put("/api/v1/products/" + tea + "/reviews/mine"), ramToken,
+                Map.of("rating", 5, "title", "Lovely aroma", "body", "Fresh, floral.\nWill buy again."))
+                .andExpect(jsonPath("$.message").value("Thank you for your review.")));
+        call(put("/api/v1/products/" + tea + "/reviews/mine"), ramToken, Map.of("rating", 6)).andExpect(status().isBadRequest());
+
+        // Anyone sees it with the summary; the shop window and product page show the rating.
+        mvc.perform(get("/api/v1/products/" + tea + "/reviews"))
+                .andExpect(jsonPath("$.data.summary.count").value(1))
+                .andExpect(jsonPath("$.data.summary.average").value(5.0))
+                .andExpect(jsonPath("$.data.summary.counts.5").value(1))
+                .andExpect(jsonPath("$.data.reviews.content[0].title").value("Lovely aroma"))
+                .andExpect(jsonPath("$.data.reviews.content[0].status").doesNotExist());
+        mvc.perform(get("/api/v1/products/" + slug)).andExpect(jsonPath("$.data.ratingCount").value(1))
+                .andExpect(jsonPath("$.data.ratingAverage").value(5.0));
+        mvc.perform(get("/api/v1/products").param("categoryId", category.toString()))
+                .andExpect(jsonPath("$.data.content[0].ratingAverage").value(5.0));
+
+        // The store replies; staff hide it (out of the rating, the store still sees why) and show it again.
+        call(put("/api/v1/catalog/vendors/" + vendor + "/reviews/" + review + "/reply"), gitaToken, Map.of("text", "Thank you, Ram!"))
+                .andExpect(jsonPath("$.data.reply").value("Thank you, Ram!"));
+        call(put("/api/v1/catalog/vendors/" + UUID.randomUUID() + "/reviews/" + review + "/reply"), gitaToken, Map.of("text", "Hi"))
+                .andExpect(status().isNotFound());
+        call(post("/api/v1/admin/catalog/reviews/" + review + "/hide"), ramToken, Map.of("reason", "Spam content")).andExpect(status().isForbidden());
+        call(post("/api/v1/admin/catalog/reviews/" + review + "/hide"), mayaToken, Map.of("reason", "Mentions a competitor"))
+                .andExpect(jsonPath("$.data.status").value("HIDDEN"));
+        mvc.perform(get("/api/v1/products/" + slug)).andExpect(jsonPath("$.data.ratingCount").value(0));
+        call(get("/api/v1/catalog/vendors/" + vendor + "/reviews"), gitaToken, null)
+                .andExpect(jsonPath("$.data.content[0].hiddenReason").value("Mentions a competitor"));
+        call(post("/api/v1/admin/catalog/reviews/" + review + "/show"), mayaToken, null).andExpect(jsonPath("$.data.status").value("VISIBLE"));
+        call(delete("/api/v1/products/" + tea + "/reviews/mine"), ramToken, null).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/products/" + tea + "/reviews")).andExpect(jsonPath("$.data.summary.count").value(0));
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------

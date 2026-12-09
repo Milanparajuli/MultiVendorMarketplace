@@ -71,8 +71,21 @@ public class OrderEvents {
 
     /** Starts the return window; finance will count earnings from here (guide 10.6). */
     public void delivered(VendorOrder vendorOrder) {
+        CustomerOrder order = vendorOrder.getCustomerOrder();
         outbox.publish(VENDOR_ORDER_DELIVERED, vendorOrder.getId(), new VendorOrderDelivered(vendorOrder.getId(),
-                vendorOrder.getOrderNumber(), vendorOrder.getVendorId(), vendorOrder.getDeliveredAt()));
+                vendorOrder.getOrderNumber(), vendorOrder.getVendorId(), vendorOrder.getDeliveredAt(), order.getCustomerId(),
+                reviewerName(order.getShipRecipient()),
+                vendorOrder.getItems().stream().map(com.multivendor.marketplace.order.orders.OrderItem::getProductId).distinct().toList()));
+    }
+
+    /** "Sita Kumari Sharma" becomes "Sita S.": enough to sign a review without publishing a full name. */
+    static String reviewerName(String recipient) {
+        String[] parts = recipient == null ? new String[0] : recipient.strip().split("\\s+");
+        if (parts.length == 0 || parts[0].isEmpty()) {
+            return "Customer";
+        }
+        String first = parts[0].length() > 40 ? parts[0].substring(0, 40) : parts[0];
+        return parts.length == 1 ? first : first + " " + parts[parts.length - 1].substring(0, 1).toUpperCase() + ".";
     }
 
     public record OrderPlaced(UUID orderId, String orderNumber, UUID customerId, BigDecimal totalPayable, String paymentMethod,
@@ -93,6 +106,8 @@ public class OrderEvents {
     public record StockReleased(String reference, List<UUID> variantIds, String reason) {
     }
 
-    public record VendorOrderDelivered(UUID vendorOrderId, String orderNumber, UUID vendorId, Instant deliveredAt) {
+    /** customerId, reviewerName and productIds: for catalog-service, which lets the customer review those products. */
+    public record VendorOrderDelivered(UUID vendorOrderId, String orderNumber, UUID vendorId, Instant deliveredAt, UUID customerId,
+                                       String reviewerName, List<UUID> productIds) {
     }
 }
