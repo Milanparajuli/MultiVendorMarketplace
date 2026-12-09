@@ -58,6 +58,10 @@ spring:
               uri: ${PAYMENT_URL}
               predicates:
                 - Path=/api/v1/payments/**,/api/v1/admin/payments/**
+            - id: communication
+              uri: ${COMMUNICATION_URL}
+              predicates:
+                - Path=/api/v1/notifications/**
             # Only the public API description is reachable; the internal one stays on the service network.
             - id: auth-service-docs
               uri: ${AUTH_URL}
@@ -122,6 +126,13 @@ spring:
                 - Method=GET
               filters:
                 - StripPrefix=2
+            - id: communication-service-docs
+              uri: ${COMMUNICATION_URL}
+              predicates:
+                - Path=/docs/communication-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
   http:
     clients:
       connect-timeout: 2s
@@ -171,6 +182,8 @@ springdoc:
         url: /docs/scheduler-service/v3/api-docs/public
       - name: tenant-service
         url: /docs/tenant-service/v3/api-docs/public
+      - name: communication-service
+        url: /docs/communication-service/v3/api-docs/public
     try-it-out-enabled: true
     persist-authorization: false
 
