@@ -133,6 +133,8 @@ The response has three lists. Use them to build the plan and override forms inst
   | `ORDER_VERIFICATION_WINDOW` | duration | PT48H | PT1H – P3D | How long an order waits after a bank or QR payment is reported |
   | `ORDER_DELIVERY_CHARGE` | money | 500 | 0 – 100000 | Delivery charge per order (Rs) |
   | `PAYMENT_REVIEW_AFTER` | duration | PT72H | PT1H – P30D | When an unconfirmed online payment goes to finance |
+  | `COMMISSION_MIN_BPS` | integer | 0 | 0 – 5000 | Lowest commission the marketplace may charge (basis points, 100 = 1%) |
+  | `COMMISSION_MAX_BPS` | integer | 5000 | 0 – 5000 | Highest commission it may charge |
 
   Durations are ISO-8601: `PT30M` is 30 minutes, `PT24H` is 24 hours, `P3D` is 3 days.
 
@@ -210,6 +212,7 @@ decides again: useful for trials ("Khalti free for 30 days").
 | Different limit | `PUT /api/v1/platform/tenants/{id}/limits/{QUOTA}` `{ "limit": 200, "reason" }` (`null` = unlimited) |
 | Back to the plan's limit | `DELETE /api/v1/platform/tenants/{id}/limits/{QUOTA}` |
 | Different business rule | `PUT /api/v1/platform/tenants/{id}/settings/{SETTING}` `{ "value": "PT6H", "reason" }` |
+| Commission range the marketplace may charge | the settings `COMMISSION_MIN_BPS` and `COMMISSION_MAX_BPS` (basis points, 100 = 1%; default 0 to 5000) |
 | Back to the plan's rule | `DELETE /api/v1/platform/tenants/{id}/settings/{SETTING}` |
 | Custom domain | `POST /api/v1/platform/tenants/{id}/domains` `{ "host": "shop.example.com" }`; the response holds a `verificationToken` to publish as DNS TXT record `_mvm-verify.shop.example.com`; then `POST …/domains/{host}/verify` |
 | Remove a domain | `DELETE /api/v1/platform/tenants/{id}/domains/{host}` |
@@ -318,6 +321,21 @@ A method appears to customers only when **both** the plan includes it and it is 
 | Vendor applications (`MODERATOR` or `ADMIN`) | `GET /api/v1/admin/vendors`, `POST /api/v1/admin/vendors/{id}/review` (approve, reject or ask for changes); also `suspend`, `reinstate`, `terminate` |
 | Vendor payout accounts (`FINANCE`) | `GET …/vendors/{id}/payout-accounts`; `verify`, `reject`; `reveal` shows the full number and is audited |
 | Coupons (needs `COUPONS`) | `GET/POST /api/v1/admin/coupons`, `PUT …/{couponId}` |
+| Commission rules (`ADMIN`; `FINANCE` reads) | `GET /api/v1/admin/catalog/commission-rules?vendorId=&categoryId=&state=ACTIVE\|UPCOMING\|ENDED`, `POST` to add, `POST …/{ruleId}/end`; `GET …/commission-rules/range` for the rate field's limits |
+
+**Commission.** Each category has its own rate. Rules override it for a store, a category, a store in one category,
+or the whole marketplace (leave `vendorId` and/or `categoryId` out), from `startsAt` (empty = now) until `endsAt`
+(empty = until ended):
+
+```json
+POST /api/v1/admin/catalog/commission-rules
+{ "vendorId": "…", "categoryId": "…", "rateBps": 600, "startsAt": "2026-10-01T00:00:00Z", "endsAt": "2026-10-20T00:00:00Z", "note": "Dashain offer" }
+```
+
+At checkout the most specific rule in force wins (store and category → store → category → marketplace → the
+category's rate), and the order keeps that rate. Rates outside the platform's range are refused (422
+`COMMISSION_OUT_OF_BOUNDS`, whose message names the range); two rules for exactly the same store and category may not
+overlap (409 `COMMISSION_RULE_OVERLAPS`: end the old one first). Each rule in the list has `scope` and `state`.
 
 ### 4.4 Orders and money (`ADMIN`, `FINANCE`, `MODERATOR` as noted in Swagger)
 
@@ -361,6 +379,8 @@ Needs `MULTI_VENDOR` for outside sellers.
    - variants: `POST /{id}/variants`, `PUT /{id}/variants/{variantId}`;
    - submit for approval: `POST /{id}/submit`;
    - after approval, hide or show it: `POST /{id}/hide`, `POST /{id}/show`.
+   - what the store pays per category now, and which rule decided it:
+     `GET /api/v1/catalog/vendors/{vendorId}/commission-rates` → `[{ categoryId, categoryPath, rateBps, source, until }]`.
 6. **Stock**, under `/api/v1/inventory/vendors/{vendorId}/items`:
    - restock or adjust: `POST /{variantId}/movements`;
    - history: `GET /{variantId}/movements`;

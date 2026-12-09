@@ -1148,7 +1148,7 @@ ORDER_PAYMENT_WINDOW = PT2H), optionally until a date. Checked against the rule'
 | Parameter | In | Type | Rules | Meaning |
 |---|---|---|---|---|
 | `tenantId` | path | string (uuid) | **required** |  |
-| `setting` | path | enum | **required**; one of `TIME_ZONE`, `ORDER_PAYMENT_WINDOW`, `ORDER_ACCEPTANCE_WINDOW`, `ORDER_RESERVATION_GRACE`, `ORDER_VERIFICATION_WINDOW`, `ORDER_DELIVERY_CHARGE`, `PAYMENT_REVIEW_AFTER` |  |
+| `setting` | path | enum | **required**; one of `TIME_ZONE`, `ORDER_PAYMENT_WINDOW`, `ORDER_ACCEPTANCE_WINDOW`, `ORDER_RESERVATION_GRACE`, `ORDER_VERIFICATION_WINDOW`, `ORDER_DELIVERY_CHARGE`, `PAYMENT_REVIEW_AFTER`, `COMMISSION_MIN_BPS`, `COMMISSION_MAX_BPS` |  |
 
 **Request body** (`SettingOverrideRequest`)
 
@@ -1220,7 +1220,7 @@ SUPER_ADMIN only.
 | Parameter | In | Type | Rules | Meaning |
 |---|---|---|---|---|
 | `tenantId` | path | string (uuid) | **required** |  |
-| `setting` | path | enum | **required**; one of `TIME_ZONE`, `ORDER_PAYMENT_WINDOW`, `ORDER_ACCEPTANCE_WINDOW`, `ORDER_RESERVATION_GRACE`, `ORDER_VERIFICATION_WINDOW`, `ORDER_DELIVERY_CHARGE`, `PAYMENT_REVIEW_AFTER` |  |
+| `setting` | path | enum | **required**; one of `TIME_ZONE`, `ORDER_PAYMENT_WINDOW`, `ORDER_ACCEPTANCE_WINDOW`, `ORDER_RESERVATION_GRACE`, `ORDER_VERIFICATION_WINDOW`, `ORDER_DELIVERY_CHARGE`, `PAYMENT_REVIEW_AFTER`, `COMMISSION_MIN_BPS`, `COMMISSION_MAX_BPS` |  |
 
 **Response** 200: `data` is `TenantResponse`
 
@@ -3216,6 +3216,34 @@ switch on `code`, and show `message` (it is written for the user).
 
 ## Products and categories (catalog-service)
 
+### `GET /api/v1/catalog/vendors/{vendorId}/commission-rates`
+
+**The commission this store pays in each open category right now (basis points: 100 = 1%), what decided it (<code>source</code>: STORE_CATEGORY, STORE, CATEGORY or MARKETPLACE rule, or CATEGORY_RATE) and until when.**
+
+Orders keep the rate they were placed with. Needs MANAGE_PRODUCTS for the store.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `StoreRateRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].categoryId` | string (uuid) |  |
+| `[].categoryPath` | string |  |
+| `[].rateBps` | integer |  |
+| `[].source` | string | the rule scope that decided it (STORE_CATEGORY, STORE, CATEGORY, MARKETPLACE) or CATEGORY_RATE |
+| `[].ruleId` | string (uuid) |  |
+| `[].until` | string (date-time) | when that rule ends (null: until changed) |
+
+</details>
+
 ### `GET /api/v1/catalog/vendors/{vendorId}/products`
 
 **The vendor's own products in any status.**
@@ -3921,6 +3949,132 @@ Past orders keep their rates. ADMIN only.
 
 </details>
 
+### `GET /api/v1/admin/catalog/commission-rules`
+
+**Rules, newest start first.**
+
+Filter by store, category, or state (ACTIVE, UPCOMING, ENDED). ADMIN or FINANCE.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | query | string (uuid) |  |  |
+| `categoryId` | query | string (uuid) |  |  |
+| `state` | query | string | pattern `ACTIVE\|UPCOMING\|ENDED` |  |
+| `page` | query | integer | min 0; default `0` |  |
+| `size` | query | integer | min 1; max 100; default `20` |  |
+
+**Response** 200: `data` is `PageResponseRuleRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].scope` | string | STORE_CATEGORY, STORE, CATEGORY or MARKETPLACE |
+| `content[][].vendorId` | string (uuid) |  |
+| `content[][].vendorName` | string |  |
+| `content[][].categoryId` | string (uuid) |  |
+| `content[][].categoryPath` | string |  |
+| `content[][].rateBps` | integer |  |
+| `content[][].startsAt` | string (date-time) |  |
+| `content[][].endsAt` | string (date-time) |  |
+| `content[][].state` | string | ACTIVE, UPCOMING or ENDED at the time of the query |
+| `content[][].note` | string |  |
+| `content[][].createdAt` | string (date-time) |  |
+| `page` | integer |  |
+| `size` | integer |  |
+| `totalElements` | integer |  |
+| `totalPages` | integer |  |
+| `first` | boolean |  |
+| `last` | boolean |  |
+
+</details>
+
+### `POST /api/v1/admin/catalog/commission-rules`
+
+**Add a rule.**
+
+422 COMMISSION_OUT_OF_BOUNDS outside the allowed range; 409 COMMISSION_RULE_OVERLAPS when another rule for exactly the same store and category covers part of the period (end that one first). ADMIN only.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`CreateRuleRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `vendorId` | string (uuid) |  |  |
+| `categoryId` | string (uuid) |  |  |
+| `rateBps` | integer | min 0; max 5000 |  |
+| `startsAt` | string (date-time) |  |  |
+| `endsAt` | string (date-time) |  |  |
+| `note` | string | max length 300 |  |
+
+```json
+{
+  "vendorId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "categoryId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "rateBps": 1,
+  "startsAt": "2026-12-09T10:00:00Z",
+  "endsAt": "2026-12-09T10:00:00Z",
+  "note": "Optional note"
+}
+```
+
+**Response** 200: `data` is `RuleCreatedResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `vendorId` | string (uuid) |  |
+| `categoryId` | string (uuid) |  |
+| `rateBps` | integer |  |
+| `startsAt` | string (date-time) |  |
+| `endsAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/admin/catalog/commission-rules/range`
+
+**The range (basis points) the platform allows this marketplace: use it for the rate field's limits.**
+
+ADMIN or FINANCE.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `RangeResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `minBps` | integer |  |
+| `maxBps` | integer |  |
+
+</details>
+
+### `POST /api/v1/admin/catalog/commission-rules/{ruleId}/end`
+
+**End a rule now (a rule that has not started is withdrawn).**
+
+Orders already placed keep their rate. ADMIN only.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `ruleId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
 ### `GET /api/v1/admin/catalog/products`
 
 **Moderation queue: products by status (default PENDING_APPROVAL), oldest submission first.**
@@ -4197,11 +4351,14 @@ switch on `code`, and show `message` (it is written for the user).
 | 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
 | 403 | `VENDOR_PERMISSION_DENIED` | You do not have permission to do this for this vendor. |
 | 404 | `CATEGORY_NOT_FOUND` | Category not found. |
+| 404 | `COMMISSION_RULE_NOT_FOUND` | Commission rule not found. |
 | 404 | `PRODUCT_NOT_FOUND` | Product not found. |
 | 404 | `TERM_NOT_FOUND` | Prohibited term not found. |
 | 404 | `VARIANT_NOT_FOUND` | Variant not found. |
 | 404 | `VENDOR_NOT_FOUND` | Vendor not found. |
 | 409 | `CATEGORY_NAME_TAKEN` | A category with this name already exists at this level. |
+| 409 | `COMMISSION_RULE_ENDED` | This commission rule has already ended. |
+| 409 | `COMMISSION_RULE_OVERLAPS` | Another rule already covers this store and category for part of that period. End it first. |
 | 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
 | 409 | `INVALID_PRODUCT_TRANSITION` | This action is not possible in the product's current status. |
@@ -4212,6 +4369,7 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
 | 422 | `CATEGORY_INACTIVE` | This category is not open for new listings. Please choose another one. |
 | 422 | `CATEGORY_TOO_DEEP` | Categories can be at most three levels deep. |
+| 422 | `COMMISSION_OUT_OF_BOUNDS` | This commission rate is outside the range the platform allows this marketplace. |
 | 422 | `LAST_ACTIVE_VARIANT` | A listed product needs at least one active variant. Hide the product instead. |
 | 422 | `PRODUCT_INCOMPLETE` | The product is not ready for review. Please complete the highlighted items. |
 | 422 | `PROHIBITED_CONTENT` | The listing contains words that are not allowed on the marketplace. |
