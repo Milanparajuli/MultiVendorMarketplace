@@ -28,8 +28,10 @@ public class GatewayConfig {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(properties.allowedOrigins());
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Request-Id", TenantResolutionFilter.CLIENT_HEADER));
-        cors.setExposedHeaders(List.of("X-Request-Id", "Retry-After"));
+        // Every header the API reads from a browser: payments need Idempotency-Key, sign-in the device headers.
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Request-Id", TenantResolutionFilter.CLIENT_HEADER,
+                "Idempotency-Key", "X-Device-Id", "X-Device-Name", "X-Client-Platform", "X-App-Version"));
+        cors.setExposedHeaders(List.of("X-Request-Id", "Retry-After", "Idempotent-Replayed"));
         cors.setAllowCredentials(false);
         cors.setMaxAge(Duration.ofHours(1));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

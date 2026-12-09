@@ -68,6 +68,24 @@ class GatewayIntegrationTest {
     }
 
     @Test
+    void browsersMaySendEveryHeaderTheApiReads() throws Exception {
+        HttpResponse<String> preflight = send(HttpRequest.newBuilder(uri("/api/v1/payments"))
+                .header("Origin", "http://localhost:3000")
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "authorization,content-type,x-tenant,idempotency-key,x-device-id,x-device-name,x-client-platform,x-app-version")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody()));
+        assertThat(preflight.statusCode()).isEqualTo(200);
+        assertThat(preflight.headers().firstValue("Access-Control-Allow-Headers").orElse("").toLowerCase())
+                .contains("idempotency-key", "x-device-id", "x-tenant", "authorization");
+
+        HttpResponse<String> foreign = send(HttpRequest.newBuilder(uri("/api/v1/payments"))
+                .header("Origin", "https://evil.example")
+                .header("Access-Control-Request-Method", "POST")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody()));
+        assertThat(foreign.statusCode()).isEqualTo(403);
+    }
+
+    @Test
     void servesOneSwaggerUiForEveryServiceAndOnlyPublicDocuments() throws Exception {
         HttpResponse<String> config = send(HttpRequest.newBuilder(uri("/v3/api-docs/swagger-config")).GET());
         assertThat(config.statusCode()).isEqualTo(200);
