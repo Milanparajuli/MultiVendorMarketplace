@@ -5,6 +5,7 @@ PAYMENT_DB_URL: jdbc:postgresql://localhost:5433/mvm_payment
 JWT_ISSUER: mvm-auth
 SUPPORT_EMAIL: acc@xyz.com
 AUTH_URL: http://localhost:8081
+COMMUNICATION_URL: http://localhost:8091
 ORDER_URL: http://localhost:8086
 PAYMENT_RETURN_ORIGINS: http://localhost:3000
 TENANT_URL: http://localhost:8089

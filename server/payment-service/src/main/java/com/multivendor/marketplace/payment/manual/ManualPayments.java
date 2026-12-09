@@ -50,9 +50,12 @@ public class ManualPayments {
     private final AuditTrail audit;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final com.multivendor.marketplace.shared.persistence.event.OutboxPublisher outbox;
 
     public ManualPayments(ManualPaymentRepository payments, PaymentInstructionsRepository instructions, OrderClient orders, BalanceLedger ledger,
-                          TenantEntitlements entitlements, AuditTrail audit, Clock clock, PlatformTransactionManager transactionManager) {
+                          TenantEntitlements entitlements, AuditTrail audit, Clock clock, PlatformTransactionManager transactionManager,
+                          com.multivendor.marketplace.shared.persistence.event.OutboxPublisher outbox) {
+        this.outbox = outbox;
         this.payments = payments;
         this.instructions = instructions;
         this.orders = orders;
@@ -132,6 +135,7 @@ public class ManualPayments {
             details.put("claimed", p.getClaimedAmount());
             details.put("method", p.getMethod().name());
             audit.record("MANUAL_PAYMENT_VERIFIED", "MANUAL_PAYMENT", p.getId(), details);
+            decided(p, amount, "VERIFIED", null);
             return payments.save(p);
         });
     }
@@ -143,6 +147,7 @@ public class ManualPayments {
             ManualPayment p = decidable(id, actor);
             p.reject(actor, reason, clock.instant());
             audit.record("MANUAL_PAYMENT_REJECTED", "MANUAL_PAYMENT", p.getId(), Map.of("reason", reason));
+            decided(p, p.getClaimedAmount(), "REJECTED", reason);
             return payments.save(p);
         });
     }
@@ -154,6 +159,16 @@ public class ManualPayments {
     /** The customer's own reports for one of their orders. */
     public List<ManualPayment> mine(UUID orderId) {
         return payments.findByOrderIdAndCustomerIdOrderByCreatedAtDesc(orderId, CurrentUser.require().id());
+    }
+
+    /** For communication-service: the customer hears whether their payment was found. */
+    private void decided(ManualPayment p, BigDecimal amount, String status, String reason) {
+        outbox.publish(DECIDED, p.getId(), new Decided(p.getId(), p.getOrderId(), p.getOrderNumber(), p.getCustomerId(), amount, status, reason));
+    }
+
+    public static final String DECIDED = "payment.manual-payment-decided";
+
+    public record Decided(UUID paymentId, UUID orderId, String orderNumber, UUID customerId, BigDecimal amount, String status, String reason) {
     }
 
     private ManualPayment decidable(UUID id, UUID actor) {

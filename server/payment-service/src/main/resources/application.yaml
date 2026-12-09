@@ -64,8 +64,10 @@ mvm:
     subscribers:
       # Absolute, numbered totals per order; order-service ignores stale ones.
       payment.balance-changed: [ order-service ]
+      payment.manual-payment-decided: [ communication-service ]
     endpoints:
       order-service: ${ORDER_URL}
+      communication-service: ${COMMUNICATION_URL}
   payment:
     order-url: ${ORDER_URL}
     # Encrypts each marketplace's data key, which encrypts its provider secrets. 32 random bytes, base64.

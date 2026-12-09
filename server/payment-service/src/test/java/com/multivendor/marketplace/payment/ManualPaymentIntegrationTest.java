@@ -125,6 +125,9 @@ class ManualPaymentIntegrationTest {
                 .andExpect(jsonPath("$.data.verifiedAmount").value(2400.00));
         assertThat(balance(order)).isEqualByComparingTo("2400.00");
         assertThat(balanceEvents(order)).isEqualTo(1);
+        // The customer is told, with what was actually credited.
+        assertThat(jdbc.sql("select payload ->> 'status' || ' ' || (payload ->> 'amount') from outbox_events where event_type = 'payment.manual-payment-decided' and aggregate_id = :id")
+                .param("id", id).query(String.class).single()).isEqualTo("VERIFIED 2400.00");
         call(post("/api/v1/admin/payments/manual/" + id + "/reject"), financeB, Map.of("reason", "Changed my mind"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PAYMENT_ALREADY_DECIDED"));
         call(get("/api/v1/payments/manual?orderId=" + order), customerToken, null).andExpect(jsonPath("$.data[0].status").value("VERIFIED"));
