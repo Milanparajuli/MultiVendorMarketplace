@@ -29,11 +29,13 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-/** The signed-in user's own devices and sign-in history. */
+/**
+ * The signed-in user's own devices and sign-in history (plan feature DEVICE_MANAGEMENT). Registering a device for
+ * notifications is open on every plan: notifications are not part of device management.
+ */
 @Validated
 @RestController
 @RequestMapping("/api/v1/devices")
-@com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature(com.multivendor.marketplace.shared.kernel.tenant.Feature.DEVICE_MANAGEMENT)
 @RequiredArgsConstructor
 public class DeviceController {
 
@@ -41,6 +43,7 @@ public class DeviceController {
     private final DeviceService devices;
 
     /** Devices this account has signed in from, most recently active first. Send X-Device-Id to have your current device marked. */
+    @com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature(com.multivendor.marketplace.shared.kernel.tenant.Feature.DEVICE_MANAGEMENT)
     @GetMapping
     public ApiResponse<List<DeviceResponse>> list(@RequestHeader(value = "X-Device-Id", required = false) String currentDeviceId) {
         UUID userId = CurrentUser.require().id();
@@ -49,6 +52,7 @@ public class DeviceController {
     }
 
     /** Sign-ins, failed sign-in attempts and sign-outs on this account, newest first. Cursor-paginated. */
+    @com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature(com.multivendor.marketplace.shared.kernel.tenant.Feature.DEVICE_MANAGEMENT)
     @GetMapping("/login-history")
     public ApiResponse<CursorPage<LoginEventRow>> loginHistory(@RequestParam(required = false) @Size(max = 200) String cursor,
                                                                @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
@@ -57,6 +61,7 @@ public class DeviceController {
     }
 
     /** End every session on one of your devices, for example a lost phone. Its notifications stop as well. */
+    @com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature(com.multivendor.marketplace.shared.kernel.tenant.Feature.DEVICE_MANAGEMENT)
     @PostMapping("/{id}/sign-out")
     public ApiResponse<DeviceResponse> signOut(@PathVariable UUID id) {
         return ApiResponse.ok(DeviceResponse.from(devices.signOut(id), null), "Device signed out.");

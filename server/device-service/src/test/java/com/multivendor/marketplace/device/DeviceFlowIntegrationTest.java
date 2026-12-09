@@ -147,6 +147,43 @@ class DeviceFlowIntegrationTest {
     }
 
     @Test
+    void notificationServiceFindsAUsersPushTokensAndForgetsRejectedOnes() throws Exception {
+        signedIn("tablet-0003-abcd", "Tablet", "android", "2.0.0", "203.0.113.5", Instant.now().minusSeconds(30));
+        UUID id = UUID.fromString(data(mvc.perform(get("/api/v1/devices").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)))
+                .get(0).get("id").asString());
+        // Open on every plan: notifications do not need device management.
+        testTenant.without(com.multivendor.marketplace.shared.kernel.tenant.Feature.DEVICE_MANAGEMENT);
+        mvc.perform(put("/api/v1/devices/" + id + "/push-token").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"fcm-token-tablet-0123456789\"}").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+
+        String notifications = DeviceTestSupport.serviceToken("communication-service", "internal devices.push-tokens");
+        mvc.perform(get("/internal/v1/devices/push-tokens").param("userId", user.toString())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + notifications))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].token").value("fcm-token-tablet-0123456789"))
+                .andExpect(jsonPath("$.data[0].platform").value("android"));
+        // Users and other services cannot read tokens.
+        mvc.perform(get("/internal/v1/devices/push-tokens").param("userId", user.toString())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/internal/v1/devices/push-tokens").param("userId", user.toString())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + DeviceTestSupport.serviceToken("order-service", "internal")))
+                .andExpect(status().isForbidden());
+
+        for (int i = 0; i < 2; i++) {   // idempotent
+            mvc.perform(post("/internal/v1/devices/push-tokens/forget").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"token\":\"fcm-token-tablet-0123456789\"}")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + notifications))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(get("/internal/v1/devices/push-tokens").param("userId", user.toString())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + notifications))
+                .andExpect(jsonPath("$.data.length()").value(0));
+    }
+
+    @Test
     void deviceManagementIsAPlanFeature() throws Exception {
         testTenant.without(com.multivendor.marketplace.shared.kernel.tenant.Feature.DEVICE_MANAGEMENT);
         mvc.perform(get("/api/v1/devices").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
