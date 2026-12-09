@@ -65,7 +65,9 @@ mvm:
     source: tenant-service
     subscribers:
       tenant.created: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service ]
-      tenant.entitlements-changed: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service ]
+      # scheduler-service has no data per marketplace (not in tenant.created) but follows each one's time zone.
+      tenant.entitlements-changed: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service,
+                                     scheduler-service ]
     endpoints:
       auth-service: ${AUTH_URL}
       vendor-service: ${VENDOR_URL}
@@ -74,6 +76,7 @@ mvm:
       device-service: ${DEVICE_URL}
       order-service: ${ORDER_URL}
       payment-service: ${PAYMENT_URL}
+      scheduler-service: ${SCHEDULER_URL}
 
 management:
   endpoints:

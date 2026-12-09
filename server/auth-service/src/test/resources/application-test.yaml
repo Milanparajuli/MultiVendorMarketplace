@@ -17,6 +17,8 @@ mvm:
         secret: test-order-service-secret-0123456789abcdef
       payment-service:
         secret: test-payment-service-secret-0123456789abcdef
+      scheduler-service:
+        secret: test-scheduler-service-secret-0123456789abcdef
       tenant-service:
         secret: test-tenant-service-secret-0123456789abcdef
       gateway-service:

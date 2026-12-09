@@ -87,6 +87,10 @@ mvm:
       payment-service:
         secret: ${PAYMENT_SERVICE_CLIENT_SECRET}
         scopes: [ internal, orders.read, events.deliver, tenant.read, tenant.provisioning ]
+      # Runs each marketplace's background jobs in the services that own them; reads the marketplace list.
+      scheduler-service:
+        secret: ${SCHEDULER_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, jobs.run, tenant.read ]
       # Marketplaces, plans and features; tells every service about changes.
       tenant-service:
         secret: ${TENANT_SERVICE_CLIENT_SECRET}

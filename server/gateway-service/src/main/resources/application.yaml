@@ -41,6 +41,11 @@ spring:
               uri: ${DEVICE_URL}
               predicates:
                 - Path=/api/v1/devices/**,/api/v1/admin/devices/**
+            # Background jobs (super-admin): before the tenant route, which takes the rest of /api/v1/platform.
+            - id: scheduler
+              uri: ${SCHEDULER_URL}
+              predicates:
+                - Path=/api/v1/platform/jobs/**,/api/v1/platform/job-runs/**,/api/v1/platform/tenants/*/jobs/**
             - id: tenant
               uri: ${TENANT_URL}
               predicates:
@@ -110,6 +115,13 @@ spring:
                 - Method=GET
               filters:
                 - StripPrefix=2
+            - id: scheduler-service-docs
+              uri: ${SCHEDULER_URL}
+              predicates:
+                - Path=/docs/scheduler-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
   http:
     clients:
       connect-timeout: 2s
@@ -155,6 +167,8 @@ springdoc:
         url: /docs/order-service/v3/api-docs/public
       - name: payment-service
         url: /docs/payment-service/v3/api-docs/public
+      - name: scheduler-service
+        url: /docs/scheduler-service/v3/api-docs/public
       - name: tenant-service
         url: /docs/tenant-service/v3/api-docs/public
     try-it-out-enabled: true

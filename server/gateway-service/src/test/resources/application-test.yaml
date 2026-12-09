@@ -6,4 +6,5 @@ INVENTORY_URL: http://localhost:1
 DEVICE_URL: http://localhost:1
 ORDER_URL: http://localhost:1
 PAYMENT_URL: http://localhost:1
+SCHEDULER_URL: http://localhost:1
 GATEWAY_SERVICE_CLIENT_SECRET: test-gateway-service-secret-0123456789abcdef
