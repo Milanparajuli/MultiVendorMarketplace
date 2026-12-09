@@ -16,11 +16,28 @@ import java.util.Base64;
 
 /** One Postgres container and one throw-away signing key for all auth tests. */
 @TestConfiguration(proxyBeanMethods = false)
+@org.springframework.context.annotation.Import(com.multivendor.marketplace.common.test.TenantTestConfiguration.class)
 public class AuthTestSupport {
 
     public static final String VENDOR_CLIENT_SECRET = "test-vendor-service-secret-0123456789abcdef";
+    /** The test marketplace's administrator (created like a new marketplace's first admin). */
     public static final String ADMIN_EMAIL = "admin@himalbazaar.test";
     public static final String ADMIN_PASSWORD = "Admin-Passw0rd!";
+    /** The platform super-admin (the bootstrap account). */
+    public static final String SUPER_ADMIN_EMAIL = "owner@platform.test";
+    public static final String SUPER_ADMIN_PASSWORD = "Platform-Passw0rd!";
+
+    @Bean
+    org.springframework.boot.ApplicationRunner testMarketplaceAdmin(com.multivendor.marketplace.auth.user.FirstAdminInitializer firstAdmin,
+                                                                    org.springframework.transaction.PlatformTransactionManager tm,
+                                                                    tools.jackson.databind.json.JsonMapper json) {
+        return args -> com.multivendor.marketplace.common.tenant.TenantContext.run(com.multivendor.marketplace.common.test.TestTenant.KEY,
+                () -> new org.springframework.transaction.support.TransactionTemplate(tm).executeWithoutResult(status ->
+                        firstAdmin.initialize(com.multivendor.marketplace.common.test.TestTenant.ID, json.valueToTree(java.util.Map.of("admin",
+                                java.util.Map.of("email", ADMIN_EMAIL, "fullName", "Test Admin", "phone", "+9779800000001",
+                                        "passwordHash", org.springframework.security.crypto.factory.PasswordEncoderFactories
+                                                .createDelegatingPasswordEncoder().encode(ADMIN_PASSWORD)))))));
+    }
 
     @Bean
     @ServiceConnection
@@ -34,8 +51,8 @@ public class AuthTestSupport {
         return registry -> {
             registry.add("mvm.auth.signing-key-path", key::toString);
             registry.add("mvm.auth.service-clients.vendor-service.secret", () -> VENDOR_CLIENT_SECRET);
-            registry.add("mvm.auth.bootstrap-admin.email", () -> ADMIN_EMAIL);
-            registry.add("mvm.auth.bootstrap-admin.password", () -> ADMIN_PASSWORD);
+            registry.add("mvm.auth.bootstrap-admin.email", () -> SUPER_ADMIN_EMAIL);
+            registry.add("mvm.auth.bootstrap-admin.password", () -> SUPER_ADMIN_PASSWORD);
         };
     }
 

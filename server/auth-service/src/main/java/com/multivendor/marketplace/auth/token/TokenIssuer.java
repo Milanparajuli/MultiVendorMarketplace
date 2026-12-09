@@ -35,11 +35,16 @@ public class TokenIssuer {
     private final Clock clock;
 
     public IssuedToken issueUserToken(User user) {
-        List<String> roles = user.getRoles().stream().map(Role::name).sorted().toList();
+        // Platform rights are never carried into a marketplace, and marketplace rights never onto the platform.
+        boolean platform = com.multivendor.marketplace.common.tenant.TenantContext.isPlatform();
+        List<String> roles = user.getRoles().stream().filter(r -> platform == (r == Role.SUPER_ADMIN)).map(Role::name).sorted().toList();
         Instant now = clock.instant();
         Duration ttl = authProperties.accessTokenTtl();
         JwtClaimsSet claims = baseClaims(user.getId().toString(), AUDIENCE_API, now, ttl)
                 .claim(TokenClaims.TOKEN_TYPE, TokenClaims.TYPE_USER)
+                // The marketplace the user signed in to; every service refuses the token elsewhere.
+                .claim(com.multivendor.marketplace.common.tenant.TenantContext.CLAIM, java.util.Objects.requireNonNull(
+                        com.multivendor.marketplace.common.tenant.TenantContext.current(), "user tokens are issued inside a marketplace"))
                 .claim(TokenClaims.ROLES, roles)
                 .build();
         return new IssuedToken(encode(claims), ttl.toSeconds());

@@ -1,8 +1,5 @@
--- auth service schema: users, roles, refresh tokens and the audit trail.
-
--- Trigram indexes make substring search (ILIKE '%term%') use an index instead of scanning every row.
-create extension if not exists pg_trgm;
-
+-- auth-service: per-marketplace tables. Runs once in every tenant schema (t_<id>), with only that schema on the
+-- search path: name objects from extensions with their schema (public.gin_trgm_ops).
 create table users (
     id                    uuid primary key,
     email                 varchar(254) not null,
@@ -24,15 +21,16 @@ create table users (
 
 create unique index ux_users_email on users (email);
 create unique index ux_users_phone on users (phone) where phone is not null;
-create index ix_users_email_trgm on users using gin (email gin_trgm_ops);
-create index ix_users_full_name_trgm on users using gin (full_name gin_trgm_ops);
+create index ix_users_email_trgm on users using gin (email public.gin_trgm_ops);
+create index ix_users_full_name_trgm on users using gin (full_name public.gin_trgm_ops);
 create index ix_users_created on users (created_at desc, id desc);
 
 create table user_roles (
     user_id uuid        not null references users (id) on delete cascade,
     role    varchar(30) not null,
     primary key (user_id, role),
-    constraint ck_user_roles_role check (role in ('CUSTOMER', 'VENDOR_OWNER', 'VENDOR_STAFF', 'MODERATOR', 'FINANCE', 'ADMIN'))
+    -- SUPER_ADMIN is meaningful only in the platform schema; auth-service never assigns it or signs it elsewhere.
+    constraint ck_user_roles_role check (role in ('CUSTOMER', 'VENDOR_OWNER', 'VENDOR_STAFF', 'MODERATOR', 'FINANCE', 'ADMIN', 'SUPER_ADMIN'))
 );
 
 create index ix_user_roles_role on user_roles (role);
@@ -83,4 +81,14 @@ $$;
 
 create trigger trg_audit_log_append_only
     before update or delete on audit_log
-    for each statement execute function forbid_append_only_change();
+    for each statement execute function forbid_append_only_change();-- Sessions remember the device they were opened on, so one device can be signed out on its own.
+alter table refresh_tokens add column device_id varchar(64);
+create index ix_refresh_tokens_user_device on refresh_tokens (user_id, device_id) where revoked_at is null;
+
+-- Plan limits counted at the write they limit (common-data QuotaCounter).
+create table quota_usage (
+    quota  varchar(40) not null,
+    period varchar(7)  not null check (period = 'all' or period ~ '^[0-9]{4}-[0-9]{2}$'),
+    used   bigint      not null check (used >= 0),
+    primary key (quota, period)
+);

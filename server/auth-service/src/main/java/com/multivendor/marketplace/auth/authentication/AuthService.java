@@ -65,6 +65,10 @@ public class AuthService {
 
     @Transactional
     public AuthTokens register(String email, String phone, String fullName, String password, ClientInfo client) {
+        // Platform accounts (super-admins) are never self-created.
+        if (com.multivendor.marketplace.common.tenant.TenantContext.isPlatform()) {
+            throw new com.multivendor.marketplace.common.error.BusinessException(com.multivendor.marketplace.common.error.CommonErrorCode.FORBIDDEN);
+        }
         String normalizedEmail = Normalizer.email(email);
         String normalizedPhone = Normalizer.phone(phone);
         if (users.existsByEmail(normalizedEmail)) {

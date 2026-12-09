@@ -24,18 +24,28 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate
+      # Tables live in tenant schemas, created by db/migration/tenant per marketplace; nothing to validate at start-up.
+      ddl-auto: none
     properties:
       hibernate:
         jdbc:
           time_zone: UTC
   flyway:
     enabled: true
+    # Start-up migrates the shared tables only; each marketplace's schema is migrated by TenantSchemas.
+    locations: classpath:db/migration/platform
+    schemas: public
+    default-schema: public
 
 mybatis:
   mapper-locations: classpath:mapper/*.xml
 
 mvm:
+  tenancy:
+    enabled: true
+    schema-per-tenant: true
+    allow-platform: true
+    tenant-url: ${TENANT_URL}
   http:
     max-request-size: 64KB
   support:
@@ -60,23 +70,31 @@ mvm:
     service-clients:
       vendor-service:
         secret: ${VENDOR_SERVICE_CLIENT_SECRET}
-        scopes: [ internal, auth.users.read, auth.vendor-roles, events.deliver ]
+        scopes: [ internal, auth.users.read, auth.vendor-roles, events.deliver, tenant.read, tenant.provisioning ]
       catalog-service:
         secret: ${CATALOG_SERVICE_CLIENT_SECRET}
-        scopes: [ internal, vendor.read, events.deliver ]
+        scopes: [ internal, vendor.read, events.deliver, tenant.read, tenant.provisioning ]
       inventory-service:
         secret: ${INVENTORY_SERVICE_CLIENT_SECRET}
-        scopes: [ internal, vendor.read, events.deliver ]
+        scopes: [ internal, vendor.read, events.deliver, tenant.read, tenant.provisioning ]
       device-service:
         secret: ${DEVICE_SERVICE_CLIENT_SECRET}
-        scopes: [ internal, auth.sessions.revoke ]
+        scopes: [ internal, auth.sessions.revoke, tenant.read, tenant.provisioning ]
       order-service:
         secret: ${ORDER_SERVICE_CLIENT_SECRET}
-        scopes: [ internal, vendor.read, catalog.read, inventory.reserve, inventory.read, events.deliver ]
+        scopes: [ internal, vendor.read, catalog.read, inventory.reserve, inventory.read, events.deliver, tenant.read, tenant.provisioning ]
+      # Marketplaces, plans and features; tells every service about changes.
+      tenant-service:
+        secret: ${TENANT_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, events.deliver ]
+      # Resolves the marketplace of each request from its host name or header.
+      gateway-service:
+        secret: ${GATEWAY_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, tenant.read ]
       # auth-service itself, to deliver its own events (it fetches its token from itself like any service).
       auth-service:
         secret: ${AUTH_SERVICE_CLIENT_SECRET}
-        scopes: [ internal, events.deliver ]
+        scopes: [ internal, events.deliver, tenant.read, tenant.provisioning ]
   internal-client:
     token-uri: ${AUTH_URL}/internal/v1/auth/service-token
     client-id: auth-service

@@ -42,6 +42,8 @@ class AuthApiIntegrationTest {
     JsonMapper json;
     @Autowired
     JdbcClient jdbc;
+    @Autowired
+    com.multivendor.marketplace.auth.token.TokenIssuer tokenIssuer;
 
     // ---- envelope -----------------------------------------------------------------------------------
 
@@ -58,6 +60,12 @@ class AuthApiIntegrationTest {
                 assertThat(body.get("data").isNull()).isTrue();
             }
         };
+    }
+
+    @Test
+    void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
+        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+                tokenIssuer.issueServiceToken("tenant-service", java.util.List.of("internal", "events.deliver")).value(), "users");
     }
 
     @Test

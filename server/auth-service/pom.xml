@@ -37,6 +37,12 @@
             <version>${mvm-platform.version}</version>
         </dependency>
         <dependency>
+            <groupId>com.multivendor.marketplace</groupId>
+            <artifactId>common-test</artifactId>
+            <version>${mvm-platform.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
         </dependency>
