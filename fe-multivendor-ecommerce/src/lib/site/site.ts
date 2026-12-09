@@ -42,3 +42,8 @@ export function marketplaceUrl(slug: string, path = "/"): string {
 export function platformUrl(path = "/"): string {
   return `${SITE_PROTOCOL}://${PLATFORM_SUBDOMAIN}.${ROOT_DOMAIN}${path}`;
 }
+
+/** "<slug>.<root>", for showing an address without the protocol. */
+export function marketplaceHost(slug: string): string {
+  return `${slug}.${ROOT_DOMAIN}`;
+}

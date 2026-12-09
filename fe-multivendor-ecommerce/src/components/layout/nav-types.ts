@@ -1,9 +1,8 @@
-import type { LucideIcon } from "lucide-react";
-
 export interface NavItem {
   title: string;
   href: string;
-  icon: LucideIcon;
+  /** A rendered icon (<Store />): elements can be sent from a server layout to the client sidebar; components cannot. */
+  icon: React.ReactNode;
   /** Active only on exactly this path (for an area's overview), not on its sub-pages. */
   exact?: boolean;
 }

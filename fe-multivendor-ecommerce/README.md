@@ -1,58 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Marketplace frontend
 
-## Getting Started
+One Next.js app for every site of the platform. Which site a request is for comes from its host:
 
-First, run the development server:
+| Host | Site |
+|---|---|
+| `admin.<root>` | Platform console (super-admin): marketplaces, plans, background jobs |
+| `<slug>.<root>` | A marketplace: storefront, account, `/admin` for its staff, `/seller` for its stores |
+| any other host | A marketplace on its own custom domain (verified in the console) |
+| `<root>` | Welcome page, with the way into the console |
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+`<root>` is `NEXT_PUBLIC_ROOT_DOMAIN`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Running it
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# marketfolk storefront
-
-Next.js storefront for the MultiVendorMarketplace project.
-
-## Local setup
-
-Install dependencies and create the local environment file:
+The backend (`server/`, gateway on port 8088) must be running. Then:
 
 ```bash
+cp .env.example .env     # then adjust if needed
 npm install
-cp .env.example .env
+npm run dev
 ```
 
-The default values point to the Spring Boot backend at `http://localhost:8088`
-and the Next.js app at `http://localhost:3000`. Update `API_BASE_URL` when the
-backend is hosted elsewhere. The `.env` file is intentionally ignored by Git.
+| Variable | Meaning |
+|---|---|
+| `API_BASE_URL` | The gateway, as this app's server reaches it (`http://localhost:8088`). Never sent to the browser. |
+| `NEXT_PUBLIC_ROOT_DOMAIN` | The domain every site hangs off, with the port in development (`localhost:3000`). |
+| `NEXT_PUBLIC_SITE_PROTOCOL` | `http` in development, `https` in production. |
 
-Run the frontend with:
+Browsers resolve `*.localhost` to your machine, so no hosts file is needed:
+
+- `http://admin.localhost:3000`: sign in with the platform administrator (the backend's `BOOTSTRAP_ADMIN_*`).
+- Create a marketplace there, e.g. `himalbazaar`, then open `http://himalbazaar.localhost:3000`.
+- `http://localhost:3000`: the welcome page.
+
+If port 3000 is taken, run on another and keep the root domain in step:
+`NEXT_PUBLIC_ROOT_DOMAIN=localhost:3100 npx next dev -p 3100`.
+
+## How it talks to the API
+
+The browser only ever calls this app, at `/api/gw/*` on the site it is on (same origin, so no CORS on any host).
+`src/app/api/gw/[...path]/route.ts` forwards to the gateway's `/api/v1/*` and adds:
+
+- `X-Tenant` from the host (`platform` on the console), or `X-Forwarded-Host` on a custom domain;
+- `Authorization` from the httpOnly `mvm_at` cookie, refreshed with `mvm_rt` when it expires (once per rotation,
+  so concurrent requests do not trip refresh-token reuse detection);
+- `X-Device-Id` from `mvm_did`, and the client's address.
+
+Tokens never reach JavaScript: sign-in and sign-up answers are returned without them. `src/proxy.ts` keeps each
+site to its own pages and sends signed-out visitors of private pages to `/login`.
+
+## Code layout
+
+Follows `agents/AGENTS.md`: features live under `src/app/(public)` and `src/app/(private)`, each with its own
+`_components`, `_service` (`*.api.ts` endpoint descriptors, `*.query.ts` react-query hooks), `_schema` (zod) and
+`_constants`. Shared pieces are in `src/components` (`ui` from shadcn, `shared`, `layout`, `bento`) and `src/lib`.
 
 ```bash
-npm run dev
+npx eslint src        # lint
+npx tsc --noEmit      # types (run `npx next typegen` first after adding routes)
 ```

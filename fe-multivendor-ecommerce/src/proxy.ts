@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { AUTH_ROUTES, PRIVATE_PREFIXES, privateRoutePath, publicRoutePath } from "@/config/route-paths";
 import { ACCESS_COOKIE, clearSessionCookies, DEVICE_COOKIE, REFRESH_COOKIE, setSessionCookies } from "@/lib/auth/session-cookies.server";
 import { refreshSession } from "@/lib/auth/token-refresh.server";
+import { SITE_PROTOCOL } from "@/config/site";
 import { resolveSite, type Site } from "@/lib/site/site";
 
 /** Paths each kind of site serves; anything else goes to the site's home. */
@@ -21,7 +22,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
   const signedIn = Boolean(refreshToken);
   if (!signedIn && PRIVATE_PREFIXES.some((p) => matches(pathname, p))) {
-    const login = new URL(publicRoutePath.login, request.url);
+    const login = siteUrl(request, publicRoutePath.login);
     login.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
     return NextResponse.redirect(login);
   }
@@ -43,7 +44,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
     if (result.signedOut) {
       const response = PRIVATE_PREFIXES.some((p) => matches(pathname, p))
-        ? NextResponse.redirect(new URL(publicRoutePath.login, request.url))
+        ? NextResponse.redirect(siteUrl(request, publicRoutePath.login))
         : NextResponse.next();
       clearSessionCookies(response);
       return response;
@@ -61,7 +62,21 @@ function matches(pathname: string, prefix: string): boolean {
 }
 
 function redirect(request: NextRequest, path: string): NextResponse {
-  return NextResponse.redirect(new URL(path, request.url));
+  return NextResponse.redirect(siteUrl(request, path));
+}
+
+/**
+ * An address on the site the browser asked for. request.url carries the server's own listen address, which loses
+ * the marketplace's sub-domain or custom domain, so build it from the Host header (already used to pick the site).
+ */
+function siteUrl(request: NextRequest, path: string): URL {
+  const host = request.headers.get("host");
+  try {
+    if (host) return new URL(path, `${SITE_PROTOCOL}://${host}`);
+  } catch {
+    // A malformed Host header: fall back to the server's address.
+  }
+  return new URL(path, request.url);
 }
 
 export const config = {

@@ -44,7 +44,7 @@ export function AppSidebar({ brand, groups, homeHref }: { brand: NavBrand; group
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton asChild isActive={isActive(pathname, item)} tooltip={item.title}>
                       <Link href={item.href}>
-                        <item.icon />
+                        {item.icon}
                         <span>{item.title}</span>
                       </Link>
                     </SidebarMenuButton>
