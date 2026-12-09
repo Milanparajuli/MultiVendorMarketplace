@@ -3,6 +3,7 @@ package com.multivendor.marketplace.tenant.web.dto;
 import com.multivendor.marketplace.common.tenant.Entitlements;
 import com.multivendor.marketplace.common.tenant.Feature;
 import com.multivendor.marketplace.common.tenant.Quota;
+import com.multivendor.marketplace.common.tenant.Setting;
 import com.multivendor.marketplace.common.tenant.TenantStatus;
 import com.multivendor.marketplace.tenant.plan.PlanService;
 import com.multivendor.marketplace.tenant.tenant.Tenant;
@@ -37,7 +38,10 @@ public final class TenantDtos {
 
     // ---- plans ----------------------------------------------------------------------------------------------
 
-    /** @param limits quota limits; a quota left out is unlimited */
+    /**
+     * @param limits   quota limits; a quota left out is unlimited
+     * @param settings the plan's business rules (see the catalogue for types and bounds); a setting left out uses its default
+     */
     public record PlanRequest(
             @NotBlank @Pattern(regexp = PLAN_CODE) String code,
             @NotBlank @Size(max = 80) @Pattern(regexp = SAFE_TEXT) String name,
@@ -45,20 +49,21 @@ public final class TenantDtos {
             @NotNull @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal monthlyPrice,
             boolean active,
             @NotNull Set<Feature> features,
-            @NotNull Map<Quota, @NotNull @Min(0) Long> limits) {
+            @NotNull Map<Quota, @NotNull @Min(0) Long> limits,
+            Map<Setting, @NotBlank @Size(max = 64) String> settings) {
 
         public PlanService.PlanTerms terms() {
             return new PlanService.PlanTerms(name.strip(), description == null || description.isBlank() ? null : description.strip(),
-                    monthlyPrice, active, features, limits);
+                    monthlyPrice, active, features, limits, settings == null ? Map.of() : settings);
         }
     }
 
     public record PlanResponse(UUID id, String code, String name, String description, BigDecimal monthlyPrice, boolean active,
-                               Set<Feature> features, Map<Quota, Long> limits, long tenantCount) {
+                               Set<Feature> features, Map<Quota, Long> limits, Map<Setting, String> settings, long tenantCount) {
 
         public static PlanResponse from(PlanService.PlanDetails d) {
             return new PlanResponse(d.plan().getId(), d.plan().getCode(), d.plan().getName(), d.plan().getDescription(),
-                    d.plan().getMonthlyPrice(), d.plan().isActive(), d.features(), d.limits(), d.tenantCount());
+                    d.plan().getMonthlyPrice(), d.plan().isActive(), d.features(), d.limits(), d.settings(), d.tenantCount());
         }
     }
 
@@ -69,7 +74,14 @@ public final class TenantDtos {
     public record QuotaInfo(Quota quota, boolean monthly, String description) {
     }
 
-    public record Catalogue(List<FeatureInfo> features, List<QuotaInfo> quotas) {
+    /**
+     * One business rule: DURATION values are ISO-8601 (PT30M, PT24H, P2D), MONEY in rupees, ZONE a time zone id.
+     * {@code min} and {@code max} bound what can be set.
+     */
+    public record SettingInfo(Setting setting, Setting.Type type, String defaultValue, String min, String max, String description) {
+    }
+
+    public record Catalogue(List<FeatureInfo> features, List<QuotaInfo> quotas, List<SettingInfo> settings) {
     }
 
     // ---- tenants --------------------------------------------------------------------------------------------
@@ -123,6 +135,11 @@ public final class TenantDtos {
                                        @NotBlank @Size(min = 5, max = 300) @Pattern(regexp = SAFE_TEXT) String reason) {
     }
 
+    /** @param value in the setting's form (see the catalogue); expiresAt optional, after it the plan decides again */
+    public record SettingOverrideRequest(@NotBlank @Size(max = 64) String value, Instant expiresAt,
+                                         @NotBlank @Size(min = 5, max = 300) @Pattern(regexp = SAFE_TEXT) String reason) {
+    }
+
     public record StatusRequest(@NotBlank @Size(min = 5, max = 500) @Pattern(regexp = SAFE_TEXT) String reason) {
     }
 
@@ -146,11 +163,11 @@ public final class TenantDtos {
     public record PlanSummary(UUID id, String code, String name) {
     }
 
-    /** What the marketplace may do now. {@code limits}: a quota absent here is unlimited. */
-    public record EntitlementsView(long version, Set<Feature> features, Map<Quota, Long> limits) {
+    /** What the marketplace may do now. {@code limits}: a quota absent here is unlimited. {@code settings}: every rule's value now. */
+    public record EntitlementsView(long version, Set<Feature> features, Map<Quota, Long> limits, Map<Setting, String> settings) {
 
         public static EntitlementsView from(Entitlements e) {
-            return new EntitlementsView(e.version(), e.features(), e.limits());
+            return new EntitlementsView(e.version(), e.features(), e.limits(), e.allSettings());
         }
     }
 

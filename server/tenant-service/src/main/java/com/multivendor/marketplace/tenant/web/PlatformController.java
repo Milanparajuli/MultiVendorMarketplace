@@ -66,12 +66,14 @@ public class PlatformController {
     private final TenantAdminService tenants;
     private final TenantQueryMapper queries;
 
-    /** Every feature and limit a plan can contain, with what each means. SUPER_ADMIN only. */
+    /** Every feature, limit and business rule a plan can contain, with what each means and the bounds of each rule. SUPER_ADMIN only. */
     @GetMapping("/catalogue")
     public ApiResponse<Catalogue> catalogue() {
         return ApiResponse.ok(new Catalogue(
                 Arrays.stream(Feature.values()).map(f -> new FeatureInfo(f, f.requires(), f.description())).toList(),
-                Arrays.stream(Quota.values()).map(q -> new QuotaInfo(q, q.monthly(), q.description())).toList()), "Catalogue loaded.");
+                Arrays.stream(Quota.values()).map(q -> new QuotaInfo(q, q.monthly(), q.description())).toList(),
+                Arrays.stream(com.multivendor.marketplace.common.tenant.Setting.values()).map(s -> new com.multivendor.marketplace.tenant.web.dto.TenantDtos.SettingInfo(s, s.type(),
+                        s.defaultValue(), s.min(), s.max(), s.description())).toList()), "Catalogue loaded.");
     }
 
     // ---- plans ----------------------------------------------------------------------------------------------
@@ -166,6 +168,24 @@ public class PlatformController {
                                                      @Valid @RequestBody LimitOverrideRequest body) {
         return ApiResponse.ok(TenantResponse.from(tenants.overrideLimit(tenantId, quota, body.limit(), body.expiresAt(),
                 body.reason().strip())), "Limit override saved.");
+    }
+
+    /**
+     * Give this marketplace its own value of a business rule (e.g. ORDER_PAYMENT_WINDOW = PT2H), optionally until
+     * a date. Checked against the rule's bounds; applies from now on in every service within seconds; orders and
+     * payments already decided keep their value. SUPER_ADMIN only.
+     */
+    @PutMapping("/tenants/{tenantId}/settings/{setting}")
+    public ApiResponse<TenantResponse> overrideSetting(@PathVariable UUID tenantId, @PathVariable com.multivendor.marketplace.common.tenant.Setting setting,
+                                                       @Valid @RequestBody com.multivendor.marketplace.tenant.web.dto.TenantDtos.SettingOverrideRequest body) {
+        return ApiResponse.ok(TenantResponse.from(tenants.overrideSetting(tenantId, setting, body.value(), body.expiresAt(),
+                body.reason().strip())), "Setting saved.");
+    }
+
+    /** Remove a setting override: the plan's value (or the default) applies again. SUPER_ADMIN only. */
+    @DeleteMapping("/tenants/{tenantId}/settings/{setting}")
+    public ApiResponse<TenantResponse> clearSetting(@PathVariable UUID tenantId, @PathVariable com.multivendor.marketplace.common.tenant.Setting setting) {
+        return ApiResponse.ok(TenantResponse.from(tenants.clearSetting(tenantId, setting)), "Setting override removed.");
     }
 
     /** Remove a limit override: the plan decides again. SUPER_ADMIN only. */

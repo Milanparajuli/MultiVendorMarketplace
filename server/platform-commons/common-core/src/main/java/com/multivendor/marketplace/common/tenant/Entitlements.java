@@ -1,5 +1,9 @@
 package com.multivendor.marketplace.common.tenant;
 
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.ZoneId;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
@@ -11,13 +15,48 @@ import java.util.UUID;
  *
  * @param features effective features (a feature whose parent is off is not listed)
  * @param limits   quota limits; a quota that is absent is unlimited
+ * @param settings business rules that differ from the default; read them with {@link #setting} and friends
  */
 public record Entitlements(UUID tenantId, String slug, String name, TenantStatus status, long version,
-                           Set<Feature> features, Map<Quota, Long> limits) {
+                           Set<Feature> features, Map<Quota, Long> limits, Map<Setting, String> settings) {
 
     public Entitlements {
         features = features.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(features));
         limits = Map.copyOf(limits);
+        settings = settings == null ? Map.of() : Map.copyOf(settings);
+    }
+
+    /** Every setting at its default. */
+    public Entitlements(UUID tenantId, String slug, String name, TenantStatus status, long version,
+                        Set<Feature> features, Map<Quota, Long> limits) {
+        this(tenantId, slug, name, status, version, features, limits, Map.of());
+    }
+
+    /** The marketplace's value, or the default. */
+    public String setting(Setting setting) {
+        String value = settings.get(setting);
+        return value == null ? setting.defaultValue() : value;
+    }
+
+    public Duration duration(Setting setting) {
+        return Duration.parse(setting(setting));
+    }
+
+    public BigDecimal money(Setting setting) {
+        return new BigDecimal(setting(setting)).setScale(2);
+    }
+
+    public ZoneId zone() {
+        return ZoneId.of(setting(Setting.TIME_ZONE));
+    }
+
+    /** Every setting with its effective value, for display. */
+    public Map<Setting, String> allSettings() {
+        Map<Setting, String> all = new EnumMap<>(Setting.class);
+        for (Setting s : Setting.values()) {
+            all.put(s, setting(s));
+        }
+        return all;
     }
 
     public boolean has(Feature feature) {

@@ -4,6 +4,7 @@ import com.multivendor.marketplace.common.error.BusinessException;
 import com.multivendor.marketplace.common.tenant.Entitlements;
 import com.multivendor.marketplace.common.tenant.Feature;
 import com.multivendor.marketplace.common.tenant.Quota;
+import com.multivendor.marketplace.common.tenant.Setting;
 import com.multivendor.marketplace.common.tenant.TenantDirectoryClient.ResolvedTenant;
 import com.multivendor.marketplace.common.tenant.TenantErrorCode;
 import com.multivendor.marketplace.tenant.plan.PlanService;
@@ -44,7 +45,7 @@ public class TenantDirectory {
     }
 
     /**
-     * The plan, then the unexpired overrides. A feature whose parent is off is not effective: switching off
+     * The plan, then the unexpired overrides (features, limits and settings). A feature whose parent is off is not effective: switching off
      * PAYMENTS switches off every payment method with it.
      */
     public Entitlements effective(Tenant tenant) {
@@ -78,6 +79,21 @@ public class TenantDirectory {
                         limits.put((Quota) o[0], (Long) o[1]);
                     }
                 });
+        Map<Setting, String> settings = new EnumMap<>(Setting.class);
+        settings.putAll(plans.settings(tenant.getPlanId()));
+        jdbc.sql("""
+                        select setting, value from tenant_setting_overrides
+                        where tenant_id = :id and (expires_at is null or expires_at > :now)
+                        """)
+                .param("id", tenant.getId()).param("now", Timestamp.from(now))
+                .query((rs, n) -> Map.entry(rs.getString(1), rs.getString(2))).list()
+                .forEach(o -> {
+                    try {
+                        settings.put(Setting.valueOf(o.getKey()), o.getValue());
+                    } catch (IllegalArgumentException ignored) {
+                        // a setting since removed from the release
+                    }
+                });
         Set<Feature> effective = EnumSet.noneOf(Feature.class);
         for (Feature feature : features) {
             if (enabled(feature, features)) {
@@ -85,7 +101,7 @@ public class TenantDirectory {
             }
         }
         return new Entitlements(tenant.getId(), tenant.getSlug(), tenant.getName(), tenant.getStatus(),
-                tenant.getEntitlementsVersion(), effective, limits);
+                tenant.getEntitlementsVersion(), effective, limits, settings);
     }
 
     private static boolean enabled(Feature feature, Set<Feature> on) {

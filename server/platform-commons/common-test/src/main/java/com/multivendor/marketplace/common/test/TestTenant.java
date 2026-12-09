@@ -4,6 +4,7 @@ import com.multivendor.marketplace.common.api.ApiResponse;
 import com.multivendor.marketplace.common.tenant.Entitlements;
 import com.multivendor.marketplace.common.tenant.Feature;
 import com.multivendor.marketplace.common.tenant.Quota;
+import com.multivendor.marketplace.common.tenant.Setting;
 import com.multivendor.marketplace.common.tenant.TenantDirectoryClient;
 import com.multivendor.marketplace.common.tenant.TenantEntitlements;
 import com.multivendor.marketplace.common.tenant.TenantStatus;
@@ -19,7 +20,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Stands in for tenant-service in a service's tests. Every marketplace is ACTIVE with every feature and no
- * limits until a test says otherwise ({@link #without}, {@link #limit}, {@link #status}); {@link #reset} restores
+ * limits and default settings until a test says otherwise ({@link #without}, {@link #limit}, {@link #setting},
+ * {@link #status}); {@link #reset} restores
  * that. Changes reach the service's entitlement cache the way a change event would.
  */
 public class TestTenant implements TenantDirectoryClient {
@@ -36,11 +38,11 @@ public class TestTenant implements TenantDirectoryClient {
         this.cache = cache;
     }
 
-    private record State(Set<Feature> features, Map<Quota, Long> limits, TenantStatus status, long version) {
+    private record State(Set<Feature> features, Map<Quota, Long> limits, Map<Setting, String> settings, TenantStatus status, long version) {
     }
 
     private State state(UUID tenant) {
-        return states.computeIfAbsent(tenant, id -> new State(EnumSet.allOf(Feature.class), Map.of(), TenantStatus.ACTIVE, 1));
+        return states.computeIfAbsent(tenant, id -> new State(EnumSet.allOf(Feature.class), Map.of(), Map.of(), TenantStatus.ACTIVE, 1));
     }
 
     /** The test marketplace's plan lacks these features. */
@@ -50,7 +52,7 @@ public class TestTenant implements TenantDirectoryClient {
             for (Feature f : features) {
                 on.remove(f);
             }
-            return new State(on, s.limits(), s.status(), 0);
+            return new State(on, s.limits(), s.settings(), s.status(), 0);
         });
     }
 
@@ -64,25 +66,39 @@ public class TestTenant implements TenantDirectoryClient {
             } else {
                 limits.put(quota, limit);
             }
-            return new State(s.features(), limits, s.status(), 0);
+            return new State(s.features(), limits, s.settings(), s.status(), 0);
+        });
+    }
+
+    /** The test marketplace's own value of a business rule (checked like the super-admin's); null: the default. */
+    public TestTenant setting(Setting setting, String value) {
+        return change(ID, s -> {
+            Map<Setting, String> settings = new EnumMap<>(Setting.class);
+            settings.putAll(s.settings());
+            if (value == null) {
+                settings.remove(setting);
+            } else {
+                settings.put(setting, setting.normalize(value));
+            }
+            return new State(s.features(), s.limits(), settings, s.status(), 0);
         });
     }
 
     public TestTenant status(UUID tenant, TenantStatus status) {
-        return change(tenant, s -> new State(s.features(), s.limits(), status, 0));
+        return change(tenant, s -> new State(s.features(), s.limits(), s.settings(), status, 0));
     }
 
-    /** Every marketplace back to ACTIVE with every feature and no limits. */
+    /** Every marketplace back to ACTIVE with every feature, no limits and default settings. */
     public void reset() {
         for (UUID tenant : Set.copyOf(states.keySet())) {
-            change(tenant, s -> new State(EnumSet.allOf(Feature.class), Map.of(), TenantStatus.ACTIVE, 0));
+            change(tenant, s -> new State(EnumSet.allOf(Feature.class), Map.of(), Map.of(), TenantStatus.ACTIVE, 0));
         }
     }
 
     private TestTenant change(UUID tenant, java.util.function.UnaryOperator<State> update) {
         long version = versions.incrementAndGet();
         State next = update.apply(state(tenant));
-        states.put(tenant, new State(next.features(), next.limits(), next.status(), version));
+        states.put(tenant, new State(next.features(), next.limits(), next.settings(), next.status(), version));
         cache.ifAvailable(c -> c.changed(tenant, version));
         return this;
     }
@@ -91,7 +107,7 @@ public class TestTenant implements TenantDirectoryClient {
     public ApiResponse<Entitlements> entitlements(UUID tenantId) {
         State s = state(tenantId);
         return ApiResponse.ok(new Entitlements(tenantId, "test-" + tenantId.toString().substring(0, 8), "Test marketplace", s.status(),
-                s.version(), s.features(), s.limits()), "Entitlements loaded.");
+                s.version(), s.features(), s.limits(), s.settings()), "Entitlements loaded.");
     }
 
     @Override

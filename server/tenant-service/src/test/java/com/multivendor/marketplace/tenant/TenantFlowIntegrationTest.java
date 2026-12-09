@@ -169,6 +169,63 @@ class TenantFlowIntegrationTest {
     }
 
     @Test
+    void theSuperAdminSetsEachMarketplacesBusinessRulesWithinTheirBounds() throws Exception {
+        // The catalogue says what can be set and within which bounds.
+        call(get("/api/v1/platform/catalogue"), superAdmin, null)
+                .andExpect(jsonPath("$.data.settings[?(@.setting == 'ORDER_PAYMENT_WINDOW')].min").value("PT15M"))
+                .andExpect(jsonPath("$.data.settings[?(@.setting == 'ORDER_PAYMENT_WINDOW')].defaultValue").value("PT24H"));
+
+        // A plan carries its own values, in canonical form; a bad one is refused with the reason, field by field.
+        String code = "S" + suffix().toUpperCase();
+        call(post("/api/v1/platform/plans"), superAdmin, Map.of("code", code, "name", "Quick pay", "monthlyPrice", 10, "active", true,
+                "features", List.of("CASH_ON_DELIVERY"), "limits", Map.of(), "settings", Map.of("ORDER_PAYMENT_WINDOW", "P8D")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("settings.ORDER_PAYMENT_WINDOW"))
+                .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.containsString("between PT15M and P6D")));
+        call(post("/api/v1/platform/plans"), superAdmin, Map.of("code", code, "name", "Quick pay", "monthlyPrice", 10, "active", true,
+                "features", List.of("CASH_ON_DELIVERY"), "limits", Map.of(), "settings", Map.of("ORDER_PAYMENT_WINDOW", "pt120m",
+                        "ORDER_DELIVERY_CHARGE", "250")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.settings.ORDER_PAYMENT_WINDOW").value("PT2H"))
+                .andExpect(jsonPath("$.data.settings.ORDER_DELIVERY_CHARGE").value("250.00"));
+        UUID tenant = activeTenant(code);
+        String path = "/api/v1/platform/tenants/" + tenant + "/settings/";
+        call(get("/api/v1/platform/tenants/" + tenant), superAdmin, null)
+                .andExpect(jsonPath("$.data.entitlements.settings.ORDER_PAYMENT_WINDOW").value("PT2H"))
+                .andExpect(jsonPath("$.data.entitlements.settings.ORDER_ACCEPTANCE_WINDOW").value("PT24H"))
+                .andExpect(jsonPath("$.data.entitlements.settings.TIME_ZONE").value("Asia/Kathmandu"));
+
+        // One marketplace gets its own value, for a while; every service is told (version + 1).
+        long before = version(tenant);
+        call(put(path + "ORDER_DELIVERY_CHARGE"), superAdmin, Map.of("value", "0", "reason", "Free delivery festival",
+                "expiresAt", Instant.now().plusSeconds(3600).toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.entitlements.settings.ORDER_DELIVERY_CHARGE").value("0.00"))
+                .andExpect(jsonPath("$.data.overrides[?(@.kind == 'SETTING')].name").value(hasItem("ORDER_DELIVERY_CHARGE")));
+        assertThat(version(tenant)).isEqualTo(before + 1);
+        call(get("/internal/v1/tenants/" + tenant + "/entitlements"), TenantTestSupport.serviceToken("order-service", "internal tenant.read"), null)
+                .andExpect(jsonPath("$.data.settings.ORDER_DELIVERY_CHARGE").value("0.00"))
+                .andExpect(jsonPath("$.data.settings.ORDER_PAYMENT_WINDOW").value("PT2H"));
+        // Out of bounds, the wrong type, an unknown setting: refused, nothing changes.
+        call(put(path + "ORDER_ACCEPTANCE_WINDOW"), superAdmin, Map.of("value", "PT10M", "reason", "Too short to be fair"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("value"));
+        call(put(path + "TIME_ZONE"), superAdmin, Map.of("value", "Kathmandu", "reason", "Typo in the zone"))
+                .andExpect(status().isBadRequest());
+        call(put(path + "NO_SUCH_SETTING"), superAdmin, Map.of("value", "1", "reason", "Does not exist"))
+                .andExpect(status().isBadRequest());
+        assertThat(version(tenant)).isEqualTo(before + 1);
+
+        // When the override runs out, the plan's value applies again.
+        jdbc.sql("update tenant_setting_overrides set expires_at = now() - interval '1 second' where tenant_id = :t").param("t", tenant).update();
+        admin.expireOverrides();
+        call(get("/api/v1/platform/tenants/" + tenant), superAdmin, null)
+                .andExpect(jsonPath("$.data.entitlements.settings.ORDER_DELIVERY_CHARGE").value("250.00"));
+        call(put(path + "ORDER_PAYMENT_WINDOW"), superAdmin, Map.of("value", "PT45M", "reason", "Testing quick payment"));
+        call(delete(path + "ORDER_PAYMENT_WINDOW"), superAdmin, null)
+                .andExpect(jsonPath("$.data.entitlements.settings.ORDER_PAYMENT_WINDOW").value("PT2H"));
+        // Only the super-admin sets them.
+        call(put(path + "ORDER_DELIVERY_CHARGE"), TenantTestSupport.userToken(UUID.randomUUID(), tenant.toString(), Role.ADMIN),
+                Map.of("value", "0", "reason", "I would like free delivery")).andExpect(status().isForbidden());
+    }
+
+    @Test
     void statusRulesAndAddressRules() throws Exception {
         UUID id = activeTenant("STARTER");
         String path = "/api/v1/platform/tenants/" + id;

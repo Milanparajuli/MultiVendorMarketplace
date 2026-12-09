@@ -8,6 +8,7 @@ import com.multivendor.marketplace.common.security.CurrentUser;
 import com.multivendor.marketplace.common.tenant.Entitlements;
 import com.multivendor.marketplace.common.tenant.Feature;
 import com.multivendor.marketplace.common.tenant.Quota;
+import com.multivendor.marketplace.common.tenant.Setting;
 import com.multivendor.marketplace.common.tenant.TenantContext;
 import com.multivendor.marketplace.common.tenant.TenantErrorCode;
 import com.multivendor.marketplace.common.tenant.TenantStatus;
@@ -196,6 +197,42 @@ public class TenantAdminService {
         return details(tenant);
     }
 
+    /**
+     * Gives this marketplace its own value of a business rule, whatever its plan says; optionally until a date.
+     * Applies from now on in every service (within seconds); what was already decided keeps its value.
+     */
+    @Transactional
+    public TenantDetails overrideSetting(UUID id, Setting setting, String value, Instant expiresAt, String reason) {
+        Tenant tenant = load(id);
+        String canonical = PlanService.normalize(setting, value, "value");
+        String before = directory.effective(tenant).setting(setting);
+        jdbc.sql("""
+                        insert into tenant_setting_overrides (tenant_id, setting, value, expires_at, reason, set_by, set_at)
+                        values (:id, :setting, :value, :expires, :reason, :by, :now)
+                        on conflict (tenant_id, setting) do update set value = excluded.value, expires_at = excluded.expires_at,
+                            reason = excluded.reason, set_by = excluded.set_by, set_at = excluded.set_at
+                        """)
+                .param("id", id).param("setting", setting.name()).param("value", canonical)
+                .param("expires", expiresAt == null ? null : Timestamp.from(expiresAt)).param("reason", reason)
+                .param("by", CurrentUser.actorOrSystem()).param("now", Timestamp.from(clock.instant()))
+                .update();
+        audit.record("TENANT_SETTING_OVERRIDDEN", "TENANT", id, Map.of("setting", setting.name(), "from", before, "to", canonical,
+                "expiresAt", String.valueOf(expiresAt), "reason", reason));
+        changes.changed(id);
+        return details(tenant);
+    }
+
+    @Transactional
+    public TenantDetails clearSetting(UUID id, Setting setting) {
+        Tenant tenant = load(id);
+        if (jdbc.sql("delete from tenant_setting_overrides where tenant_id = :id and setting = :s")
+                .param("id", id).param("s", setting.name()).update() > 0) {
+            audit.record("TENANT_SETTING_OVERRIDE_REMOVED", "TENANT", id, Map.of("setting", setting.name()));
+            changes.changed(id);
+        }
+        return details(tenant);
+    }
+
     /** SUSPENDED, ACTIVE (reinstate, or paid after OVERDUE), OVERDUE, TERMINATED. Services learn it at once. */
     @Transactional
     public TenantDetails changeStatus(UUID id, TenantStatus target, String reason) {
@@ -282,8 +319,10 @@ public class TenantAdminService {
         Timestamp now = Timestamp.from(clock.instant());
         List<UUID> affected = jdbc.sql("""
                         with f as (delete from tenant_feature_overrides where expires_at <= :now returning tenant_id),
-                             l as (delete from tenant_limit_overrides where expires_at <= :now returning tenant_id)
-                        select distinct tenant_id from (select tenant_id from f union all select tenant_id from l) x
+                             l as (delete from tenant_limit_overrides where expires_at <= :now returning tenant_id),
+                             s as (delete from tenant_setting_overrides where expires_at <= :now returning tenant_id)
+                        select distinct tenant_id from (select tenant_id from f union all select tenant_id from l
+                                                        union all select tenant_id from s) x
                         """)
                 .param("now", now).query(UUID.class).list();
         for (UUID id : affected) {
@@ -335,6 +374,9 @@ public class TenantAdminService {
         jdbc.sql("select quota, limit_value, expires_at, reason, set_by, set_at from tenant_limit_overrides where tenant_id = :id order by quota")
                 .param("id", id).query((rs, n) -> new Override("LIMIT", rs.getString(1),
                         rs.getObject(2) == null ? "UNLIMITED" : String.valueOf(rs.getLong(2)),
+                        ts(rs.getTimestamp(3)), rs.getString(4), rs.getString(5), ts(rs.getTimestamp(6)))).list().forEach(overrides::add);
+        jdbc.sql("select setting, value, expires_at, reason, set_by, set_at from tenant_setting_overrides where tenant_id = :id order by setting")
+                .param("id", id).query((rs, n) -> new Override("SETTING", rs.getString(1), rs.getString(2),
                         ts(rs.getTimestamp(3)), rs.getString(4), rs.getString(5), ts(rs.getTimestamp(6)))).list().forEach(overrides::add);
         List<String> ready = readyServices(id);
         List<String> pending = properties.services().stream().filter(s -> !ready.contains(s)).toList();

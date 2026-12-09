@@ -71,6 +71,19 @@ public class TenantEntitlements {
         return current().has(feature);
     }
 
+    /** The current marketplace's value of a business rule (the default at the platform level). */
+    public String setting(Setting setting) {
+        return current().setting(setting);
+    }
+
+    public java.time.Duration duration(Setting setting) {
+        return current().duration(setting);
+    }
+
+    public java.math.BigDecimal money(Setting setting) {
+        return current().money(setting);
+    }
+
     /** Fails with 403 FEATURE_NOT_IN_PLAN unless the current tenant's plan includes {@code feature}. */
     public void require(Feature feature) {
         if (!has(feature)) {
