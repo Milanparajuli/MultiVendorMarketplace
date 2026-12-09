@@ -1,0 +1,105 @@
+# Communication service: Email, push notifications (Firebase), in-app notifications and one-time codes (OTP)
+# This file holds what is true in every environment. Environment-specific values have no default here:
+# application-<local|development|uat|production>.yaml supplies them, or the environment does.
+server:
+  port: ${COMMUNICATION_PORT:8091}
+  shutdown: graceful
+  forward-headers-strategy: native
+  error:
+    whitelabel:
+      enabled: false
+
+spring:
+  application:
+    name: communication-service
+  mail:
+    host: ${MAIL_HOST}
+    port: ${MAIL_PORT}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_STARTTLS:false}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${COMMUNICATION_DB_URL}
+    username: ${COMMUNICATION_DB_USERNAME:mvm_communication}
+    password: ${COMMUNICATION_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Validation would check public only; each marketplace's schema is checked by its migrations and tests.
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    # Start-up migrates the shared tables only; each marketplace's schema is migrated by TenantSchemas.
+    locations: classpath:db/migration/platform
+    schemas: public
+    default-schema: public
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+
+mvm:
+  http:
+    max-request-size: 256KB
+  support:
+    contact-email: ${SUPPORT_EMAIL}
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER}
+      jwk-set-uri: ${AUTH_URL}/.well-known/jwks.json
+      audiences: [ mvm-api, mvm-internal ]
+  # Schema per marketplace; plans and features come from tenant-service (see docs/architecture/tenancy-plans-payments.md).
+  tenancy:
+    enabled: true
+    schema-per-tenant: true
+    tenant-url: ${TENANT_URL}
+  internal-client:
+    token-uri: ${AUTH_URL}/internal/v1/auth/service-token
+    client-id: communication-service
+    client-secret: ${COMMUNICATION_SERVICE_CLIENT_SECRET}
+  communication:
+    auth-url: ${AUTH_URL}
+    vendor-url: ${VENDOR_URL}
+    device-url: ${DEVICE_URL}
+    # Links in emails; {slug} is the marketplace's slug.
+    app-url: ${APP_URL}
+    code-secret: ${COMMUNICATION_CODE_SECRET}
+    platform-name: ${PLATFORM_NAME:Marketplace Platform}
+    mail:
+      from: ${MAIL_FROM}
+    push:
+      # Firebase service account JSON; empty = push notifications off.
+      credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
+      endpoint: https://fcm.googleapis.com
+    dispatch:
+      every: 3s
+      initial-delay: 10s
+      batch: 50
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  pattern:
+    correlation: "[%X{traceId:-}] "

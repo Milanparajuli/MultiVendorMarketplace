@@ -1,0 +1,20 @@
+# Test-only values. Real deployments supply these through the environment.
+JWT_ISSUER: mvm-auth
+SUPPORT_EMAIL: support@himalbazaar.test
+AUTH_URL: http://localhost:1
+TENANT_URL: http://localhost:1
+VENDOR_URL: http://localhost:1
+DEVICE_URL: http://localhost:1
+APP_URL: https://{slug}.shop.test
+MAIL_HOST: localhost
+MAIL_PORT: 1
+MAIL_FROM: no-reply@shop.test
+COMMUNICATION_CODE_SECRET: test-code-secret-0123456789abcdefghijklmnop
+mvm:
+  internal-client:
+    client-secret: test-communication-service-secret-0123456789abcdef
+  communication:
+    dispatch:
+      # Tests run the dispatcher themselves.
+      every: 1h
+      initial-delay: 1h

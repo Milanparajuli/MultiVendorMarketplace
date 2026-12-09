@@ -1,0 +1,75 @@
+package com.multivendor.marketplace.communication.notify;
+
+import tools.jackson.databind.JsonNode;
+
+/**
+ * What a notification says. Plain text only (the app must render it as text). {@code link} is a path in the web app:
+ * {@code /account/...} for customers, {@code /seller/{vendorId}/...} for store teams.
+ */
+public record NotificationContent(String title, String body, String link) {
+
+    public static NotificationContent of(NotificationKind kind, JsonNode p) {
+        String order = t(p, "orderNumber");
+        String store = t(p, "store");
+        String reason = t(p, "reason");
+        String customerOrder = "/account/orders/" + t(p, "orderId");
+        String storeOrder = "/seller/" + t(p, "vendorId") + "/orders/" + t(p, "vendorOrderId");
+        String storeHome = "/seller/" + t(p, "vendorId");
+        String product = storeHome + "/products/" + t(p, "productId");
+        return switch (kind) {
+            case ORDER_PLACED -> new NotificationContent("Order " + order + " placed",
+                    "Thank you! We received your order of Rs " + t(p, "total") + ".", customerOrder);
+            case ORDER_ACCEPTED -> new NotificationContent("Order " + order + " accepted",
+                    store + " accepted your order and is preparing it.", customerOrder);
+            case ORDER_DISPATCHED -> new NotificationContent("Order " + order + " is on its way",
+                    store + " handed your parcel to the courier.", customerOrder);
+            case ORDER_DELIVERED -> new NotificationContent("Order " + order + " delivered",
+                    "Your parcel from " + store + " was delivered. We hope you enjoy it.", customerOrder);
+            case DELIVERY_FAILED -> new NotificationContent("Delivery of order " + order + " failed",
+                    "The courier could not deliver your parcel from " + store + ": " + reason + ". It will be tried again.",
+                    customerOrder);
+            case ORDER_CANCELLED -> new NotificationContent("Order " + order + " cancelled",
+                    "Your items from " + store + " were cancelled: " + reason + ". Anything you paid for them is refunded.",
+                    customerOrder);
+            case PAYMENT_VERIFIED -> new NotificationContent("Payment received for order " + order,
+                    "We received your payment of Rs " + t(p, "amount") + ".", customerOrder);
+            case PAYMENT_REJECTED -> new NotificationContent("Payment for order " + order + " not found",
+                    "We could not find your payment of Rs " + t(p, "amount") + ": " + reason + ". Please check and report it again.",
+                    customerOrder);
+            case NEW_STORE_ORDER -> new NotificationContent("New order " + order,
+                    "A customer ordered from your store. Accept it in time, or it is cancelled automatically.", storeOrder);
+            case STORE_ORDER_CANCELLED -> new NotificationContent("Order " + order + " cancelled",
+                    "This order was cancelled: " + reason + ". Do not ship it.", storeOrder);
+            case PRODUCT_APPROVED -> new NotificationContent("Product approved",
+                    "\"" + t(p, "title") + "\" is approved and on sale.", product);
+            case PRODUCT_REJECTED -> new NotificationContent("Product not approved",
+                    "\"" + t(p, "title") + "\" was not approved: " + reason + ". Edit it and submit it again.", product);
+            case PRODUCT_REMOVED -> new NotificationContent("Product removed",
+                    "\"" + t(p, "title") + "\" was taken off sale by the marketplace: " + reason + ".", product);
+            case LOW_STOCK -> new NotificationContent("Low stock: " + t(p, "sku"),
+                    "Only " + t(p, "available") + " left. Restock it before it sells out.", storeHome + "/inventory");
+            case STORE_APPROVED -> new NotificationContent("Your store is approved",
+                    store + " is approved. Add products and start selling.", storeHome);
+            case STORE_NEEDS_INFO -> new NotificationContent("Your application needs changes",
+                    "The marketplace asks for more about " + store + ": " + reason + ". Update the application and resubmit it.",
+                    storeHome);
+            case STORE_REJECTED -> new NotificationContent("Your application was not approved",
+                    "The application for " + store + " was not approved: " + reason + ".", storeHome);
+            case STORE_SUSPENDED -> new NotificationContent("Your store is suspended",
+                    store + " is suspended: " + reason + ". Its products are hidden until the marketplace reinstates it.",
+                    storeHome);
+            case STORE_REINSTATED -> new NotificationContent("Your store is open again",
+                    store + " is reinstated and its products are back on sale.", storeHome);
+            case STORE_TERMINATED -> new NotificationContent("Your store is closed",
+                    store + " was closed by the marketplace: " + reason + ".", storeHome);
+            case PASSWORD_CHANGED -> new NotificationContent("Your password was changed",
+                    "Your password was just changed and every device was signed out. If this was not you, reset your password "
+                            + "now and contact the marketplace.", "/account/security");
+        };
+    }
+
+    private static String t(JsonNode p, String field) {
+        JsonNode v = p.get(field);
+        return v == null || v.isNull() ? "" : v.asString();
+    }
+}
