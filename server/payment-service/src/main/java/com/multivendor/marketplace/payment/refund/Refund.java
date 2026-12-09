@@ -20,8 +20,11 @@ public class Refund extends BaseEntity {
 
     @Column(name = "order_id", nullable = false, updatable = false)
     private UUID orderId;
-    @Column(name = "attempt_id", nullable = false, updatable = false)
+    /** The eSewa / Khalti payment refunded, or null for a {@link #manualPaymentId manual} one. */
+    @Column(name = "attempt_id", updatable = false)
     private UUID attemptId;
+    @Column(name = "manual_payment_id", updatable = false)
+    private UUID manualPaymentId;
     @Column(name = "amount", nullable = false, updatable = false)
     private BigDecimal amount;
     @Column(name = "reason", nullable = false, updatable = false)
@@ -43,9 +46,11 @@ public class Refund extends BaseEntity {
     protected Refund() {
     }
 
-    public Refund(UUID orderId, UUID attemptId, BigDecimal amount, String reason, String providerReference, UUID requestedBy) {
+    /** @param manual whether {@code paymentId} is a manual payment rather than a provider payment */
+    public Refund(UUID orderId, UUID paymentId, boolean manual, BigDecimal amount, String reason, String providerReference, UUID requestedBy) {
         this.orderId = orderId;
-        this.attemptId = attemptId;
+        this.attemptId = manual ? null : paymentId;
+        this.manualPaymentId = manual ? paymentId : null;
         this.amount = amount;
         this.reason = reason;
         this.providerReference = providerReference;
@@ -62,6 +67,9 @@ public class Refund extends BaseEntity {
 
     public UUID getOrderId() { return orderId; }
     public UUID getAttemptId() { return attemptId; }
+    public UUID getManualPaymentId() { return manualPaymentId; }
+    /** The payment refunded, whichever kind it is. */
+    public UUID getPaymentId() { return attemptId != null ? attemptId : manualPaymentId; }
     public BigDecimal getAmount() { return amount; }
     public String getReason() { return reason; }
     public String getProviderReference() { return providerReference; }

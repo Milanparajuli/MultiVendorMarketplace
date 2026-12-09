@@ -29,7 +29,13 @@ public enum PaymentErrorCode implements ErrorCode {
     REFUND_EXCEEDS_PAID(HttpStatus.UNPROCESSABLE_CONTENT, "The refund is more than what was received and not yet refunded."),
     REFUND_ALREADY_DECIDED(HttpStatus.CONFLICT, "This refund has already been approved or rejected."),
     REFUND_SAME_PERSON(HttpStatus.FORBIDDEN, "Another person must approve a refund you requested."),
-    REFUND_REFERENCE_TAKEN(HttpStatus.CONFLICT, "This refund reference is already recorded for this payment.");
+    REFUND_REFERENCE_TAKEN(HttpStatus.CONFLICT, "This refund reference is already recorded for this payment."),
+    METHOD_NOT_SET_UP(HttpStatus.UNPROCESSABLE_CONTENT, "This payment method is not set up for this marketplace yet. Please choose another one."),
+    WRONG_PAYMENT_METHOD(HttpStatus.UNPROCESSABLE_CONTENT, "This order was placed with another payment method."),
+    PAYMENT_REFERENCE_TAKEN(HttpStatus.CONFLICT, "A payment with this reference has already been reported. Please check the reference."),
+    TOO_MANY_PAYMENT_REPORTS(HttpStatus.UNPROCESSABLE_CONTENT, "This order already has 3 payments waiting to be checked. Please wait for them to be checked."),
+    PAYMENT_ALREADY_DECIDED(HttpStatus.CONFLICT, "This payment has already been verified or rejected."),
+    VERIFY_SAME_PERSON(HttpStatus.FORBIDDEN, "Another person must verify a payment you recorded or made.");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

@@ -160,6 +160,13 @@ under a per-marketplace data key, itself wrapped by `PAYMENT_MASTER_KEY`. They a
 four characters are shown) and versioned: an attempt keeps the key it started with, so rotating never breaks
 a payment in flight. Sandbox keys are refused in production.
 
+**Manual methods.** Bank transfer and QR: the customer pays outside the app using the marketplace's account or
+QR (`GET /api/v1/payments/manual/instructions`) and reports it with the reference (`POST
+/api/v1/payments/manual`, Idempotency-Key). Cash on delivery: staff record what the courier handed over. Either
+way it is SUBMITTED until a second person checks the statement or the cash and verifies it with the amount that
+actually arrived (`/api/v1/admin/payments/manual/{id}/verify` or `/reject`). Only then does the balance change
+and order-service hear about it. At most 3 reports wait per order.
+
 **Refunds** are made in the provider's merchant portal and recorded here with its reference. A second person
 must approve one before it changes the balance. Each is capped at what that payment brought in, checked under
 a row lock. Nothing is edited or deleted.
@@ -231,8 +238,15 @@ a row lock. Nothing is edited or deleted.
 - ✓ Turning a provider off in the plan stops new payments but still confirms payments already made.
 - ✓ Merchant keys are encrypted, never returned, and rotated without breaking payments in flight.
 - ✓ Refunds need a second person and never exceed what was received.
-- ○ Manual methods (bank transfer, QR, COD collection): the verifier must not be the person who recorded the
+- ✓ Manual methods (bank transfer, QR, COD collection): the verifier must not be the person who recorded the
   payment, or the customer; a proof URL must use https.
+- ✓ A reference (bank, QR trace, cash receipt) is counted once, ignoring case and punctuation; a rejected one
+  may be reported again.
+- ✓ A transfer reported just before the payment deadline does not lose the order: the deadline and the stock
+  hold move to "now + ORDER_VERIFICATION_WINDOW" (48 h by default), once per order, so false reports cannot hold
+  stock for ever. If the hold has already ended, the report is refused, not accepted for an order that is gone.
+- ✓ The verified amount is what arrived, not what was reported; refunds work for manual payments too, and on
+  a cash-only plan.
 
 **Security**
 - ✓ Non-members get 404, never 403, so a store's existence does not leak.

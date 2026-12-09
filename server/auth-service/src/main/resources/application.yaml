@@ -86,7 +86,7 @@ mvm:
       # eSewa and Khalti: reads what an order owes and tells order-service what was paid.
       payment-service:
         secret: ${PAYMENT_SERVICE_CLIENT_SECRET}
-        scopes: [ internal, orders.read, events.deliver, tenant.read, tenant.provisioning ]
+        scopes: [ internal, orders.read, orders.payment-hold, events.deliver, tenant.read, tenant.provisioning ]
       # Runs each marketplace's background jobs in the services that own them; reads the marketplace list.
       scheduler-service:
         secret: ${SCHEDULER_SERVICE_CLIENT_SECRET}

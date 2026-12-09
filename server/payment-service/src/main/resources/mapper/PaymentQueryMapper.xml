@@ -17,4 +17,17 @@
         order by created_at desc, id desc
         limit #{limit}
     </select>
+    <select id="manualPayments" resultType="com.multivendor.marketplace.payment.query.PaymentQueryMapper$ManualRow">
+        select id, order_id, order_number, customer_id, method, claimed_amount, reference, paid_at, payer_name, proof_url, status,
+               verified_amount, recorded_by_staff, recorded_by, created_at, decided_at
+        from manual_payments
+        <where>
+            <if test="status != null">status = #{status}</if>
+            <if test="method != null">and method = #{method}</if>
+            <if test="orderId != null">and order_id = #{orderId}</if>
+            <if test="beforeAt != null">and (created_at, id) &lt; (#{beforeAt}, #{beforeId})</if>
+        </where>
+        order by created_at desc, id desc
+        limit #{limit}
+    </select>
 </mapper>

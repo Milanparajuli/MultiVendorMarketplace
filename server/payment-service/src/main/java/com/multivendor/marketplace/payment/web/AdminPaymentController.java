@@ -43,10 +43,12 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-/** The marketplace's payment set-up (administrators) and payment follow-up and refunds (finance). Plan feature PAYMENTS. */
+/**
+ * The marketplace's payment set-up (administrators) and payment follow-up and refunds (finance). Online payments
+ * need plan feature PAYMENTS; refunds do not, since cash and transfers may have to be returned on any plan.
+ */
 @RestController
 @RequestMapping("/api/v1/admin/payments")
-@RequiresFeature(Feature.PAYMENTS)
 @Validated
 public class AdminPaymentController {
 
@@ -66,6 +68,7 @@ public class AdminPaymentController {
     }
 
     /** The marketplace's merchant credentials, every version; secrets are never shown, only their last 4 characters. ADMIN. */
+    @RequiresFeature(Feature.PAYMENTS)
     @GetMapping("/providers")
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<List<CredentialsResponse>> providers() {
@@ -77,6 +80,7 @@ public class AdminPaymentController {
      * Replaces the active ones; payments already started keep using the ones they started with. Sandbox (TEST)
      * credentials are refused in production. ADMIN.
      */
+    @RequiresFeature(Feature.PAYMENTS)
     @PutMapping("/providers/{provider}")
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<CredentialsResponse> saveProvider(@PathVariable PaymentProvider provider, @Valid @RequestBody CredentialsRequest body) {
@@ -89,6 +93,7 @@ public class AdminPaymentController {
     }
 
     /** Stop offering a provider. Payments already started with it are still confirmed. ADMIN. */
+    @RequiresFeature(Feature.PAYMENTS)
     @DeleteMapping("/providers/{provider}")
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<Void> disableProvider(@PathVariable PaymentProvider provider) {
@@ -97,6 +102,7 @@ public class AdminPaymentController {
     }
 
     /** Payments, newest first; e.g. {@code needsReview=true} for the ones finance must look at. FINANCE or ADMIN. */
+    @RequiresFeature(Feature.PAYMENTS)
     @GetMapping
     @PreAuthorize("hasAnyRole('FINANCE', 'ADMIN')")
     public ApiResponse<CursorPage<PaymentQueryMapper.AttemptRow>> list(@RequestParam(required = false) AttemptStatus status,
@@ -115,6 +121,7 @@ public class AdminPaymentController {
     }
 
     /** One payment with its full history. FINANCE or ADMIN. */
+    @RequiresFeature(Feature.PAYMENTS)
     @GetMapping("/{paymentId}")
     @PreAuthorize("hasAnyRole('FINANCE', 'ADMIN')")
     public ApiResponse<StaffPaymentResponse> get(@PathVariable UUID paymentId) {
@@ -122,6 +129,7 @@ public class AdminPaymentController {
     }
 
     /** Ask the provider again now, even for a closed payment (a late success is credited). FINANCE or ADMIN. */
+    @RequiresFeature(Feature.PAYMENTS)
     @PostMapping("/{paymentId}/recheck")
     @PreAuthorize("hasAnyRole('FINANCE', 'ADMIN')")
     public ApiResponse<StaffPaymentResponse> recheck(@PathVariable UUID paymentId) {
@@ -131,6 +139,7 @@ public class AdminPaymentController {
     }
 
     /** Close the review of a flagged payment, with what was done. FINANCE or ADMIN. */
+    @RequiresFeature(Feature.PAYMENTS)
     @PostMapping("/{paymentId}/reviewed")
     @PreAuthorize("hasAnyRole('FINANCE', 'ADMIN')")
     public ApiResponse<StaffPaymentResponse> reviewed(@PathVariable UUID paymentId, @Valid @RequestBody ReviewedRequest body) {

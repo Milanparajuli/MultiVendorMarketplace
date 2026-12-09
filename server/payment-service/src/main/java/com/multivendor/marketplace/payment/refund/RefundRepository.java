@@ -16,8 +16,8 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
     @Query("select r from Refund r where r.id = :id")
     Optional<Refund> lock(UUID id);
 
-    @Query("select coalesce(sum(r.amount), 0) from Refund r where r.attemptId = :attemptId and r.status = 'APPROVED'")
-    BigDecimal approvedFor(UUID attemptId);
+    @Query("select coalesce(sum(r.amount), 0) from Refund r where (r.attemptId = :paymentId or r.manualPaymentId = :paymentId) and r.status = 'APPROVED'")
+    BigDecimal approvedFor(UUID paymentId);
 
     List<Refund> findByOrderIdOrderByCreatedAtDesc(UUID orderId);
 }

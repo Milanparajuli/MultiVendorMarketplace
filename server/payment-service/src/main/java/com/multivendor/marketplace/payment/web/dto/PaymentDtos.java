@@ -125,7 +125,7 @@ public final class PaymentDtos {
     public record RefundResponse(UUID id, UUID orderId, UUID paymentId, BigDecimal amount, String reason, String providerReference, String status,
                                  UUID requestedBy, UUID decidedBy, String decisionNote, Instant decidedAt, Instant createdAt) {
         public static RefundResponse from(Refund r) {
-            return new RefundResponse(r.getId(), r.getOrderId(), r.getAttemptId(), r.getAmount(), r.getReason(), r.getProviderReference(),
+            return new RefundResponse(r.getId(), r.getOrderId(), r.getPaymentId(), r.getAmount(), r.getReason(), r.getProviderReference(),
                     r.getStatus().name(), r.getRequestedBy(), r.getDecidedBy(), r.getDecisionNote(), r.getDecidedAt(), r.getCreatedAt());
         }
     }

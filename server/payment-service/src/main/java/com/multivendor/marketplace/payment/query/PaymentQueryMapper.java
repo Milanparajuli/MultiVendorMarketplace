@@ -21,4 +21,13 @@ public interface PaymentQueryMapper {
                       BigDecimal paidAmount, String providerTxnId, String providerStatus, boolean ambiguous, boolean needsReview,
                       String reviewReason, Instant expiresAt, Instant nextCheckAt, Instant paidAt, Instant createdAt) {
     }
+
+    /** Manual payments, newest first (keyset on created_at, id); {@code status=SUBMITTED} is the queue to check. */
+    List<ManualRow> manualPayments(@Param("status") String status, @Param("method") String method, @Param("orderId") UUID orderId,
+                                   @Param("beforeAt") Instant beforeAt, @Param("beforeId") UUID beforeId, @Param("limit") int limit);
+
+    record ManualRow(UUID id, UUID orderId, String orderNumber, UUID customerId, String method, BigDecimal claimedAmount, String reference,
+                     Instant paidAt, String payerName, String proofUrl, String status, BigDecimal verifiedAmount, boolean recordedByStaff,
+                     UUID recordedBy, Instant createdAt, Instant decidedAt) {
+    }
 }

@@ -30,34 +30,56 @@ public class RefundService {
 
     private final RefundRepository refunds;
     private final PaymentAttemptRepository attempts;
+    private final com.multivendor.marketplace.payment.manual.ManualPaymentRepository manualPayments;
     private final BalanceLedger ledger;
     private final AuditTrail audit;
     private final Clock clock;
     private final TransactionTemplate tx;
 
-    public RefundService(RefundRepository refunds, PaymentAttemptRepository attempts, BalanceLedger ledger, AuditTrail audit, Clock clock,
-                         PlatformTransactionManager transactionManager) {
+    public RefundService(RefundRepository refunds, PaymentAttemptRepository attempts,
+                         com.multivendor.marketplace.payment.manual.ManualPaymentRepository manualPayments, BalanceLedger ledger, AuditTrail audit,
+                         Clock clock, PlatformTransactionManager transactionManager) {
         this.refunds = refunds;
         this.attempts = attempts;
+        this.manualPayments = manualPayments;
         this.ledger = ledger;
         this.audit = audit;
         this.clock = clock;
         this.tx = new TransactionTemplate(transactionManager);
     }
 
-    public Refund request(UUID attemptId, BigDecimal amount, String reason, String providerReference) {
+    /** What a payment brought in, whichever kind it is; read under a row lock when {@code lock}. */
+    private record Received(UUID orderId, BigDecimal amount, boolean manual) {
+    }
+
+    private Received received(UUID paymentId, boolean lock) {
+        var attempt = lock ? attempts.lock(paymentId) : attempts.findById(paymentId);
+        if (attempt.isPresent()) {
+            PaymentAttempt a = attempt.get();
+            if (a.getStatus() != AttemptStatus.PAID) {
+                throw new BusinessException(PaymentErrorCode.PAYMENT_NOT_RECEIVED);
+            }
+            return new Received(a.getOrderId(), a.getPaidAmount(), false);
+        }
+        var m = (lock ? manualPayments.lock(paymentId) : manualPayments.findById(paymentId))
+                .orElseThrow(() -> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+        if (m.getStatus() != com.multivendor.marketplace.payment.manual.ManualPayment.Status.VERIFIED) {
+            throw new BusinessException(PaymentErrorCode.PAYMENT_NOT_RECEIVED);
+        }
+        return new Received(m.getOrderId(), m.getVerifiedAmount(), true);
+    }
+
+    /** @param paymentId an eSewa / Khalti payment or a verified manual payment (bank transfer, QR, cash) */
+    public Refund request(UUID paymentId, BigDecimal amount, String reason, String providerReference) {
         UUID actor = CurrentUser.require().id();
         try {
             return tx.execute(s -> {
-                PaymentAttempt a = attempts.findById(attemptId).orElseThrow(() -> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
-                if (a.getStatus() != AttemptStatus.PAID) {
-                    throw new BusinessException(PaymentErrorCode.PAYMENT_NOT_RECEIVED);
-                }
-                if (amount.compareTo(a.getPaidAmount().subtract(refunds.approvedFor(attemptId))) > 0) {
+                Received paid = received(paymentId, false);
+                if (amount.compareTo(paid.amount().subtract(refunds.approvedFor(paymentId))) > 0) {
                     throw new BusinessException(PaymentErrorCode.REFUND_EXCEEDS_PAID);
                 }
-                Refund r = refunds.saveAndFlush(new Refund(a.getOrderId(), attemptId, amount, reason, providerReference, actor));
-                audit.record("REFUND_REQUESTED", "REFUND", r.getId(), Map.of("attemptId", attemptId, "amount", amount, "reference", providerReference));
+                Refund r = refunds.saveAndFlush(new Refund(paid.orderId(), paymentId, paid.manual(), amount, reason, providerReference, actor));
+                audit.record("REFUND_REQUESTED", "REFUND", r.getId(), Map.of("paymentId", paymentId, "amount", amount, "reference", providerReference));
                 return r;
             });
         } catch (DataIntegrityViolationException ex) {
@@ -85,8 +107,8 @@ public class RefundService {
             }
             if (outcome == Refund.Status.APPROVED) {
                 // Lock the payment so two approvals for it cannot both pass the cap.
-                PaymentAttempt a = attempts.lock(r.getAttemptId()).orElseThrow();
-                if (r.getAmount().compareTo(a.getPaidAmount().subtract(refunds.approvedFor(a.getId()))) > 0) {
+                Received paid = received(r.getPaymentId(), true);
+                if (r.getAmount().compareTo(paid.amount().subtract(refunds.approvedFor(r.getPaymentId()))) > 0) {
                     throw new BusinessException(PaymentErrorCode.REFUND_EXCEEDS_PAID);
                 }
                 ledger.refund(r.getOrderId(), r.getAmount());
