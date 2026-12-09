@@ -24,6 +24,8 @@ public class OrderEvents {
     public static final String STOCK_RELEASED = "order.stock-released";
     public static final String VENDOR_ORDER_DISPATCHED = "order.vendor-order-dispatched";
     public static final String VENDOR_ORDER_DELIVERED = "order.vendor-order-delivered";
+    /** For communication-service: every change of a store's part the customer or the store should hear about. */
+    public static final String VENDOR_ORDER_STATUS_CHANGED = "order.vendor-order-status-changed";
 
     private final OutboxPublisher outbox;
 
@@ -33,7 +35,18 @@ public class OrderEvents {
 
     public void placed(CustomerOrder order) {
         outbox.publish(PLACED, order.getId(), new OrderPlaced(order.getId(), order.getOrderNumber(), order.getCustomerId(),
-                order.getTotalPayable(), order.getPaymentMethod().name(), order.getPlacedAt()));
+                order.getTotalPayable(), order.getPaymentMethod().name(), order.getPlacedAt(),
+                order.getVendorOrders().stream().map(p -> new StorePart(p.getId(), p.getVendorId(), p.getVendorName())).toList()));
+    }
+
+    /**
+     * @param by     who ended the part (CUSTOMER, VENDOR, STAFF, SYSTEM), or null for progress (accepted, dispatched, ...)
+     * @param reason why it ended or a delivery failed, or null
+     */
+    public void vendorOrderStatusChanged(VendorOrder part, String by, String reason) {
+        CustomerOrder order = part.getCustomerOrder();
+        outbox.publish(VENDOR_ORDER_STATUS_CHANGED, part.getId(), new VendorOrderStatusChanged(order.getId(), order.getOrderNumber(),
+                order.getCustomerId(), part.getId(), part.getVendorId(), part.getVendorName(), part.getStatus().name(), by, reason));
     }
 
     /** Fully paid: the stock hold must no longer expire. */
@@ -63,7 +76,14 @@ public class OrderEvents {
     }
 
     public record OrderPlaced(UUID orderId, String orderNumber, UUID customerId, BigDecimal totalPayable, String paymentMethod,
-                              Instant placedAt) {
+                              Instant placedAt, List<StorePart> vendorOrders) {
+    }
+
+    public record StorePart(UUID vendorOrderId, UUID vendorId, String vendorName) {
+    }
+
+    public record VendorOrderStatusChanged(UUID orderId, String orderNumber, UUID customerId, UUID vendorOrderId, UUID vendorId,
+                                           String vendorName, String status, String by, String reason) {
     }
 
     /** @param reference the inventory reservation reference: the customer order number */

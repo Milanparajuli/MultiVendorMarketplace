@@ -62,6 +62,7 @@ public class OrderWorkflow {
         Instant now = clock.instant();
         VendorOrderStatus previous = part.accept(now);
         changed(part, previous, actor, null, "VENDOR_ORDER_ACCEPTED");
+        events.vendorOrderStatusChanged(part, null, null);
     }
 
     /**
@@ -81,6 +82,7 @@ public class OrderWorkflow {
             history(order, part, previous.name(), target.name(), actor, reason);
             audit.record("VENDOR_ORDER_" + target.name(), "VENDOR_ORDER", part.getId(),
                     Map.of("by", by.name(), "reason", reason, "orderNumber", part.getOrderNumber()));
+            events.vendorOrderStatusChanged(part, by.name(), reason);
         }
         CustomerOrderStatus before = order.getStatus();
         order.recompute(now);
@@ -107,6 +109,7 @@ public class OrderWorkflow {
         if (firstDispatch) {
             events.dispatched(part);
         }
+        events.vendorOrderStatusChanged(part, null, null);
     }
 
     public void delivered(VendorOrder part, DeliveryRecord record, String actor) {
@@ -114,12 +117,14 @@ public class OrderWorkflow {
         deliveryEvent(part, "DELIVERED", record, actor);
         changed(part, previous, actor, null, "VENDOR_ORDER_DELIVERED");
         events.delivered(part);
+        events.vendorOrderStatusChanged(part, null, null);
     }
 
     public void deliveryFailed(VendorOrder part, DeliveryRecord record, String actor) {
         VendorOrderStatus previous = part.deliveryFailed();
         deliveryEvent(part, "FAILED", record, actor);
         changed(part, previous, actor, record.failureReason(), "VENDOR_ORDER_DELIVERY_FAILED");
+        events.vendorOrderStatusChanged(part, null, record.failureReason());
     }
 
     /** @return true if the order became fully paid with this update */

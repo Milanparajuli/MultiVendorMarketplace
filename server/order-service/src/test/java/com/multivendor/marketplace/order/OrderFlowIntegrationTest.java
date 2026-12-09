@@ -235,6 +235,20 @@ class OrderFlowIntegrationTest {
                 .andExpect(jsonPath("$.data.refundDue").value(1900.00)));
         assertThat(done.get("data").get("history").size()).isGreaterThan(6);
 
+        // Every step of the bowl's part was announced for the customer and store, in order; the book store's
+        // silence too, by the system.
+        List<String> steps = jdbc.sql("""
+                        select payload ->> 'status' from outbox_events
+                        where event_type = 'order.vendor-order-status-changed' and aggregate_id = :id order by occurred_at, id""")
+                .param("id", bowlPart.toString()).query(String.class).list();
+        assertThat(steps).containsExactly("ACCEPTED", "DISPATCHED", "DELIVERY_FAILED", "DISPATCHED", "DELIVERED");
+        assertThat(jdbc.sql("""
+                        select payload ->> 'by' from outbox_events
+                        where event_type = 'order.vendor-order-status-changed' and aggregate_id = :id""")
+                .param("id", bookPart.toString()).query(String.class).single()).isEqualTo("SYSTEM");
+        assertThat(jdbc.sql("select jsonb_array_length(payload -> 'vendorOrders') from outbox_events where event_type = 'order.placed' and aggregate_id = :id")
+                .param("id", orderId.toString()).query(Integer.class).single()).isEqualTo(3);
+
         // History cannot be rewritten, even by the service's own database user.
         assertThatThrownBy(() -> jdbc.sql("update order_status_history set reason = 'edited'").update()).hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbc.sql("delete from delivery_events").update()).hasMessageContaining("append-only");

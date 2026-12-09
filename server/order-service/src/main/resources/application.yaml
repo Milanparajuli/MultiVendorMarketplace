@@ -67,13 +67,15 @@ mvm:
   outbox:
     source: order-service
     subscribers:
-      order.placed: [ ]
+      order.placed: [ communication-service ]
       order.payment-completed: [ inventory-service ]
       order.stock-released: [ inventory-service ]
       order.vendor-order-dispatched: [ inventory-service ]
       order.vendor-order-delivered: [ ]
+      order.vendor-order-status-changed: [ communication-service ]
     endpoints:
       inventory-service: ${INVENTORY_URL}
+      communication-service: ${COMMUNICATION_URL}
 
 management:
   endpoints:
