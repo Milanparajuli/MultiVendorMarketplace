@@ -251,7 +251,36 @@ a row lock. Nothing is edited or deleted.
 - Payment endpoints document `Idempotency-Key` as a required header, with the replay and conflict
   responses.
 
-## 7. Order of work
+## 7. Background jobs per marketplace
+
+Recurring work (order payment and acceptance deadlines, expiring stock holds, payment reconciliation,
+idempotency cleanup, later settlement batches) must run for every marketplace, on a schedule the super-admin
+can change for each one. The data belongs to the services, so the jobs stay there; when they run is decided in
+one place.
+
+- **Jobs live in their service.** A `TenantJob` bean has a key (`order.payment-deadlines`), the marketplace
+  statuses it runs in (default ACTIVE and OVERDUE; deadlines and reconciliation also run while SUSPENDED, so held
+  stock and payments in flight are not stuck), and optionally a plan feature it needs. The shared job endpoint
+  runs it for the marketplace in `X-Tenant-Id` within a time and item budget and answers `SUCCEEDED`, `SKIPPED`
+  or `FAILED`, always with HTTP 200. Scope `jobs.run`.
+- **Skip, never refuse.** A job outside the plan, paused, for a marketplace in the wrong status, or already
+  running (a lease in `job_state`) is SKIPPED with the reason. A background run has nobody to show a 403 to,
+  and failing it would raise alarms for something that is correct. APIs that a person calls still refuse.
+- **scheduler-service** (own database, platform level) keeps one row per marketplace and job: schedule override
+  (interval or 6-field cron in the marketplace's `TIME_ZONE` setting, checked against the job's minimum gap),
+  pause with reason and optional end, next run, last outcome, failures in a row. Marketplaces come from
+  tenant-service every minute; one that is closed gets no runs, one that opens gets its jobs immediately.
+- **Claiming.** Due rows are claimed with `FOR UPDATE SKIP LOCKED` and a lease (the longest timeout plus a
+  minute), with a cap on calls in flight per service. A crashed instance's claims come back when the lease runs
+  out; its unfinished runs are marked ABANDONED.
+- **What comes next.** Work left → again in 1 s. Done or skipped → next slot by the schedule (a missed slot is
+  run once, not once per slot). Failed or unreachable → backoff 30 s … 1 h, but never later than the schedule;
+  flagged to the super-admin after 3 failures in a row.
+- **Fallback if the scheduler is down.** Each run tells the service when the next one is expected. If none
+  arrives 5 minutes after that, the service runs the job itself on its own timer, with the same checks.
+  Pauses are pushed to the services (retried until delivered), so the fallback respects them too.
+
+## 8. Order of work
 
 1. `common-tenancy` in platform-commons:
    - tenant context, DataSource wrapper, per-tenant Flyway;

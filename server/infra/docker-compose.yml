@@ -20,6 +20,7 @@ x-common-env: &common-env
   DEVICE_URL: http://device-service:8085
   ORDER_URL: http://order-service:8086
   PAYMENT_URL: http://payment-service:8087
+  SCHEDULER_URL: http://scheduler-service:8090
   TENANT_URL: http://tenant-service:8089
 
 services:
@@ -36,6 +37,7 @@ services:
       DEVICE_DB_PASSWORD: ${DEVICE_DB_PASSWORD:?set in .env}
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?set in .env}
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?set in .env}
+      SCHEDULER_DB_PASSWORD: ${SCHEDULER_DB_PASSWORD:?set in .env}
       TENANT_DB_PASSWORD: ${TENANT_DB_PASSWORD:?set in .env}
     ports:
       - "127.0.0.1:5433:5432"
@@ -69,6 +71,7 @@ services:
       DEVICE_SERVICE_CLIENT_SECRET: ${DEVICE_SERVICE_CLIENT_SECRET:?set in .env}
       ORDER_SERVICE_CLIENT_SECRET: ${ORDER_SERVICE_CLIENT_SECRET:?set in .env}
       PAYMENT_SERVICE_CLIENT_SECRET: ${PAYMENT_SERVICE_CLIENT_SECRET:?set in .env}
+      SCHEDULER_SERVICE_CLIENT_SECRET: ${SCHEDULER_SERVICE_CLIENT_SECRET:?set in .env}
       TENANT_SERVICE_CLIENT_SECRET: ${TENANT_SERVICE_CLIENT_SECRET:?set in .env}
       GATEWAY_SERVICE_CLIENT_SECRET: ${GATEWAY_SERVICE_CLIENT_SECRET:?set in .env}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
@@ -177,6 +180,24 @@ services:
       PAYMENT_MASTER_KEY: ${PAYMENT_MASTER_KEY:?set in .env}
       PAYMENT_RETURN_ORIGINS: ${PAYMENT_RETURN_ORIGINS:-http://localhost:3000}
 
+  # Runs each marketplace's background jobs (deadlines, held stock, payment checks) in the services that own them,
+  # on the schedule the super-admin sets per marketplace. The services fall back to running them if it stops.
+  scheduler-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: scheduler-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    environment:
+      <<: *common-env
+      SCHEDULER_DB_URL: jdbc:postgresql://postgres:5432/mvm_scheduler
+      SCHEDULER_DB_PASSWORD: ${SCHEDULER_DB_PASSWORD}
+      SCHEDULER_SERVICE_CLIENT_SECRET: ${SCHEDULER_SERVICE_CLIENT_SECRET}
+
   # Marketplaces, plans and features. Every other service asks it what a marketplace may use.
   tenant-service:
     <<: *service
@@ -207,6 +228,7 @@ services:
       - device-service
       - order-service
       - payment-service
+      - scheduler-service
       - tenant-service
     environment:
       <<: *common-env

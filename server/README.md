@@ -18,6 +18,7 @@ and version. Nothing builds them together.
 | `device-service`    | 8085 | Each user's devices, sign-in history (incl. failed attempts), device sign-out, push tokens | `mvm_device` |
 | `order-service`     | 8086 | Addresses, cart, checkout (coupon split, stock hold), one order split per store, vendor accept/reject/dispatch, delivery proof, payment and acceptance deadlines | `mvm_order` |
 | `payment-service`   | 8087 | eSewa and Khalti: starting payments, confirming them only through the provider's status API, background reconciliation, merchant keys per marketplace (encrypted), refunds with two-person approval | `mvm_payment` |
+| `scheduler-service` | 8090 | When each marketplace's background jobs run (schedule, pause, run now, history); the jobs themselves live in the services that own the data | `mvm_scheduler` |
 | `tenant-service`    | 8089 | Marketplaces (tenants), plans, features and limits, per-marketplace overrides, status (suspend, overdue), custom domains, set-up progress | `mvm_tenant` |
 | `platform-commons`  | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, outbox/inbox, API docs, tenancy (context, schema per marketplace, entitlements cache, feature gates, quotas); `common-test` for the services' tests | — |
 | `infra/`            | —    | Local Docker Compose stack and Postgres init | — |
@@ -41,6 +42,26 @@ list of schemas) stay in `public`. Design and edge cases: `docs/architecture/ten
 - **Plans** decide features and limits; the super-admin can override either per marketplace, optionally
   until a date. Services cache each marketplace's entitlements in memory and drop the copy when
   tenant-service announces a change, so checking a feature costs no network call.
+- **Business rules** (payment and acceptance windows, delivery charge, time zone, when a payment goes to
+  review) are settings per plan, overridable per marketplace by the super-admin within fixed bounds.
+
+## Background jobs
+
+Each service declares its own jobs (order deadlines, expiring held stock, payment reconciliation, cleanup) and
+runs them one marketplace at a time at `POST /internal/v1/jobs/{key}/runs`. **scheduler-service** decides when:
+each job has a default schedule, and the super-admin can give any marketplace its own (an interval or a cron in
+the marketplace's time zone, never faster than the job allows), pause it (optionally until a date), pause a job
+everywhere, or run it now. Endpoints: `/api/v1/platform/jobs`, `/api/v1/platform/tenants/{id}/jobs`,
+`/api/v1/platform/job-runs` (history, 30 days).
+
+- A run never fails because of what a marketplace may do: outside its plan, paused, marketplace closed, or
+  already running → **SKIPPED** with the reason, and it runs again on schedule. (Customer-facing APIs still
+  answer 403 `FEATURE_NOT_IN_PLAN`.)
+- Each run handles a bounded batch; when work is left it runs again a second later.
+- Failed or unreachable → retried sooner than the schedule (30 s, 1 min, 2 min … 1 h), flagged after 3 in a row.
+- A slot missed while the scheduler was down runs once. If the scheduler stays away longer than 5 minutes past
+  a run it announced, the owning service runs the job itself (respecting pauses), so deadlines are never stuck.
+- Several scheduler instances share the work safely (`SKIP LOCKED` plus a lease); one run per marketplace and job.
 
 ## Profiles
 
@@ -157,7 +178,7 @@ Send `X-Device-Id` to `GET /api/v1/devices` too, so the current device is marked
 * **Service-to-service calls** are Spring HTTP interface clients (`@HttpExchange` interfaces, not Feign),
   created by `InternalRestClientFactory.createClient(url, Type.class)`: client-credentials token from
   auth-service, cached and refreshed, correlation id propagated, timeouts, no redirects, downstream errors
-  mapped into the same envelope.
+  mapped into the same envelope. Calls made for a marketplace carry its `X-Tenant-Id` automatically.
 * **Events** go through a transactional outbox: written in the same transaction as the change, delivered to
   each subscriber's `POST /internal/v1/events` with retries and backoff, de-duplicated by an inbox. A service may
   only deliver events under its own name, and each event type is accepted only from the service that owns it.
