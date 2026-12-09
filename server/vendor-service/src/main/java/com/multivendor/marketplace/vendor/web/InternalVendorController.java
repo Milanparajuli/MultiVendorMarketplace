@@ -39,6 +39,24 @@ public class InternalVendorController {
         return ApiResponse.ok(InternalVendorResponse.from(vendor), "Vendor loaded.");
     }
 
+    /**
+     * The vendor's active members who hold a permission (the owner holds them all), e.g. who to tell about a new
+     * order (MANAGE_ORDERS). Scope vendor.read.
+     */
+    @GetMapping("/{vendorId}/members")
+    @Transactional(readOnly = true)
+    public ApiResponse<java.util.List<InternalMembershipResponse>> members(@PathVariable UUID vendorId,
+                                                                           @org.springframework.web.bind.annotation.RequestParam
+                                                                           com.multivendor.marketplace.vendor.member.VendorPermission permission) {
+        if (!vendors.existsById(vendorId)) {
+            throw new BusinessException(VendorErrorCode.VENDOR_NOT_FOUND);
+        }
+        var holders = members.findByVendorIdAndStatusOrderByCreatedAtAsc(vendorId, MemberStatus.ACTIVE).stream()
+                .filter(m -> m.getPermissions().contains(permission))
+                .map(InternalMembershipResponse::from).toList();
+        return ApiResponse.ok(holders, "Members loaded.");
+    }
+
     /** Whether a user is an active member of the vendor, with role and permissions. Scope vendor.read. */
     @GetMapping("/{vendorId}/members/{userId}")
     @Transactional(readOnly = true)

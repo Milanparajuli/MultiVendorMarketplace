@@ -69,8 +69,10 @@ mvm:
     source: vendor-service
     subscribers:
       vendor.updated: [ catalog-service ]
+      vendor.status-changed: [ communication-service ]
     endpoints:
       catalog-service: ${CATALOG_URL}
+      communication-service: ${COMMUNICATION_URL}
 
 management:
   endpoints:

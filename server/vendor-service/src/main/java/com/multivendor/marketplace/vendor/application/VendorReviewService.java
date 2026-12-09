@@ -184,6 +184,7 @@ public class VendorReviewService {
         details.put("reason", reason == null ? "" : reason);
         audit.record(action, "VENDOR", vendor.getId(), details);
         events.updated(vendor);
+        events.statusChanged(vendor, previous, reason);
     }
 
     private void revokeQuietly(UUID userId, Role role) {

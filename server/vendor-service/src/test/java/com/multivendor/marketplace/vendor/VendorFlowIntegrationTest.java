@@ -324,6 +324,16 @@ class VendorFlowIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + VendorTestSupport.serviceToken("catalog-service", "internal vendor.read")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("OWNER"));
+        // Who to tell about orders: members holding MANAGE_ORDERS (the owner holds every permission).
+        mvc.perform(get("/internal/v1/vendors/" + vendorId + "/members").param("permission", "MANAGE_ORDERS")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + VendorTestSupport.serviceToken("communication-service", "internal vendor.read")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].userId").value(owner.toString()));
+        // The approval was announced for the owner, with the store's name.
+        String announced = jdbc.sql("select payload::text from outbox_events where event_type = 'vendor.status-changed' and aggregate_id = ? order by occurred_at desc limit 1")
+                .param(vendorId).query(String.class).single();
+        org.assertj.core.api.Assertions.assertThat(announced).contains(owner.toString(), "\"to\": \"ACTIVE\"", "Internal Check Shop");
     }
 
     @Test

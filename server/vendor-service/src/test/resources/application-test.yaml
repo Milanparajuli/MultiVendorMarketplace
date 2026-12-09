@@ -3,6 +3,7 @@ JWT_ISSUER: mvm-auth
 SUPPORT_EMAIL: support@himalbazaar.test
 AUTH_URL: http://localhost:1
 TENANT_URL: http://localhost:1
+COMMUNICATION_URL: http://localhost:1
 CATALOG_URL: http://localhost:1
 mvm:
   internal-client:

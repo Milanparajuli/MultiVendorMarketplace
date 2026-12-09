@@ -15,6 +15,8 @@ import java.util.UUID;
 public class VendorEvents {
 
     public static final String VENDOR_UPDATED = "vendor.updated";
+    /** For communication-service: tell the store's owner what happened to it (approved, needs information, ...). */
+    public static final String STATUS_CHANGED = "vendor.status-changed";
 
     private final OutboxPublisher outbox;
 
@@ -26,6 +28,16 @@ public class VendorEvents {
     public void updated(Vendor vendor) {
         outbox.publish(VENDOR_UPDATED, vendor.getId(), new VendorSnapshot(vendor.getId(), vendor.getStatus(),
                 vendor.getSlug(), vendor.getDisplayName()));
+    }
+
+    /** Call inside the transaction that changed the status; {@code reason} is what the staff member wrote. */
+    public void statusChanged(Vendor vendor, VendorStatus from, String reason) {
+        outbox.publish(STATUS_CHANGED, vendor.getId(), new StatusChanged(vendor.getId(), vendor.getOwnerUserId(),
+                vendor.getDisplayName(), from, vendor.getStatus(), reason));
+    }
+
+    public record StatusChanged(UUID vendorId, UUID ownerUserId, String displayName, VendorStatus from, VendorStatus to,
+                                String reason) {
     }
 
     public record VendorSnapshot(UUID vendorId, VendorStatus status, String slug, String displayName) {
