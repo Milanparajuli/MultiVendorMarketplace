@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.auth.config;
 
-import com.multivendor.marketplace.common.security.ApiSecurity;
-import com.multivendor.marketplace.common.security.PlatformJwtValidators;
-import com.multivendor.marketplace.common.security.PlatformSecurityProperties;
+import com.multivendor.marketplace.shared.kernel.security.ApiSecurity;
+import com.multivendor.marketplace.shared.kernel.security.PlatformJwtValidators;
+import com.multivendor.marketplace.shared.kernel.security.PlatformSecurityProperties;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import org.springframework.context.annotation.Bean;

@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.auth.user;
 
-import com.multivendor.marketplace.common.data.QueryPage;
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.persistence.QueryPage;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

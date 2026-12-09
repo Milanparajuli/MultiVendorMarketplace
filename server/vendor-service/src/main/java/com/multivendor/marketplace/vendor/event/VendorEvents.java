@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.vendor.event;
 
-import com.multivendor.marketplace.common.data.event.OutboxPublisher;
+import com.multivendor.marketplace.shared.persistence.event.OutboxPublisher;
 import com.multivendor.marketplace.vendor.domain.Vendor;
 import com.multivendor.marketplace.vendor.domain.VendorStatus;
 import org.springframework.stereotype.Component;

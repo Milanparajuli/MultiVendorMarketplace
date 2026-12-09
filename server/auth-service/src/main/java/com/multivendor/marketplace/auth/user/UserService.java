@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.auth.user;
 
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.auth.AuthErrorCode;
 import com.multivendor.marketplace.auth.token.RefreshTokenRepository;
 import com.multivendor.marketplace.auth.token.RevocationReason;

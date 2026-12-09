@@ -1,10 +1,10 @@
 package com.multivendor.marketplace.tenant.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.error.CommonErrorCode;
-import com.multivendor.marketplace.common.tenant.Entitlements;
-import com.multivendor.marketplace.common.tenant.TenantDirectoryClient.ResolvedTenant;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.error.CommonErrorCode;
+import com.multivendor.marketplace.shared.kernel.tenant.Entitlements;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient.ResolvedTenant;
 import com.multivendor.marketplace.tenant.tenant.TenantAdminService;
 import com.multivendor.marketplace.tenant.tenant.TenantDirectory;
 import jakarta.validation.constraints.Pattern;
@@ -34,7 +34,7 @@ public class InternalTenantController {
     private final com.multivendor.marketplace.tenant.tenant.TenantRepository tenantsRepo;
 
     /** One marketplace in {@link #list}. */
-    public record MarketplaceEntry(UUID tenantId, String slug, com.multivendor.marketplace.common.tenant.TenantStatus status) {
+    public record MarketplaceEntry(UUID tenantId, String slug, com.multivendor.marketplace.shared.kernel.tenant.TenantStatus status) {
     }
 
     /**

@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.auth.web.dto;
 
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.auth.user.StrongPassword;
 import com.multivendor.marketplace.auth.user.User;
 import com.multivendor.marketplace.auth.user.UserRow;

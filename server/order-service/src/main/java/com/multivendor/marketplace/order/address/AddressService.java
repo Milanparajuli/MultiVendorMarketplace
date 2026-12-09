@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.order.address;
 
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.order.OrderErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

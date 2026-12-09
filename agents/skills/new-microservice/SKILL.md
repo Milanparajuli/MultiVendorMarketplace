@@ -5,8 +5,8 @@ description: Build a new backend microservice (order, payment, finance, accounti
 
 # Building a microservice on this platform
 
-The backend in `server/` is a set of standalone Spring Boot 4.2 / Java 25 services sharing one library,
-`platform-commons`. Each service has its own `pom.xml`, Maven wrapper, Dockerfile, PostgreSQL database and
+The backend in `server/` is a set of standalone Spring Boot 4.2 / Java 25 services sharing three libraries,
+`shared-kernel`, `shared-persistence` and `shared-test` (installed in that order by `scripts/install-shared.sh`). Each service has its own `pom.xml`, Maven wrapper, Dockerfile, PostgreSQL database and
 port. A new service must be indistinguishable in structure from the existing ones: the frontend, the
 gateway, Swagger and the other services all rely on these conventions.
 
@@ -43,8 +43,8 @@ not with clean-up later. Make the smallest correct change.
 6. **Verify.** All of these must pass before you report the work done:
    ```bash
    cd server
-   (cd platform-commons && ./mvnw -q install)
-   for s in */; do [ -f "$s/mvnw" ] && [ "$s" != platform-commons/ ] && (cd "$s" && ./mvnw -q verify) || true; done
+   scripts/install-shared.sh
+   for s in *-service; do (cd "$s" && ./mvnw -q verify); done
    scripts/generate-dev-secrets.sh          # adds the new keys to .env, never changes existing ones
    docker compose -f infra/docker-compose.yml --env-file .env up --build -d
    ```

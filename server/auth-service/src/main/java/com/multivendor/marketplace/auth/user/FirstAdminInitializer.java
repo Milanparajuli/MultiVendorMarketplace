@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.auth.user;
 
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.data.tenant.TenantInitializer;
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.persistence.tenant.TenantInitializer;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

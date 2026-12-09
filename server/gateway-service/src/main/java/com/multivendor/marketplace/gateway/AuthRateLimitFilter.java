@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.gateway;
 
-import com.multivendor.marketplace.common.error.CommonErrorCode;
-import com.multivendor.marketplace.common.web.ApiResponseWriter;
+import com.multivendor.marketplace.shared.kernel.error.CommonErrorCode;
+import com.multivendor.marketplace.shared.kernel.web.ApiResponseWriter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

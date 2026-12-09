@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.vendor.client;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;

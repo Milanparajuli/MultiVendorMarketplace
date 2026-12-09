@@ -1,12 +1,12 @@
 package com.multivendor.marketplace.auth.web;
 
 import org.springframework.web.bind.annotation.ResponseStatus;
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.api.PageResponse;
-import com.multivendor.marketplace.common.data.Pages;
-import com.multivendor.marketplace.common.data.QueryPage;
-import com.multivendor.marketplace.common.security.CurrentUser;
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.PageResponse;
+import com.multivendor.marketplace.shared.persistence.Pages;
+import com.multivendor.marketplace.shared.persistence.QueryPage;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.auth.user.UserQueryService;
 import com.multivendor.marketplace.auth.user.UserService;
 import com.multivendor.marketplace.auth.user.UserStatus;

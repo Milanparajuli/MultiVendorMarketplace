@@ -1,13 +1,13 @@
 package com.multivendor.marketplace.tenant.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.api.PageResponse;
-import com.multivendor.marketplace.common.data.Pages;
-import com.multivendor.marketplace.common.data.QueryPage;
-import com.multivendor.marketplace.common.data.SqlLike;
-import com.multivendor.marketplace.common.tenant.Feature;
-import com.multivendor.marketplace.common.tenant.Quota;
-import com.multivendor.marketplace.common.tenant.TenantStatus;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.PageResponse;
+import com.multivendor.marketplace.shared.persistence.Pages;
+import com.multivendor.marketplace.shared.persistence.QueryPage;
+import com.multivendor.marketplace.shared.persistence.SqlLike;
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.Quota;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantStatus;
 import com.multivendor.marketplace.tenant.plan.PlanService;
 import com.multivendor.marketplace.tenant.query.TenantQueryMapper;
 import com.multivendor.marketplace.tenant.tenant.TenantAdminService;
@@ -56,7 +56,7 @@ import java.util.UUID;
 @Validated
 @RestController
 @RequestMapping("/api/v1/platform")
-@PreAuthorize("hasRole('SUPER_ADMIN') and T(com.multivendor.marketplace.common.tenant.TenantContext).isPlatform()")
+@PreAuthorize("hasRole('SUPER_ADMIN') and T(com.multivendor.marketplace.shared.kernel.tenant.TenantContext).isPlatform()")
 @RequiredArgsConstructor
 public class PlatformController {
 
@@ -72,7 +72,7 @@ public class PlatformController {
         return ApiResponse.ok(new Catalogue(
                 Arrays.stream(Feature.values()).map(f -> new FeatureInfo(f, f.requires(), f.description())).toList(),
                 Arrays.stream(Quota.values()).map(q -> new QuotaInfo(q, q.monthly(), q.description())).toList(),
-                Arrays.stream(com.multivendor.marketplace.common.tenant.Setting.values()).map(s -> new com.multivendor.marketplace.tenant.web.dto.TenantDtos.SettingInfo(s, s.type(),
+                Arrays.stream(com.multivendor.marketplace.shared.kernel.tenant.Setting.values()).map(s -> new com.multivendor.marketplace.tenant.web.dto.TenantDtos.SettingInfo(s, s.type(),
                         s.defaultValue(), s.min(), s.max(), s.description())).toList()), "Catalogue loaded.");
     }
 
@@ -176,7 +176,7 @@ public class PlatformController {
      * payments already decided keep their value. SUPER_ADMIN only.
      */
     @PutMapping("/tenants/{tenantId}/settings/{setting}")
-    public ApiResponse<TenantResponse> overrideSetting(@PathVariable UUID tenantId, @PathVariable com.multivendor.marketplace.common.tenant.Setting setting,
+    public ApiResponse<TenantResponse> overrideSetting(@PathVariable UUID tenantId, @PathVariable com.multivendor.marketplace.shared.kernel.tenant.Setting setting,
                                                        @Valid @RequestBody com.multivendor.marketplace.tenant.web.dto.TenantDtos.SettingOverrideRequest body) {
         return ApiResponse.ok(TenantResponse.from(tenants.overrideSetting(tenantId, setting, body.value(), body.expiresAt(),
                 body.reason().strip())), "Setting saved.");
@@ -184,7 +184,7 @@ public class PlatformController {
 
     /** Remove a setting override: the plan's value (or the default) applies again. SUPER_ADMIN only. */
     @DeleteMapping("/tenants/{tenantId}/settings/{setting}")
-    public ApiResponse<TenantResponse> clearSetting(@PathVariable UUID tenantId, @PathVariable com.multivendor.marketplace.common.tenant.Setting setting) {
+    public ApiResponse<TenantResponse> clearSetting(@PathVariable UUID tenantId, @PathVariable com.multivendor.marketplace.shared.kernel.tenant.Setting setting) {
         return ApiResponse.ok(TenantResponse.from(tenants.clearSetting(tenantId, setting)), "Setting override removed.");
     }
 

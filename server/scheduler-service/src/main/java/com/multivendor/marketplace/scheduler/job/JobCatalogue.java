@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.scheduler.job;
 
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.scheduler.SchedulerErrorCode;
 import com.multivendor.marketplace.scheduler.config.SchedulerProperties;
 import com.multivendor.marketplace.scheduler.config.SchedulerProperties.JobDefinition;

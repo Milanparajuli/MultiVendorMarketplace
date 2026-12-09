@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.payment.attempt;
 
-import com.multivendor.marketplace.common.data.BaseEntity;
+import com.multivendor.marketplace.shared.persistence.BaseEntity;
 import com.multivendor.marketplace.payment.provider.PaymentProvider;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

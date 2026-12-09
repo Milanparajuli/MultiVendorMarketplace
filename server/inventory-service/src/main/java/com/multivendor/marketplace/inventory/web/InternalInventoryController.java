@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.inventory.web;
 
 import org.springframework.web.bind.annotation.ResponseStatus;
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.inventory.InventoryErrorCode;
 import com.multivendor.marketplace.inventory.query.InventoryQueryService;
 import com.multivendor.marketplace.inventory.query.InventoryRows.AvailabilityRow;

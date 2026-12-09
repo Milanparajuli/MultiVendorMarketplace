@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.device.activity;
 
-import com.multivendor.marketplace.common.data.UuidV7;
-import com.multivendor.marketplace.common.event.EventEnvelope;
+import com.multivendor.marketplace.shared.persistence.UuidV7;
+import com.multivendor.marketplace.shared.kernel.event.EventEnvelope;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;

@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.inventory.reservation;
 
-import com.multivendor.marketplace.common.data.job.JobResult;
-import com.multivendor.marketplace.common.data.job.JobRun;
-import com.multivendor.marketplace.common.data.job.TenantJob;
-import com.multivendor.marketplace.common.tenant.TenantStatus;
+import com.multivendor.marketplace.shared.persistence.job.JobResult;
+import com.multivendor.marketplace.shared.persistence.job.JobRun;
+import com.multivendor.marketplace.shared.persistence.job.TenantJob;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantStatus;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;

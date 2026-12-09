@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.order.event;
 
-import com.multivendor.marketplace.common.data.event.OutboxPublisher;
+import com.multivendor.marketplace.shared.persistence.event.OutboxPublisher;
 import com.multivendor.marketplace.order.orders.CustomerOrder;
 import com.multivendor.marketplace.order.orders.VendorOrder;
 import org.springframework.stereotype.Component;

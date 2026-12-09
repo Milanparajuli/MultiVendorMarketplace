@@ -1,12 +1,12 @@
 package com.multivendor.marketplace.gateway;
 
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.error.CommonErrorCode;
-import com.multivendor.marketplace.common.tenant.TenantContext;
-import com.multivendor.marketplace.common.tenant.TenantDirectoryClient;
-import com.multivendor.marketplace.common.tenant.TenantDirectoryClient.ResolvedTenant;
-import com.multivendor.marketplace.common.tenant.TenantErrorCode;
-import com.multivendor.marketplace.common.web.ApiResponseWriter;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.error.CommonErrorCode;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient.ResolvedTenant;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantErrorCode;
+import com.multivendor.marketplace.shared.kernel.web.ApiResponseWriter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

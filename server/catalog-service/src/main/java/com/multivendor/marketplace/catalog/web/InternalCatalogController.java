@@ -2,7 +2,7 @@ package com.multivendor.marketplace.catalog.web;
 
 import com.multivendor.marketplace.catalog.query.CatalogRows.VariantSnapshotRow;
 import com.multivendor.marketplace.catalog.query.ProductQueryService;
-import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;

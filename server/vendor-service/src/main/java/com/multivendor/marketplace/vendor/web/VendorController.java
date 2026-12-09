@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.vendor.web;
 
 import org.springframework.web.bind.annotation.ResponseStatus;
-import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import com.multivendor.marketplace.vendor.application.VendorApplicationService;
 import com.multivendor.marketplace.vendor.query.VendorQueryService;
 import com.multivendor.marketplace.vendor.web.dto.VendorDtos.ApplicationRequest;

@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.auth.authentication;
 
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.data.UuidV7;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.persistence.UuidV7;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.auth.AuthErrorCode;
 import com.multivendor.marketplace.auth.config.AuthProperties;
 import com.multivendor.marketplace.auth.token.RefreshToken;
@@ -66,8 +66,8 @@ public class AuthService {
     @Transactional
     public AuthTokens register(String email, String phone, String fullName, String password, ClientInfo client) {
         // Platform accounts (super-admins) are never self-created.
-        if (com.multivendor.marketplace.common.tenant.TenantContext.isPlatform()) {
-            throw new com.multivendor.marketplace.common.error.BusinessException(com.multivendor.marketplace.common.error.CommonErrorCode.FORBIDDEN);
+        if (com.multivendor.marketplace.shared.kernel.tenant.TenantContext.isPlatform()) {
+            throw new com.multivendor.marketplace.shared.kernel.error.BusinessException(com.multivendor.marketplace.shared.kernel.error.CommonErrorCode.FORBIDDEN);
         }
         String normalizedEmail = Normalizer.email(email);
         String normalizedPhone = Normalizer.phone(phone);

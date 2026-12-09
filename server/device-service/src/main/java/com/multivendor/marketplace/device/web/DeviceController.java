@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.device.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.api.CursorPage;
-import com.multivendor.marketplace.common.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.CursorPage;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.device.activity.DeviceService;
 import com.multivendor.marketplace.device.query.DeviceQueryMapper.LoginEventFilter;
 import com.multivendor.marketplace.device.query.DeviceQueryService;
@@ -33,7 +33,7 @@ import java.util.UUID;
 @Validated
 @RestController
 @RequestMapping("/api/v1/devices")
-@com.multivendor.marketplace.common.tenant.RequiresFeature(com.multivendor.marketplace.common.tenant.Feature.DEVICE_MANAGEMENT)
+@com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature(com.multivendor.marketplace.shared.kernel.tenant.Feature.DEVICE_MANAGEMENT)
 @RequiredArgsConstructor
 public class DeviceController {
 

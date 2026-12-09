@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.tenant.config;
 
 import com.multivendor.marketplace.tenant.TenancyErrorCode;
-import com.multivendor.marketplace.common.docs.ErrorCodeRegistry;
+import com.multivendor.marketplace.shared.kernel.docs.ErrorCodeRegistry;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

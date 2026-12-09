@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.auth.web;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
-import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import com.multivendor.marketplace.auth.authentication.ServiceClientAuthenticator;
 import com.multivendor.marketplace.auth.web.dto.AuthDtos.ServiceTokenRequest;
 import com.multivendor.marketplace.auth.web.dto.AuthDtos.ServiceTokenResponse;

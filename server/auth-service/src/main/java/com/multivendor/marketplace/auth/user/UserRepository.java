@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.auth.user;
 
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;

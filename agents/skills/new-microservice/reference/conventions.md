@@ -188,7 +188,7 @@ Examples: `inventory-service/src/test/...` (races, expiry), `device-service/src/
 
 - Scaffolded: `<Name>TestSupport` (Testcontainers Postgres, `userToken(id, roles...)` for the test marketplace,
   `serviceToken(clientId, scopes)`), `ErrorCodeConventionTest`, `ApiDocsTest` and `TenantProvisioningTest`.
-- Tenancy in tests (common-test): every test runs inside `TestTenant` (its schema is ready, MockMvc sends its
+- Tenancy in tests (shared-test): every test runs inside `TestTenant` (its schema is ready, MockMvc sends its
   `X-Tenant-Id`, SQL from the test reaches its schema). Restrict its plan with
   `testTenant.without(Feature.X)` / `testTenant.limit(Quota.Y, n)` / `testTenant.status(id, SUSPENDED)`; it is
   reset after each test. Cover each feature gate and limit you add.

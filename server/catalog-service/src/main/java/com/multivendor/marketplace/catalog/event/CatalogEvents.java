@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.catalog.event;
 
 import com.multivendor.marketplace.catalog.product.ProductVariant;
-import com.multivendor.marketplace.common.data.event.OutboxPublisher;
+import com.multivendor.marketplace.shared.persistence.event.OutboxPublisher;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;

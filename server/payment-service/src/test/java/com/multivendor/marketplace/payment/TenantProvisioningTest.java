@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.payment;
 
-import com.multivendor.marketplace.common.test.TenantProvisioningCheck;
+import com.multivendor.marketplace.shared.test.TenantProvisioningCheck;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

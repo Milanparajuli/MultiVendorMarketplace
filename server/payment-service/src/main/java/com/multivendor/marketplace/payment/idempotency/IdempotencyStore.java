@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.payment.idempotency;
 
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.payment.PaymentErrorCode;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;

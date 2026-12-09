@@ -1,11 +1,11 @@
 package com.multivendor.marketplace.payment.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.api.CursorPage;
-import com.multivendor.marketplace.common.data.Cursors;
-import com.multivendor.marketplace.common.security.CurrentUser;
-import com.multivendor.marketplace.common.tenant.Feature;
-import com.multivendor.marketplace.common.tenant.RequiresFeature;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.CursorPage;
+import com.multivendor.marketplace.shared.persistence.Cursors;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature;
 import com.multivendor.marketplace.payment.attempt.AttemptStatus;
 import com.multivendor.marketplace.payment.attempt.StaffPayments;
 import com.multivendor.marketplace.payment.idempotency.IdempotencyStore;
@@ -81,7 +81,7 @@ public class AdminPaymentController {
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<CredentialsResponse> saveProvider(@PathVariable PaymentProvider provider, @Valid @RequestBody CredentialsRequest body) {
         if (provider == PaymentProvider.ESEWA && (body.merchantCode() == null || body.merchantCode().isBlank())) {
-            throw com.multivendor.marketplace.common.error.BusinessException.invalidField("merchantCode", "NotBlank", "is required for eSewa");
+            throw com.multivendor.marketplace.shared.kernel.error.BusinessException.invalidField("merchantCode", "NotBlank", "is required for eSewa");
         }
         String merchant = provider == PaymentProvider.ESEWA ? body.merchantCode() : null;
         return ApiResponse.ok(CredentialsResponse.from(credentials.save(provider, body.environment(), merchant, body.secretKey(),

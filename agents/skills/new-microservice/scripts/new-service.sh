@@ -17,7 +17,7 @@ NAME="$1"; PORT="$2"; DESC="$3"
 [[ "$DESC" != *'"'* && "$DESC" != *'<'* && "$DESC" != *'&'* ]] || { echo "description must not contain \" < &" >&2; exit 2; }
 
 SERVER="$(cd "$(dirname "$0")/../../../.." && pwd)/server"
-[[ -d "$SERVER/platform-commons" ]] || { echo "cannot find server/platform-commons from $SERVER" >&2; exit 1; }
+[[ -d "$SERVER/shared-kernel" ]] || { echo "cannot find server/shared-kernel from $SERVER" >&2; exit 1; }
 TEMPLATE="$SERVER/device-service"
 SVC="$NAME-service"
 DIR="$SERVER/$SVC"
@@ -62,7 +62,7 @@ EOF
 cat > "$JAVA/${CLS}ErrorCode.java" <<EOF
 package com.multivendor.marketplace.$PKG;
 
-import com.multivendor.marketplace.common.error.ErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -101,7 +101,7 @@ EOF
 cat > "$JAVA/config/SecurityConfig.java" <<EOF
 package com.multivendor.marketplace.$PKG.config;
 
-import com.multivendor.marketplace.common.security.ApiSecurity;
+import com.multivendor.marketplace.shared.kernel.security.ApiSecurity;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -127,7 +127,7 @@ cat > "$JAVA/config/ApiDocsConfig.java" <<EOF
 package com.multivendor.marketplace.$PKG.config;
 
 import com.multivendor.marketplace.$PKG.${CLS}ErrorCode;
-import com.multivendor.marketplace.common.docs.ErrorCodeRegistry;
+import com.multivendor.marketplace.shared.kernel.docs.ErrorCodeRegistry;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -147,13 +147,13 @@ EOF
 
 # ---- Schema -----------------------------------------------------------------------------------------
 # Schema per marketplace: db/migration/platform runs once at start-up in "public" (shared tables only);
-# db/migration/tenant runs in every marketplace's schema t_<uuid> (common-data TenantSchemas), when the
+# db/migration/tenant runs in every marketplace's schema t_<uuid> (shared-persistence TenantSchemas), when the
 # marketplace is created and at every start-up. Domain tables go in the tenant migrations, never in public.
 cat > "$RES/db/migration/platform/V1__platform.sql" <<'EOF'
 -- __SVC__: tables shared by all marketplaces, in the public schema (do not change; add domain tables to
 -- db/migration/tenant instead).
 
--- Transactional outbox (common-data OutboxPublisher/OutboxRelay): events this service publishes, with the
+-- Transactional outbox (shared-persistence OutboxPublisher/OutboxRelay): events this service publishes, with the
 -- marketplace each belongs to.
 create table outbox_events (
     id           uuid primary key,
@@ -178,7 +178,7 @@ create table outbox_deliveries (
 create index ix_outbox_deliveries_due on outbox_deliveries (next_attempt_at) where delivered_at is null;
 create index ix_outbox_events_occurred on outbox_events (occurred_at);
 
--- Inbox (common-data InboundEventService): ids of events already processed, so redelivery is a no-op. Every
+-- Inbox (shared-persistence InboundEventService): ids of events already processed, so redelivery is a no-op. Every
 -- service needs it: tenant-service announces new marketplaces and plan changes to all of them.
 create table inbox_events (
     id          uuid primary key,
@@ -189,7 +189,7 @@ create table inbox_events (
 
 create index ix_inbox_events_received on inbox_events (received_at);
 
--- Marketplaces this service holds data for (common-data TenantSchemas).
+-- Marketplaces this service holds data for (shared-persistence TenantSchemas).
 create table tenant_schemas (
     tenant_key  varchar(36) primary key check (tenant_key = 'platform' or tenant_key ~ '^[0-9a-f-]{36}$'),
     schema_name varchar(63) not null unique,
@@ -207,7 +207,7 @@ cat > "$RES/db/migration/tenant/V1__${PKG}_service.sql" <<'EOF'
 
 -- ---- platform tables (do not change) ------------------------------------------------------------------
 
--- Append-only audit trail (common-data AuditTrail), written in the same transaction as the change.
+-- Append-only audit trail (shared-persistence AuditTrail), written in the same transaction as the change.
 create table audit_log (
     id          uuid primary key,
     occurred_at timestamptz  not null,
@@ -234,7 +234,7 @@ create trigger trg_audit_log_append_only
     before update or delete on audit_log
     for each statement execute function forbid_append_only_change();
 
--- Plan limits counted at the write they limit (common-data QuotaCounter).
+-- Plan limits counted at the write they limit (shared-persistence QuotaCounter).
 create table quota_usage (
     quota  varchar(40) not null,
     period varchar(7)  not null check (period = 'all' or period ~ '^[0-9]{4}-[0-9]{2}$'),
@@ -394,14 +394,14 @@ sed -e "s/package com.multivendor.marketplace.device;/package com.multivendor.ma
     > "$TEST/${CLS}TestSupport.java"
 
 cat > "$DIR/src/test/resources/junit-platform.properties" <<'EOF'
-# Runs every test inside the test marketplace (common-test TestTenantExtension).
+# Runs every test inside the test marketplace (shared-test TestTenantExtension).
 junit.jupiter.extensions.autodetection.enabled=true
 EOF
 
 cat > "$TEST/TenantProvisioningTest.java" <<EOF
 package com.multivendor.marketplace.$PKG;
 
-import com.multivendor.marketplace.common.test.TenantProvisioningCheck;
+import com.multivendor.marketplace.shared.test.TenantProvisioningCheck;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -435,9 +435,9 @@ EOF
 cat > "$TEST/ErrorCodeConventionTest.java" <<EOF
 package com.multivendor.marketplace.$PKG;
 
-import com.multivendor.marketplace.common.error.CommonErrorCode;
-import com.multivendor.marketplace.common.error.ErrorCode;
-import com.multivendor.marketplace.common.error.ErrorCodeRules;
+import com.multivendor.marketplace.shared.kernel.error.CommonErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.ErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.ErrorCodeRules;
 import org.junit.jupiter.api.Test;
 
 import java.util.stream.Stream;
@@ -510,7 +510,7 @@ cat <<EOF
 
 Created server/$SVC (package com.multivendor.marketplace.$PKG, port $PORT, database $DB).
 
-Build it:   (cd server/platform-commons && ./mvnw -q install) && (cd server/$SVC && ./mvnw verify)
+Build it:   server/scripts/install-shared.sh && (cd server/$SVC && ./mvnw verify)
 
 Wire it into the platform (see the skill's reference/wiring.md for exact snippets):
   1. auth-service application.yaml  mvm.auth.service-clients.$SVC (secret \${${ENV}_SERVICE_CLIENT_SECRET}, scopes

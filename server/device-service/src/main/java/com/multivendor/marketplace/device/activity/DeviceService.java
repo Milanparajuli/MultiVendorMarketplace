@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.device.activity;
 
-import com.multivendor.marketplace.common.client.InternalResponses;
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.client.InternalResponses;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.device.client.AuthSessionsClient;
 import com.multivendor.marketplace.device.query.DeviceQueryService;
 import com.multivendor.marketplace.device.query.DeviceRows.DeviceRow;
@@ -60,7 +60,7 @@ public class DeviceService {
         UUID userId = CurrentUser.require().id();
         DeviceRow device = queries.device(userId, deviceRowId);
         if (!device.signedIn()) {
-            throw com.multivendor.marketplace.common.error.BusinessException.invalidField("deviceId", "SignedOut",
+            throw com.multivendor.marketplace.shared.kernel.error.BusinessException.invalidField("deviceId", "SignedOut",
                     "is signed out; sign in on the device first");
         }
         tx.executeWithoutResult(status -> jdbc.sql("""

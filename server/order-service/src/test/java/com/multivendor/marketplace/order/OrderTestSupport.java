@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.order;
 
-import com.multivendor.marketplace.common.security.PlatformJwtValidators;
-import com.multivendor.marketplace.common.security.PlatformSecurityProperties;
-import com.multivendor.marketplace.common.security.Role;
-import com.multivendor.marketplace.common.security.TokenClaims;
+import com.multivendor.marketplace.shared.kernel.security.PlatformJwtValidators;
+import com.multivendor.marketplace.shared.kernel.security.PlatformSecurityProperties;
+import com.multivendor.marketplace.shared.kernel.security.Role;
+import com.multivendor.marketplace.shared.kernel.security.TokenClaims;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -34,7 +34,7 @@ import java.util.UUID;
  * service exactly like real ones (signature, issuer, audience, expiry, token type).
  */
 @TestConfiguration(proxyBeanMethods = false)
-@org.springframework.context.annotation.Import(com.multivendor.marketplace.common.test.TenantTestConfiguration.class)
+@org.springframework.context.annotation.Import(com.multivendor.marketplace.shared.test.TenantTestConfiguration.class)
 public class OrderTestSupport {
 
     static final KeyPair KEYS = generate();
@@ -61,7 +61,7 @@ public class OrderTestSupport {
                 .audience(List.of("mvm-api")).issuedAt(now).expiresAt(now.plusSeconds(600))
                 .claim(TokenClaims.TOKEN_TYPE, TokenClaims.TYPE_USER)
                 .claim(TokenClaims.ROLES, Arrays.stream(roles).map(Role::name).toList())
-                .claim("tid", com.multivendor.marketplace.common.test.TestTenant.KEY)
+                .claim("tid", com.multivendor.marketplace.shared.test.TestTenant.KEY)
                 .build();
         return encode(claims);
     }

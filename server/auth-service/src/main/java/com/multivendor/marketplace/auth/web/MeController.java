@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.auth.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.auth.user.UserService;
 import com.multivendor.marketplace.auth.web.dto.UserDtos.ChangePasswordRequest;
 import com.multivendor.marketplace.auth.web.dto.UserDtos.UpdateProfileRequest;

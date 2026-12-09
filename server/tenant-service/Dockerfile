@@ -1,10 +1,13 @@
 # syntax=docker/dockerfile:1.7
-# Build context: the server/ directory (the service needs platform-commons until it is published to a registry).
+# Build context: the server/ directory (the service needs the shared libraries until they are published to a registry).
 #   docker build -f tenant-service/Dockerfile -t mvm/tenant-service .
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /src
-COPY platform-commons platform-commons
-RUN --mount=type=cache,target=/root/.m2 cd platform-commons && ./mvnw -q -B install -DskipTests
+COPY shared-kernel shared-kernel
+COPY shared-persistence shared-persistence
+COPY shared-test shared-test
+RUN --mount=type=cache,target=/root/.m2 for lib in shared-kernel shared-persistence shared-test; do \
+        (cd $lib && ./mvnw -q -B install -DskipTests) || exit 1; done
 COPY tenant-service tenant-service
 RUN --mount=type=cache,target=/root/.m2 cd tenant-service && ./mvnw -q -B package -DskipTests \
     && cp target/tenant-service-*.jar /src/app.jar

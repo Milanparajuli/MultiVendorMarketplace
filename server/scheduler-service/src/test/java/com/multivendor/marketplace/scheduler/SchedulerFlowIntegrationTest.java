@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.scheduler;
 
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.scheduler.job.MarketplaceSync;
 import com.multivendor.marketplace.scheduler.run.Dispatcher;
 import com.multivendor.marketplace.scheduler.run.PausePusher;

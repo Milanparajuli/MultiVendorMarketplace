@@ -1,10 +1,10 @@
 package com.multivendor.marketplace.order.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.api.PageResponse;
-import com.multivendor.marketplace.common.data.Pages;
-import com.multivendor.marketplace.common.data.QueryPage;
-import com.multivendor.marketplace.common.vendor.VendorAccess;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.PageResponse;
+import com.multivendor.marketplace.shared.persistence.Pages;
+import com.multivendor.marketplace.shared.persistence.QueryPage;
+import com.multivendor.marketplace.shared.kernel.vendor.VendorAccess;
 import com.multivendor.marketplace.order.orders.OrderService;
 import com.multivendor.marketplace.order.orders.OrderViews.SaleView;
 import com.multivendor.marketplace.order.query.OrderQueryService;

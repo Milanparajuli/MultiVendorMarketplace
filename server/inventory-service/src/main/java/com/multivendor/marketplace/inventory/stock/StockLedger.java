@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.inventory.stock;
 
-import com.multivendor.marketplace.common.data.UuidV7;
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.persistence.UuidV7;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.inventory.InventoryErrorCode;
 import com.multivendor.marketplace.inventory.event.InventoryEvents;
 import org.springframework.jdbc.core.simple.JdbcClient;

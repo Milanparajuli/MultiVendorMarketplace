@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.order.orders;
 
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.security.CurrentUser;
-import com.multivendor.marketplace.common.vendor.VendorAccess;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.vendor.VendorAccess;
 import com.multivendor.marketplace.order.OrderErrorCode;
 import com.multivendor.marketplace.order.orders.OrderViews.CustomerOrderView;
 import com.multivendor.marketplace.order.orders.OrderViews.HistoryEntry;

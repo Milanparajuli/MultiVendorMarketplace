@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.tenant;
 
-import com.multivendor.marketplace.common.error.ErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 /**

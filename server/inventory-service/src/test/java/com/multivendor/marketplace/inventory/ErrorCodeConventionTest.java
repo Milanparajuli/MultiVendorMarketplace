@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.inventory;
 
-import com.multivendor.marketplace.common.error.CommonErrorCode;
-import com.multivendor.marketplace.common.error.ErrorCode;
-import com.multivendor.marketplace.common.error.ErrorCodeRules;
-import com.multivendor.marketplace.common.vendor.VendorAccessErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.CommonErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.ErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.ErrorCodeRules;
+import com.multivendor.marketplace.shared.kernel.vendor.VendorAccessErrorCode;
 import org.junit.jupiter.api.Test;
 
 import java.util.stream.Stream;

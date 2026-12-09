@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.auth.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.auth.authentication.AuthService;
 import com.multivendor.marketplace.auth.user.UserService;
 import jakarta.validation.constraints.Pattern;

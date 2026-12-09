@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.inventory;
 
-import com.multivendor.marketplace.common.security.CurrentUser;
-import com.multivendor.marketplace.common.security.Role;
-import com.multivendor.marketplace.common.vendor.VendorAccess;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.security.Role;
+import com.multivendor.marketplace.shared.kernel.vendor.VendorAccess;
 import com.multivendor.marketplace.inventory.reservation.ReservationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,7 +71,7 @@ class InventoryFlowIntegrationTest {
 
     @Test
     void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
-        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+        com.multivendor.marketplace.shared.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
                 InventoryTestSupport.serviceToken("tenant-service", "internal events.deliver"), "stock_items");
     }
 

@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.order.checkout;
 
-import com.multivendor.marketplace.common.client.InternalResponses;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.client.InternalResponses;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.order.OrderErrorCode;
 import com.multivendor.marketplace.order.address.Address;
 import com.multivendor.marketplace.order.address.AddressService;
@@ -57,13 +57,13 @@ public class CheckoutService {
     private final Clock clock;
     private final TransactionTemplate tx;
 
-    private final com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements;
-    private final com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+    private final com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements;
+    private final com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
 
     public CheckoutService(CartService cart, AddressService addresses, Pricing pricing, InventoryClient inventory,
                            CustomerOrderRepository orders, CouponService coupons, OrderWorkflow workflow, OrderEvents events,
                            OrderProperties properties, Clock clock, PlatformTransactionManager transactionManager,
-                           com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements, com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas) {
+                           com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements, com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas) {
         this.entitlements = entitlements;
         this.quotas = quotas;
         this.cart = cart;
@@ -118,9 +118,9 @@ public class CheckoutService {
         String number = "HB-" + orders.nextOrderNumber();
         Instant now = clock.instant();
         // The marketplace's own rules, read once so this order is decided with one consistent set.
-        com.multivendor.marketplace.common.tenant.Entitlements rules = entitlements.current();
-        Instant paymentDue = method.prepaid() ? now.plus(rules.duration(com.multivendor.marketplace.common.tenant.Setting.ORDER_PAYMENT_WINDOW)) : null;
-        Instant holdUntil = paymentDue == null ? null : paymentDue.plus(rules.duration(com.multivendor.marketplace.common.tenant.Setting.ORDER_RESERVATION_GRACE));
+        com.multivendor.marketplace.shared.kernel.tenant.Entitlements rules = entitlements.current();
+        Instant paymentDue = method.prepaid() ? now.plus(rules.duration(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_PAYMENT_WINDOW)) : null;
+        Instant holdUntil = paymentDue == null ? null : paymentDue.plus(rules.duration(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_RESERVATION_GRACE));
         Map<UUID, Integer> quantities = new LinkedHashMap<>();
         quote.priced().forEach(l -> quantities.merge(l.variantId(), l.quantity(), Integer::sum));
         InternalResponses.data(inventory.reserve(new InventoryClient.ReserveRequest(number, holdUntil,
@@ -131,8 +131,8 @@ public class CheckoutService {
                 CustomerOrder order = new CustomerOrder(number, customerId, checkoutId, method, address, quote.priced(),
                         quote.deliveryCharge(), quote.coupon() == null ? null : quote.coupon().couponId(),
                         quote.coupon() == null ? null : quote.coupon().code(), now, paymentDue,
-                        now.plus(rules.duration(com.multivendor.marketplace.common.tenant.Setting.ORDER_ACCEPTANCE_WINDOW)));
-                quotas.claim(com.multivendor.marketplace.common.tenant.Quota.ORDERS_PER_MONTH);
+                        now.plus(rules.duration(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_ACCEPTANCE_WINDOW)));
+                quotas.claim(com.multivendor.marketplace.shared.kernel.tenant.Quota.ORDERS_PER_MONTH);
                 orders.saveAndFlush(order);
                 if (quote.coupon() != null) {
                     coupons.redeem(quote.coupon().couponId(), customerId, order.getId(), quote.subtotal(), quote.discount());

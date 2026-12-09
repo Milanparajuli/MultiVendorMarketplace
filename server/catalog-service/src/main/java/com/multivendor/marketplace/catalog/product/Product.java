@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.catalog.product;
 
 import com.multivendor.marketplace.catalog.CatalogErrorCode;
-import com.multivendor.marketplace.common.data.BaseEntity;
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.persistence.BaseEntity;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;

@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.device;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.device.client.AuthSessionsClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,7 +47,7 @@ class DeviceFlowIntegrationTest {
     @Autowired
     MockMvc mvc;
     @Autowired
-    com.multivendor.marketplace.common.test.TestTenant testTenant;
+    com.multivendor.marketplace.shared.test.TestTenant testTenant;
     @Autowired
     JsonMapper json;
     @Autowired
@@ -66,7 +66,7 @@ class DeviceFlowIntegrationTest {
 
     @Test
     void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
-        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+        com.multivendor.marketplace.shared.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
                 DeviceTestSupport.serviceToken("tenant-service", "internal events.deliver"), "devices");
     }
 
@@ -148,7 +148,7 @@ class DeviceFlowIntegrationTest {
 
     @Test
     void deviceManagementIsAPlanFeature() throws Exception {
-        testTenant.without(com.multivendor.marketplace.common.tenant.Feature.DEVICE_MANAGEMENT);
+        testTenant.without(com.multivendor.marketplace.shared.kernel.tenant.Feature.DEVICE_MANAGEMENT);
         mvc.perform(get("/api/v1/devices").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FEATURE_NOT_IN_PLAN"));
     }
@@ -159,7 +159,7 @@ class DeviceFlowIntegrationTest {
                 activity("console-0001-abcd", "Console", "web", null, "198.51.100.9")), Map.class));
         envelope.put("tenant", "platform");
         deliver(json.writeValueAsString(envelope)).andExpect(status().is2xxSuccessful());
-        long recorded = com.multivendor.marketplace.common.tenant.TenantContext.call("platform", () ->
+        long recorded = com.multivendor.marketplace.shared.kernel.tenant.TenantContext.call("platform", () ->
                 jdbc.sql("select count(*) from devices where user_id = :u").param("u", user).query(Long.class).single());
         assertThat(recorded).isEqualTo(1);
         // Not in the marketplace.

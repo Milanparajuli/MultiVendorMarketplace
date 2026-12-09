@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.order.orders;
 
-import com.multivendor.marketplace.common.data.BaseEntity;
+import com.multivendor.marketplace.shared.persistence.BaseEntity;
 import com.multivendor.marketplace.order.address.Address;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;

@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.order.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import com.multivendor.marketplace.order.orders.OrderService;
 import com.multivendor.marketplace.order.orders.OrderViews.PaymentTerms;
 import lombok.RequiredArgsConstructor;

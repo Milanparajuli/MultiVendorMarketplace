@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.order;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.security.CurrentUser;
-import com.multivendor.marketplace.common.security.Role;
-import com.multivendor.marketplace.common.vendor.VendorAccess;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.security.Role;
+import com.multivendor.marketplace.shared.kernel.vendor.VendorAccess;
 import com.multivendor.marketplace.order.client.CatalogClient;
 import com.multivendor.marketplace.order.client.CatalogClient.VariantSnapshot;
 import com.multivendor.marketplace.order.client.InventoryClient;
@@ -33,8 +33,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import com.multivendor.marketplace.common.tenant.Feature;
-import com.multivendor.marketplace.common.tenant.Quota;
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.Quota;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -125,7 +125,7 @@ class OrderFlowIntegrationTest {
 
     @Test
     void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
-        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+        com.multivendor.marketplace.shared.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
                 OrderTestSupport.serviceToken("tenant-service", "internal events.deliver"), "customer_orders");
     }
 
@@ -362,9 +362,9 @@ class OrderFlowIntegrationTest {
     }
 
     @Autowired
-    com.multivendor.marketplace.common.test.TestTenant testTenant;
+    com.multivendor.marketplace.shared.test.TestTenant testTenant;
     @Autowired
-    com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+    com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
 
     // ---- helpers ------------------------------------------------------------------------------------------
 
@@ -446,8 +446,8 @@ class OrderFlowIntegrationTest {
     @Test
     void eachMarketplaceHasItsOwnOrderRulesAndItsDeadlinesRunAsJobs() throws Exception {
         // The super-admin gave this marketplace a Rs 150 delivery charge and two hours to pay.
-        testTenant.setting(com.multivendor.marketplace.common.tenant.Setting.ORDER_DELIVERY_CHARGE, "150")
-                .setting(com.multivendor.marketplace.common.tenant.Setting.ORDER_PAYMENT_WINDOW, "PT2H");
+        testTenant.setting(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_DELIVERY_CHARGE, "150")
+                .setting(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_PAYMENT_WINDOW, "PT2H");
         UUID address = address(ramToken);
         call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
         JsonNode order = body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "KHALTI", "2150.00"))
@@ -456,7 +456,7 @@ class OrderFlowIntegrationTest {
         java.time.Instant due = java.time.Instant.parse(order.get("data").get("paymentDueAt").asString());
         assertThat(java.time.Duration.between(java.time.Instant.now(), due)).isBetween(java.time.Duration.ofMinutes(115), java.time.Duration.ofMinutes(121));
         // A later change does not move a deadline already given.
-        testTenant.setting(com.multivendor.marketplace.common.tenant.Setting.ORDER_PAYMENT_WINDOW, "PT15M");
+        testTenant.setting(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_PAYMENT_WINDOW, "PT15M");
         call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.paymentDueAt").value(order.get("data").get("paymentDueAt").asString()));
         jdbc.sql("update customer_orders set payment_due_at = now() - interval '1 minute' where id = :id").param("id", orderId).update();
 
@@ -497,19 +497,19 @@ class OrderFlowIntegrationTest {
         // Unknown jobs are skipped, not errors (an old scheduler talking to a newer service, or the reverse).
         call(post("/internal/v1/jobs/order.no-such-job/runs"), scheduler, run).andExpect(jsonPath("$.data.outcome").value("SKIPPED"));
         // Deadlines still run while the marketplace is suspended (stock goes back); not once it is terminated.
-        testTenant.status(com.multivendor.marketplace.common.test.TestTenant.ID, com.multivendor.marketplace.common.tenant.TenantStatus.TERMINATED);
-        assertThat(jobs.execute("order.payment-deadlines", new com.multivendor.marketplace.common.data.job.JobRun(UUID.randomUUID(),
-                com.multivendor.marketplace.common.data.job.JobRun.Trigger.MANUAL, java.time.Instant.now().plusSeconds(10), 10), null).outcome())
-                .isEqualTo(com.multivendor.marketplace.common.data.job.JobResult.Outcome.SKIPPED);
-        testTenant.status(com.multivendor.marketplace.common.test.TestTenant.ID, com.multivendor.marketplace.common.tenant.TenantStatus.SUSPENDED);
-        assertThat(jobs.execute("order.payment-deadlines", new com.multivendor.marketplace.common.data.job.JobRun(UUID.randomUUID(),
-                com.multivendor.marketplace.common.data.job.JobRun.Trigger.MANUAL, java.time.Instant.now().plusSeconds(10), 10), null).outcome())
-                .isEqualTo(com.multivendor.marketplace.common.data.job.JobResult.Outcome.SUCCEEDED);
+        testTenant.status(com.multivendor.marketplace.shared.test.TestTenant.ID, com.multivendor.marketplace.shared.kernel.tenant.TenantStatus.TERMINATED);
+        assertThat(jobs.execute("order.payment-deadlines", new com.multivendor.marketplace.shared.persistence.job.JobRun(UUID.randomUUID(),
+                com.multivendor.marketplace.shared.persistence.job.JobRun.Trigger.MANUAL, java.time.Instant.now().plusSeconds(10), 10), null).outcome())
+                .isEqualTo(com.multivendor.marketplace.shared.persistence.job.JobResult.Outcome.SKIPPED);
+        testTenant.status(com.multivendor.marketplace.shared.test.TestTenant.ID, com.multivendor.marketplace.shared.kernel.tenant.TenantStatus.SUSPENDED);
+        assertThat(jobs.execute("order.payment-deadlines", new com.multivendor.marketplace.shared.persistence.job.JobRun(UUID.randomUUID(),
+                com.multivendor.marketplace.shared.persistence.job.JobRun.Trigger.MANUAL, java.time.Instant.now().plusSeconds(10), 10), null).outcome())
+                .isEqualTo(com.multivendor.marketplace.shared.persistence.job.JobResult.Outcome.SUCCEEDED);
         testTenant.reset();
     }
 
     @Autowired
-    com.multivendor.marketplace.common.data.job.JobExecutor jobs;
+    com.multivendor.marketplace.shared.persistence.job.JobExecutor jobs;
 
     private ResultActions call(MockHttpServletRequestBuilder request, String token, Object body) throws Exception {
         request.header("Authorization", "Bearer " + token);

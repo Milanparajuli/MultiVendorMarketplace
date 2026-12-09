@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.auth;
 
-import com.multivendor.marketplace.common.error.ErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 public enum AuthErrorCode implements ErrorCode {

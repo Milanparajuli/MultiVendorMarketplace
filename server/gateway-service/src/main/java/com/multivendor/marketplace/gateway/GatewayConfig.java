@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.gateway;
 
-import com.multivendor.marketplace.common.web.ApiResponseWriter;
+import com.multivendor.marketplace.shared.kernel.web.ApiResponseWriter;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -41,9 +41,9 @@ public class GatewayConfig {
 
     @Bean
     FilterRegistrationBean<TenantResolutionFilter> tenantResolutionFilter(GatewayProperties properties,
-                                                                         com.multivendor.marketplace.common.client.InternalRestClientFactory clients,
+                                                                         com.multivendor.marketplace.shared.kernel.client.InternalRestClientFactory clients,
                                                                          ApiResponseWriter writer, Clock clock) {
-        var directory = clients.createClient(properties.tenantUrl(), com.multivendor.marketplace.common.tenant.TenantDirectoryClient.class);
+        var directory = clients.createClient(properties.tenantUrl(), com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient.class);
         FilterRegistrationBean<TenantResolutionFilter> registration = new FilterRegistrationBean<>(
                 new TenantResolutionFilter(directory, writer, clock, properties.tenantCacheTtl()));
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 5);

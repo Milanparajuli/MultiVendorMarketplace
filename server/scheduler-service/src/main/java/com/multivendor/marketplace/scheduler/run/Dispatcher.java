@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.scheduler.run;
 
-import com.multivendor.marketplace.common.data.UuidV7;
-import com.multivendor.marketplace.common.tenant.TenantContext;
+import com.multivendor.marketplace.shared.persistence.UuidV7;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import com.multivendor.marketplace.scheduler.client.ServiceJobsClient;
 import com.multivendor.marketplace.scheduler.client.ServiceJobsClient.RunResult;
 import com.multivendor.marketplace.scheduler.config.ClientsConfig.JobClients;
@@ -173,7 +173,7 @@ public class Dispatcher {
         try {
             ServiceJobsClient client = clients.byJob().get(c.jobKey());
             int maxSeconds = (int) Math.max(5, job.timeout().minusSeconds(5).toSeconds());
-            result = TenantContext.call(c.tenantId().toString(), () -> com.multivendor.marketplace.common.client.InternalResponses.data(
+            result = TenantContext.call(c.tenantId().toString(), () -> com.multivendor.marketplace.shared.kernel.client.InternalResponses.data(
                     client.run(c.jobKey(), new ServiceJobsClient.RunRequest(runId, trigger, maxSeconds, job.maxItems(), onSchedule))));
             status = result.outcome();
             note = result.note();

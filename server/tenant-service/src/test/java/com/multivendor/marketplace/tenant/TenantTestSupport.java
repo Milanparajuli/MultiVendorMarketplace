@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.tenant;
 
-import com.multivendor.marketplace.common.security.PlatformJwtValidators;
-import com.multivendor.marketplace.common.security.PlatformSecurityProperties;
-import com.multivendor.marketplace.common.security.Role;
-import com.multivendor.marketplace.common.security.TokenClaims;
+import com.multivendor.marketplace.shared.kernel.security.PlatformJwtValidators;
+import com.multivendor.marketplace.shared.kernel.security.PlatformSecurityProperties;
+import com.multivendor.marketplace.shared.kernel.security.Role;
+import com.multivendor.marketplace.shared.kernel.security.TokenClaims;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;

@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.auth.authentication;
 
 import com.multivendor.marketplace.auth.web.ClientInfo;
-import com.multivendor.marketplace.common.data.event.OutboxPublisher;
+import com.multivendor.marketplace.shared.persistence.event.OutboxPublisher;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;

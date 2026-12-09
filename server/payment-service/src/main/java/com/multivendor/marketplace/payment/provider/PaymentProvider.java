@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.payment.provider;
 
-import com.multivendor.marketplace.common.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
 
 /** The online wallets a marketplace can offer, each behind its own plan feature. */
 public enum PaymentProvider {

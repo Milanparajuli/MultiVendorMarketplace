@@ -1,12 +1,12 @@
 package com.multivendor.marketplace.payment.attempt;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.data.UuidV7;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.error.CommonErrorCode;
-import com.multivendor.marketplace.common.security.CurrentUser;
-import com.multivendor.marketplace.common.tenant.Feature;
-import com.multivendor.marketplace.common.tenant.TenantEntitlements;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.persistence.UuidV7;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.error.CommonErrorCode;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements;
 import com.multivendor.marketplace.payment.PaymentErrorCode;
 import com.multivendor.marketplace.payment.client.OrderClient;
 import com.multivendor.marketplace.payment.config.PaymentProperties;
@@ -345,7 +345,7 @@ public class PaymentService {
     /** Unwraps an internal response; an empty one is an upstream error. */
     static final class ApiResponseData {
         static <T> T of(ApiResponse<T> response) {
-            return com.multivendor.marketplace.common.client.InternalResponses.data(response);
+            return com.multivendor.marketplace.shared.kernel.client.InternalResponses.data(response);
         }
     }
 }

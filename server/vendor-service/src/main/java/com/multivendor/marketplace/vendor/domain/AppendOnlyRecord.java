@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.vendor.domain;
 
-import com.multivendor.marketplace.common.data.UuidV7;
+import com.multivendor.marketplace.shared.persistence.UuidV7;
 import jakarta.persistence.Column;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;

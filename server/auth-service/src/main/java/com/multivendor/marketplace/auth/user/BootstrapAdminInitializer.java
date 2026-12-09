@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.auth.user;
 
 import com.multivendor.marketplace.auth.config.AuthProperties;
-import com.multivendor.marketplace.common.security.Role;
-import com.multivendor.marketplace.common.tenant.TenantContext;
+import com.multivendor.marketplace.shared.kernel.security.Role;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;

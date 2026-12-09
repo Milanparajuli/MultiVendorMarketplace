@@ -1,10 +1,10 @@
 package com.multivendor.marketplace.tenant.web.dto;
 
-import com.multivendor.marketplace.common.tenant.Entitlements;
-import com.multivendor.marketplace.common.tenant.Feature;
-import com.multivendor.marketplace.common.tenant.Quota;
-import com.multivendor.marketplace.common.tenant.Setting;
-import com.multivendor.marketplace.common.tenant.TenantStatus;
+import com.multivendor.marketplace.shared.kernel.tenant.Entitlements;
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.Quota;
+import com.multivendor.marketplace.shared.kernel.tenant.Setting;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantStatus;
 import com.multivendor.marketplace.tenant.plan.PlanService;
 import com.multivendor.marketplace.tenant.tenant.Tenant;
 import com.multivendor.marketplace.tenant.tenant.TenantAdminService;

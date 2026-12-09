@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.catalog.config;
 
-import com.multivendor.marketplace.common.security.ApiSecurity;
+import com.multivendor.marketplace.shared.kernel.security.ApiSecurity;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;

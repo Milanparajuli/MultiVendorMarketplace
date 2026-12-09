@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.auth.user;
 
-import com.multivendor.marketplace.common.api.PageResponse;
-import com.multivendor.marketplace.common.data.QueryPage;
-import com.multivendor.marketplace.common.data.SqlLike;
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.kernel.api.PageResponse;
+import com.multivendor.marketplace.shared.persistence.QueryPage;
+import com.multivendor.marketplace.shared.persistence.SqlLike;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.auth.web.dto.UserDtos.UserResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.scheduler.run;
 
-import com.multivendor.marketplace.common.tenant.TenantContext;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import com.multivendor.marketplace.scheduler.client.ServiceJobsClient;
 import com.multivendor.marketplace.scheduler.config.ClientsConfig.JobClients;
 import com.multivendor.marketplace.scheduler.job.JobCatalogue;

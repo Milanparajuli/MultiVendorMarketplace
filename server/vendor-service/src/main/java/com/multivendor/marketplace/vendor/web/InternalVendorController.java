@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.vendor.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.vendor.VendorErrorCode;
 import com.multivendor.marketplace.vendor.domain.VendorRepository;
 import com.multivendor.marketplace.vendor.member.MemberStatus;

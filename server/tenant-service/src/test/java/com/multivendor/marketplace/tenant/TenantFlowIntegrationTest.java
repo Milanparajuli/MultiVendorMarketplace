@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.tenant;
 
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.tenant.tenant.TenantAdminService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

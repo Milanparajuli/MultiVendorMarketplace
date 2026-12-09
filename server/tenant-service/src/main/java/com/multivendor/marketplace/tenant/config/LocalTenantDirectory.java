@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.tenant.config;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.tenant.Entitlements;
-import com.multivendor.marketplace.common.tenant.TenantDirectoryClient;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.tenant.Entitlements;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient;
 import com.multivendor.marketplace.tenant.tenant.TenantAdminService;
 import com.multivendor.marketplace.tenant.tenant.TenantDirectory;
 import org.springframework.context.annotation.Lazy;

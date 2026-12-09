@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.payment.attempt;
 
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.data.UuidV7;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.persistence.UuidV7;
 import com.multivendor.marketplace.payment.config.PaymentProperties;
 import com.multivendor.marketplace.payment.provider.ProviderCheck;
 import org.slf4j.Logger;
@@ -50,11 +50,11 @@ public class Settlement {
     private final Clock clock;
     private final TransactionTemplate tx;
 
-    private final com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements;
+    private final com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements;
 
     public Settlement(PaymentAttemptRepository attempts, BalanceLedger ledger, JdbcClient jdbc, AuditTrail audit, PaymentProperties properties,
                       Clock clock, PlatformTransactionManager transactionManager,
-                      com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements) {
+                      com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements) {
         this.entitlements = entitlements;
         this.attempts = attempts;
         this.ledger = ledger;
@@ -177,7 +177,7 @@ public class Settlement {
             return;
         }
         // The marketplace's own patience (Setting.PAYMENT_REVIEW_AFTER), set by the super-admin.
-        java.time.Duration reviewAfter = entitlements.duration(com.multivendor.marketplace.common.tenant.Setting.PAYMENT_REVIEW_AFTER);
+        java.time.Duration reviewAfter = entitlements.duration(com.multivendor.marketplace.shared.kernel.tenant.Setting.PAYMENT_REVIEW_AFTER);
         if (!now.isBefore(created.plus(reviewAfter))) {
             a.flag("The provider still reports " + check.rawStatus() + " after " + reviewAfter.toHours() + " hours.");
         }

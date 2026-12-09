@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.payment.attempt;
 
-import com.multivendor.marketplace.common.data.job.JobResult;
-import com.multivendor.marketplace.common.data.job.JobRun;
-import com.multivendor.marketplace.common.data.job.TenantJob;
-import com.multivendor.marketplace.common.tenant.TenantStatus;
+import com.multivendor.marketplace.shared.persistence.job.JobResult;
+import com.multivendor.marketplace.shared.persistence.job.JobRun;
+import com.multivendor.marketplace.shared.persistence.job.TenantJob;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;

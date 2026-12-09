@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.auth;
 
 import com.multivendor.marketplace.auth.user.FirstAdminInitializer;
-import com.multivendor.marketplace.common.tenant.TenantContext;
-import com.multivendor.marketplace.common.tenant.TenantStatus;
-import com.multivendor.marketplace.common.test.TestTenant;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantStatus;
+import com.multivendor.marketplace.shared.test.TestTenant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,7 +52,7 @@ class AuthTenancyIntegrationTest {
     @Autowired
     PlatformTransactionManager tm;
     @Autowired
-    com.multivendor.marketplace.common.data.tenant.TenantSchemas schemas;
+    com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas;
     @Autowired
     TestTenant tenants;
 

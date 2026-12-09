@@ -1,12 +1,12 @@
 package com.multivendor.marketplace.tenant.tenant;
 
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.tenant.Entitlements;
-import com.multivendor.marketplace.common.tenant.Feature;
-import com.multivendor.marketplace.common.tenant.Quota;
-import com.multivendor.marketplace.common.tenant.Setting;
-import com.multivendor.marketplace.common.tenant.TenantDirectoryClient.ResolvedTenant;
-import com.multivendor.marketplace.common.tenant.TenantErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.tenant.Entitlements;
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.Quota;
+import com.multivendor.marketplace.shared.kernel.tenant.Setting;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient.ResolvedTenant;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantErrorCode;
 import com.multivendor.marketplace.tenant.plan.PlanService;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;

@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.scheduler.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.api.CursorPage;
-import com.multivendor.marketplace.common.data.Cursors;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.CursorPage;
+import com.multivendor.marketplace.shared.persistence.Cursors;
 import com.multivendor.marketplace.scheduler.job.ScheduleAdmin;
 import com.multivendor.marketplace.scheduler.job.ScheduleAdmin.JobSummary;
 import com.multivendor.marketplace.scheduler.job.ScheduleAdmin.MarketplaceJob;
@@ -39,7 +39,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/platform")
-@PreAuthorize("hasRole('SUPER_ADMIN') and T(com.multivendor.marketplace.common.tenant.TenantContext).isPlatform()")
+@PreAuthorize("hasRole('SUPER_ADMIN') and T(com.multivendor.marketplace.shared.kernel.tenant.TenantContext).isPlatform()")
 @Validated
 public class PlatformJobController {
 

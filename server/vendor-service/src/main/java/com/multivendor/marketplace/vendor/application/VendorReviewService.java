@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.vendor.application;
 
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.security.CurrentUser;
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.vendor.VendorErrorCode;
 import com.multivendor.marketplace.vendor.client.AuthClient;
 import com.multivendor.marketplace.vendor.event.VendorEvents;
@@ -59,12 +59,12 @@ public class VendorReviewService {
     private final TransactionTemplate tx;
     private final TransactionTemplate readTx;
 
-    private final com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+    private final com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
 
     public VendorReviewService(VendorRepository vendors, VendorMemberRepository members, VendorStatusChangeRepository history,
                                PayoutAccountRepository payoutAccounts, VendorAccess access, AuthClient auth,
                                AuditTrail audit, VendorEvents events, Clock clock, PlatformTransactionManager transactionManager,
-                               com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas) {
+                               com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas) {
         this.quotas = quotas;
         this.vendors = vendors;
         this.members = members;
@@ -175,7 +175,7 @@ public class VendorReviewService {
         // A rejected or terminated store no longer counts towards the plan's store limit.
         if ((target == VendorStatus.REJECTED || target == VendorStatus.TERMINATED)
                 && previous != VendorStatus.REJECTED && previous != VendorStatus.TERMINATED) {
-            quotas.release(com.multivendor.marketplace.common.tenant.Quota.MAX_VENDORS);
+            quotas.release(com.multivendor.marketplace.shared.kernel.tenant.Quota.MAX_VENDORS);
         }
         history.save(new VendorStatusChange(vendor.getId(), previous, target, reason, actor.toString(), now));
         Map<String, Object> details = new LinkedHashMap<>(extra);

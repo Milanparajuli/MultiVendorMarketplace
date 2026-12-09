@@ -1,10 +1,10 @@
 package com.multivendor.marketplace.catalog;
 
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.security.CurrentUser;
-import com.multivendor.marketplace.common.security.Role;
-import com.multivendor.marketplace.common.vendor.VendorAccess;
-import com.multivendor.marketplace.common.vendor.VendorAccessErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.security.Role;
+import com.multivendor.marketplace.shared.kernel.vendor.VendorAccess;
+import com.multivendor.marketplace.shared.kernel.vendor.VendorAccessErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,9 +49,9 @@ class CatalogFlowIntegrationTest {
     @Autowired
     MockMvc mvc;
     @Autowired
-    com.multivendor.marketplace.common.test.TestTenant testTenant;
+    com.multivendor.marketplace.shared.test.TestTenant testTenant;
     @Autowired
-    com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+    com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
     @Autowired
     JsonMapper json;
     @Autowired
@@ -78,7 +78,7 @@ class CatalogFlowIntegrationTest {
 
     @Test
     void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
-        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+        com.multivendor.marketplace.shared.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
                 CatalogTestSupport.serviceToken("tenant-service", "internal events.deliver"), "products");
     }
 
@@ -279,7 +279,7 @@ class CatalogFlowIntegrationTest {
     void thePlansProductLimitCountsCreatedProductsAndDeletedDraftsGiveTheirPlaceBack() throws Exception {
         UUID category = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
                 Map.of("name", "Limits " + suffix(), "commissionRateBps", 1000, "returnWindowDays", 7)));
-        var limit = com.multivendor.marketplace.common.tenant.Quota.MAX_PRODUCTS;
+        var limit = com.multivendor.marketplace.shared.kernel.tenant.Quota.MAX_PRODUCTS;
         testTenant.limit(limit, quotas.used(limit) + 1);
         UUID first = id(call(post(products()), gitaToken, bowl(category, "Lamp", List.of(variant("LM-" + suffix(), "One", "100")))));
         call(post(products()), gitaToken, bowl(category, "Lamp 2", List.of(variant("LM-" + suffix(), "One", "100"))))

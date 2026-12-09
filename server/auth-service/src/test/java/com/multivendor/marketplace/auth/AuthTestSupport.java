@@ -16,7 +16,7 @@ import java.util.Base64;
 
 /** One Postgres container and one throw-away signing key for all auth tests. */
 @TestConfiguration(proxyBeanMethods = false)
-@org.springframework.context.annotation.Import(com.multivendor.marketplace.common.test.TenantTestConfiguration.class)
+@org.springframework.context.annotation.Import(com.multivendor.marketplace.shared.test.TenantTestConfiguration.class)
 public class AuthTestSupport {
 
     public static final String VENDOR_CLIENT_SECRET = "test-vendor-service-secret-0123456789abcdef";
@@ -31,9 +31,9 @@ public class AuthTestSupport {
     org.springframework.boot.ApplicationRunner testMarketplaceAdmin(com.multivendor.marketplace.auth.user.FirstAdminInitializer firstAdmin,
                                                                     org.springframework.transaction.PlatformTransactionManager tm,
                                                                     tools.jackson.databind.json.JsonMapper json) {
-        return args -> com.multivendor.marketplace.common.tenant.TenantContext.run(com.multivendor.marketplace.common.test.TestTenant.KEY,
+        return args -> com.multivendor.marketplace.shared.kernel.tenant.TenantContext.run(com.multivendor.marketplace.shared.test.TestTenant.KEY,
                 () -> new org.springframework.transaction.support.TransactionTemplate(tm).executeWithoutResult(status ->
-                        firstAdmin.initialize(com.multivendor.marketplace.common.test.TestTenant.ID, json.valueToTree(java.util.Map.of("admin",
+                        firstAdmin.initialize(com.multivendor.marketplace.shared.test.TestTenant.ID, json.valueToTree(java.util.Map.of("admin",
                                 java.util.Map.of("email", ADMIN_EMAIL, "fullName", "Test Admin", "phone", "+9779800000001",
                                         "passwordHash", org.springframework.security.crypto.factory.PasswordEncoderFactories
                                                 .createDelegatingPasswordEncoder().encode(ADMIN_PASSWORD)))))));

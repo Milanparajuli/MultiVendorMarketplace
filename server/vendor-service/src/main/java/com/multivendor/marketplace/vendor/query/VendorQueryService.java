@@ -1,11 +1,11 @@
 package com.multivendor.marketplace.vendor.query;
 
-import com.multivendor.marketplace.common.api.CursorPage;
-import com.multivendor.marketplace.common.api.PageResponse;
-import com.multivendor.marketplace.common.data.Cursors;
-import com.multivendor.marketplace.common.data.QueryPage;
-import com.multivendor.marketplace.common.data.SqlLike;
-import com.multivendor.marketplace.common.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.api.CursorPage;
+import com.multivendor.marketplace.shared.kernel.api.PageResponse;
+import com.multivendor.marketplace.shared.persistence.Cursors;
+import com.multivendor.marketplace.shared.persistence.QueryPage;
+import com.multivendor.marketplace.shared.persistence.SqlLike;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.vendor.domain.VendorStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

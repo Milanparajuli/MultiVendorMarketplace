@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.payment;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.security.Role;
-import com.multivendor.marketplace.common.tenant.Feature;
-import com.multivendor.marketplace.common.test.TestTenant;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.security.Role;
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.test.TestTenant;
 import com.multivendor.marketplace.payment.attempt.Reconciler;
 import com.multivendor.marketplace.payment.client.OrderClient;
 import com.multivendor.marketplace.payment.provider.PaymentProvider;
@@ -109,7 +109,7 @@ class PaymentFlowIntegrationTest {
         given(orders.paymentTerms(any())).willAnswer(call -> {
             OrderClient.PaymentTerms t = terms.get(call.<UUID>getArgument(0));
             if (t == null) {
-                throw new com.multivendor.marketplace.common.error.BusinessException(PaymentErrorCode.ORDER_NOT_FOUND);
+                throw new com.multivendor.marketplace.shared.kernel.error.BusinessException(PaymentErrorCode.ORDER_NOT_FOUND);
             }
             return ApiResponse.ok(t, "Order loaded.");
         });

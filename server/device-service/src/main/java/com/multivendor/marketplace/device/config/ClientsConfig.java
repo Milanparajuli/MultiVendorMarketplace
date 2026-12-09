@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.device.config;
 
-import com.multivendor.marketplace.common.client.InternalRestClientFactory;
+import com.multivendor.marketplace.shared.kernel.client.InternalRestClientFactory;
 import com.multivendor.marketplace.device.client.AuthSessionsClient;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.payment.crypto;
 
-import com.multivendor.marketplace.common.data.FieldEncryptor;
-import com.multivendor.marketplace.common.data.UuidV7;
-import com.multivendor.marketplace.common.tenant.TenantContext;
+import com.multivendor.marketplace.shared.persistence.FieldEncryptor;
+import com.multivendor.marketplace.shared.persistence.UuidV7;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import com.multivendor.marketplace.payment.config.PaymentProperties;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;

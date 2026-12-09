@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.catalog.product;
 
-import com.multivendor.marketplace.common.data.UuidV7;
+import com.multivendor.marketplace.shared.persistence.UuidV7;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

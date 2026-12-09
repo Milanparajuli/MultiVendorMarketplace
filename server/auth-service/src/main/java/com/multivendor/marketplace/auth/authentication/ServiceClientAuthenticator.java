@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.auth.authentication;
 
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.auth.AuthErrorCode;
 import com.multivendor.marketplace.auth.config.AuthProperties;
 import com.multivendor.marketplace.auth.token.TokenIssuer;

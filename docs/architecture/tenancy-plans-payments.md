@@ -53,7 +53,7 @@ get its own database by changing that entry, without code changes.
    (`TENANT_MISMATCH`, 403). Super-admin tokens carry no `tid` and only work on `/api/v1/platform/**`.
 3. **Status.** Each service checks the tenant's status from the same cache as entitlements: SUSPENDED blocks
    all calls; OVERDUE blocks writes except billing. No database call is needed.
-4. **Isolate.** `common-tenancy` (platform-commons) wraps the DataSource. Every borrowed connection runs
+4. **Isolate.** The shared libraries' tenancy support (shared-persistence) wraps the DataSource. Every borrowed connection runs
    `set search_path to "t_<id>"`, and every returned connection is reset to an empty `no_tenant` schema. JPA,
    MyBatis and JdbcClient all share that DataSource, so none can skip it. Without a tenant context the query
    finds no tables and fails: it fails closed.
@@ -282,7 +282,7 @@ one place.
 
 ## 8. Order of work
 
-1. `common-tenancy` in platform-commons:
+1. Tenancy support in the shared libraries (then `platform-commons`, now shared-kernel and shared-persistence):
    - tenant context, DataSource wrapper, per-tenant Flyway;
    - tenant-aware outbox, inbox and schedulers;
    - token `tid` check, entitlement cache and `@RequiresFeature`, the usage counters;

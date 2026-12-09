@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.order.config;
 
-import com.multivendor.marketplace.common.client.InternalRestClientFactory;
+import com.multivendor.marketplace.shared.kernel.client.InternalRestClientFactory;
 import com.multivendor.marketplace.order.client.CatalogClient;
 import com.multivendor.marketplace.order.client.InventoryClient;
 import org.springframework.context.annotation.Bean;

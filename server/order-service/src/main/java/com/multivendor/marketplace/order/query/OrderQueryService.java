@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.order.query;
 
-import com.multivendor.marketplace.common.api.CursorPage;
-import com.multivendor.marketplace.common.api.PageResponse;
-import com.multivendor.marketplace.common.data.Cursors;
-import com.multivendor.marketplace.common.data.QueryPage;
+import com.multivendor.marketplace.shared.kernel.api.CursorPage;
+import com.multivendor.marketplace.shared.kernel.api.PageResponse;
+import com.multivendor.marketplace.shared.persistence.Cursors;
+import com.multivendor.marketplace.shared.persistence.QueryPage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

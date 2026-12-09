@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.vendor.query;
 
-import com.multivendor.marketplace.common.data.QueryPage;
+import com.multivendor.marketplace.shared.persistence.QueryPage;
 import com.multivendor.marketplace.vendor.domain.VendorStatus;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;

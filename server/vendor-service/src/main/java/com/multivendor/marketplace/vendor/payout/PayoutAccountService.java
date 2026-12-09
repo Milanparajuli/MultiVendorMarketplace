@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.vendor.payout;
 
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.data.FieldEncryptor;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.security.CurrentUser;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.persistence.FieldEncryptor;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.vendor.VendorErrorCode;
 import com.multivendor.marketplace.vendor.domain.Vendor;
 import com.multivendor.marketplace.vendor.domain.VendorRepository;

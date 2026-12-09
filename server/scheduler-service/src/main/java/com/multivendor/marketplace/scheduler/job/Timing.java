@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.scheduler.job;
 
-import com.multivendor.marketplace.common.tenant.Setting;
-import com.multivendor.marketplace.common.tenant.TenantEntitlements;
+import com.multivendor.marketplace.shared.kernel.tenant.Setting;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

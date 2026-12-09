@@ -20,7 +20,7 @@
     <properties>
         <java.version>25</java.version>
         <spring-cloud.version>2026.0.0</spring-cloud.version>
-        <mvm-platform.version>0.1.0-SNAPSHOT</mvm-platform.version>
+        <mvm-shared.version>0.1.0-SNAPSHOT</mvm-shared.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -43,14 +43,14 @@
         </dependency>
         <dependency>
             <groupId>com.multivendor.marketplace</groupId>
-            <artifactId>common-core</artifactId>
-            <version>${mvm-platform.version}</version>
+            <artifactId>shared-kernel</artifactId>
+            <version>${mvm-shared.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
-        <!-- One Swagger UI for every service's public API (version managed by platform-commons' springdoc). -->
+        <!-- One Swagger UI for every service's public API (same springdoc version as shared-kernel). -->
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>

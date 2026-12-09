@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.tenant.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.tenant.TenantContext;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import com.multivendor.marketplace.tenant.tenant.TenantDirectory;
 import com.multivendor.marketplace.tenant.web.dto.TenantDtos.CurrentTenantResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;

@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.order.orders;
 
-import com.multivendor.marketplace.common.data.BaseEntity;
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.persistence.BaseEntity;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.order.OrderErrorCode;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;

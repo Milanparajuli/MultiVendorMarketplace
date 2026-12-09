@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.device.query;
 
-import com.multivendor.marketplace.common.api.CursorPage;
-import com.multivendor.marketplace.common.data.Cursors;
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.api.CursorPage;
+import com.multivendor.marketplace.shared.persistence.Cursors;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.device.DeviceErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

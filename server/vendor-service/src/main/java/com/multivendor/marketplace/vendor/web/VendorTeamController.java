@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.vendor.web;
 
 import org.springframework.web.bind.annotation.ResponseStatus;
-import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import com.multivendor.marketplace.vendor.member.MemberService;
 import com.multivendor.marketplace.vendor.payout.PayoutAccountService;
 import com.multivendor.marketplace.vendor.web.dto.VendorDtos.AddMemberRequest;
@@ -41,7 +41,7 @@ public class VendorTeamController {
     }
 
     /** Add a registered user as staff with chosen permissions (not owner-only ones). Needs MANAGE_STAFF. */
-    @com.multivendor.marketplace.common.tenant.RequiresFeature(com.multivendor.marketplace.common.tenant.Feature.VENDOR_STAFF)
+    @com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature(com.multivendor.marketplace.shared.kernel.tenant.Feature.VENDOR_STAFF)
     @PostMapping("/members")
     @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<ApiResponse<MemberResponse>> addMember(@PathVariable UUID vendorId, @Valid @RequestBody AddMemberRequest body) {

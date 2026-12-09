@@ -2,7 +2,7 @@ package com.multivendor.marketplace.auth.web;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import org.springframework.web.bind.annotation.ResponseStatus;
-import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import com.multivendor.marketplace.auth.authentication.AuthService;
 import com.multivendor.marketplace.auth.authentication.AuthTokens;
 import com.multivendor.marketplace.auth.web.dto.AuthDtos.AuthResponse;

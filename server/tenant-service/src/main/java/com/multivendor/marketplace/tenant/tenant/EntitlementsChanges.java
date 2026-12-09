@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.tenant.tenant;
 
-import com.multivendor.marketplace.common.data.event.OutboxPublisher;
-import com.multivendor.marketplace.common.tenant.TenantContext;
+import com.multivendor.marketplace.shared.persistence.event.OutboxPublisher;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;

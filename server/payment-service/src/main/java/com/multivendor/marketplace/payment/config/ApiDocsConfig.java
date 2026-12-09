@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.payment.config;
 
 import com.multivendor.marketplace.payment.PaymentErrorCode;
-import com.multivendor.marketplace.common.docs.ErrorCodeRegistry;
+import com.multivendor.marketplace.shared.kernel.docs.ErrorCodeRegistry;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

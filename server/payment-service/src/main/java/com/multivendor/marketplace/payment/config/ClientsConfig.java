@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.payment.config;
 
-import com.multivendor.marketplace.common.client.InternalRestClientFactory;
+import com.multivendor.marketplace.shared.kernel.client.InternalRestClientFactory;
 import com.multivendor.marketplace.payment.client.OrderClient;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.scheduler.job;
 
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.security.CurrentUser;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.scheduler.SchedulerErrorCode;
 import com.multivendor.marketplace.scheduler.config.SchedulerProperties.JobDefinition;
 import com.multivendor.marketplace.scheduler.run.Dispatcher;
@@ -196,7 +196,7 @@ public class ScheduleAdmin {
             throw new BusinessException(SchedulerErrorCode.JOB_PAUSED);
         }
         String status = jdbc.sql("select status from marketplaces where tenant_id = :t").param("t", tenantId).query(String.class).single();
-        if (!MarketplaceSync.RUNS_JOBS.contains(com.multivendor.marketplace.common.tenant.TenantStatus.valueOf(status))) {
+        if (!MarketplaceSync.RUNS_JOBS.contains(com.multivendor.marketplace.shared.kernel.tenant.TenantStatus.valueOf(status))) {
             throw new BusinessException(SchedulerErrorCode.MARKETPLACE_NOT_SCHEDULED);
         }
         Instant now = clock.instant();

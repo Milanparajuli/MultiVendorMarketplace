@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.scheduler.client;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.service.annotation.HttpExchange;
@@ -10,7 +10,7 @@ import org.springframework.web.service.annotation.PutExchange;
 import java.time.Instant;
 import java.util.UUID;
 
-/** A service's job endpoints (common-data InternalJobController), for the marketplace in X-Tenant-Id. Scope jobs.run. */
+/** A service's job endpoints (shared-persistence InternalJobController), for the marketplace in X-Tenant-Id. Scope jobs.run. */
 @HttpExchange("/internal/v1/jobs")
 public interface ServiceJobsClient {
 

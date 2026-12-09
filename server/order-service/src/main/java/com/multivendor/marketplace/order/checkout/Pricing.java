@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.order.checkout;
 
-import com.multivendor.marketplace.common.client.InternalResponses;
+import com.multivendor.marketplace.shared.kernel.client.InternalResponses;
 import com.multivendor.marketplace.order.cart.CartService.CartLine;
 import com.multivendor.marketplace.order.client.CatalogClient;
 import com.multivendor.marketplace.order.client.CatalogClient.VariantSnapshot;
@@ -32,10 +32,10 @@ public class Pricing {
     private final CouponService coupons;
     private final OrderProperties properties;
 
-    private final com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements;
+    private final com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements;
 
     public Pricing(CatalogClient catalog, InventoryClient inventory, CouponService coupons, OrderProperties properties,
-                   com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements) {
+                   com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements) {
         this.entitlements = entitlements;
         this.catalog = catalog;
         this.inventory = inventory;
@@ -69,7 +69,7 @@ public class Pricing {
         CouponService.Applied coupon = null;
         BigDecimal discount = BigDecimal.ZERO.setScale(2);
         if (couponCode != null && !couponCode.isBlank()) {
-            entitlements.require(com.multivendor.marketplace.common.tenant.Feature.COUPONS);
+            entitlements.require(com.multivendor.marketplace.shared.kernel.tenant.Feature.COUPONS);
         }
         if (couponCode != null && !couponCode.isBlank() && subtotal.signum() > 0) {
             coupon = coupons.check(couponCode, customerId, subtotal);
@@ -85,7 +85,7 @@ public class Pricing {
                         s.variantName(), s.imageUrl(), s.price(), q.quantity(), shares.get(i), s.commissionRateBps(), s.returnWindowDays()));
             }
         }
-        BigDecimal delivery = priced.isEmpty() ? BigDecimal.ZERO.setScale(2) : entitlements.money(com.multivendor.marketplace.common.tenant.Setting.ORDER_DELIVERY_CHARGE);
+        BigDecimal delivery = priced.isEmpty() ? BigDecimal.ZERO.setScale(2) : entitlements.money(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_DELIVERY_CHARGE);
         BigDecimal total = subtotal.subtract(discount).add(delivery);
         return new Quote(lines, priced, subtotal, discount, delivery, total, coupon);
     }

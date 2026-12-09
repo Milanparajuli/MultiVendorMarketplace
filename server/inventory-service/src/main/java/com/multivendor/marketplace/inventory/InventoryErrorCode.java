@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.inventory;
 
-import com.multivendor.marketplace.common.error.ErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 public enum InventoryErrorCode implements ErrorCode {

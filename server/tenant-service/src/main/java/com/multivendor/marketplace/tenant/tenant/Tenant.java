@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.tenant.tenant;
 
-import com.multivendor.marketplace.common.data.BaseEntity;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.tenant.TenantStatus;
+import com.multivendor.marketplace.shared.persistence.BaseEntity;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantStatus;
 import com.multivendor.marketplace.tenant.TenancyErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.scheduler;
 
-import com.multivendor.marketplace.common.security.PlatformJwtValidators;
-import com.multivendor.marketplace.common.security.PlatformSecurityProperties;
-import com.multivendor.marketplace.common.security.Role;
-import com.multivendor.marketplace.common.security.TokenClaims;
+import com.multivendor.marketplace.shared.kernel.security.PlatformJwtValidators;
+import com.multivendor.marketplace.shared.kernel.security.PlatformSecurityProperties;
+import com.multivendor.marketplace.shared.kernel.security.Role;
+import com.multivendor.marketplace.shared.kernel.security.TokenClaims;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -34,7 +34,7 @@ import java.util.UUID;
  * service exactly like real ones (signature, issuer, audience, expiry, token type).
  */
 @TestConfiguration(proxyBeanMethods = false)
-@org.springframework.context.annotation.Import(com.multivendor.marketplace.common.test.TenantTestConfiguration.class)
+@org.springframework.context.annotation.Import(com.multivendor.marketplace.shared.test.TenantTestConfiguration.class)
 public class SchedulerTestSupport {
 
     static final KeyPair KEYS = generate();
@@ -56,7 +56,7 @@ public class SchedulerTestSupport {
     }
 
     static String userToken(UUID userId, Role... roles) {
-        return userToken(userId, com.multivendor.marketplace.common.test.TestTenant.KEY, roles);
+        return userToken(userId, com.multivendor.marketplace.shared.test.TestTenant.KEY, roles);
     }
 
     /** @param tenant the marketplace the user signed in to (a tenant id), or "platform" */

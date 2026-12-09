@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.catalog.query;
 
-import com.multivendor.marketplace.common.data.QueryPage;
+import com.multivendor.marketplace.shared.persistence.QueryPage;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

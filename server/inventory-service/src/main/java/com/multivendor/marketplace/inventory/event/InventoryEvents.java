@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.inventory.event;
 
-import com.multivendor.marketplace.common.data.event.OutboxPublisher;
+import com.multivendor.marketplace.shared.persistence.event.OutboxPublisher;
 import com.multivendor.marketplace.inventory.stock.StockLevels;
 import org.springframework.stereotype.Component;
 

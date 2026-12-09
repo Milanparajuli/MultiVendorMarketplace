@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.scheduler.job;
 
-import com.multivendor.marketplace.common.client.InternalResponses;
-import com.multivendor.marketplace.common.tenant.TenantStatus;
+import com.multivendor.marketplace.shared.kernel.client.InternalResponses;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantStatus;
 import com.multivendor.marketplace.scheduler.client.MarketplaceClient;
 import com.multivendor.marketplace.scheduler.config.SchedulerProperties.JobDefinition;
 import org.slf4j.Logger;

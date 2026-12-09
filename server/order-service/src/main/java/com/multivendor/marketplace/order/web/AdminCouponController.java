@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.order.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import com.multivendor.marketplace.order.coupon.CouponService;
 import com.multivendor.marketplace.order.web.dto.OrderDtos.CouponRequest;
 import com.multivendor.marketplace.order.web.dto.OrderDtos.CouponResponse;
@@ -25,7 +25,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/coupons")
 @PreAuthorize("hasRole('ADMIN')")
-@com.multivendor.marketplace.common.tenant.RequiresFeature(com.multivendor.marketplace.common.tenant.Feature.COUPONS)
+@com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature(com.multivendor.marketplace.shared.kernel.tenant.Feature.COUPONS)
 @RequiredArgsConstructor
 public class AdminCouponController {
 

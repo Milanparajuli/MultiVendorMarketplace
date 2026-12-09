@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.auth.user;
 
-import com.multivendor.marketplace.common.data.BaseEntity;
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.persistence.BaseEntity;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;

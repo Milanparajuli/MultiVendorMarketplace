@@ -19,8 +19,8 @@
 
     <properties>
         <java.version>25</java.version>
-        <!-- The platform-commons release this service is built against. -->
-        <mvm-platform.version>0.1.0-SNAPSHOT</mvm-platform.version>
+        <!-- The shared libraries' release this service is built against. -->
+        <mvm-shared.version>0.1.0-SNAPSHOT</mvm-shared.version>
         <therapi.version>0.16.0</therapi.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
@@ -28,13 +28,13 @@
     <dependencies>
         <dependency>
             <groupId>com.multivendor.marketplace</groupId>
-            <artifactId>common-core</artifactId>
-            <version>${mvm-platform.version}</version>
+            <artifactId>shared-kernel</artifactId>
+            <version>${mvm-shared.version}</version>
         </dependency>
         <dependency>
             <groupId>com.multivendor.marketplace</groupId>
-            <artifactId>common-data</artifactId>
-            <version>${mvm-platform.version}</version>
+            <artifactId>shared-persistence</artifactId>
+            <version>${mvm-shared.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

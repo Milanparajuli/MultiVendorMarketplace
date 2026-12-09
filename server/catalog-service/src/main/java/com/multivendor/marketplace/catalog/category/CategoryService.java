@@ -2,8 +2,8 @@ package com.multivendor.marketplace.catalog.category;
 
 import com.multivendor.marketplace.catalog.CatalogErrorCode;
 import com.multivendor.marketplace.catalog.product.Slugs;
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

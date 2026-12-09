@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.device.config;
 
-import com.multivendor.marketplace.common.docs.ErrorCodeRegistry;
+import com.multivendor.marketplace.shared.kernel.docs.ErrorCodeRegistry;
 import com.multivendor.marketplace.device.DeviceErrorCode;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

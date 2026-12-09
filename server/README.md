@@ -20,7 +20,9 @@ and version. Nothing builds them together.
 | `payment-service`   | 8087 | eSewa and Khalti: starting payments, confirming them only through the provider's status API, background reconciliation, merchant keys per marketplace (encrypted), refunds with two-person approval | `mvm_payment` |
 | `scheduler-service` | 8090 | When each marketplace's background jobs run (schedule, pause, run now, history); the jobs themselves live in the services that own the data | `mvm_scheduler` |
 | `tenant-service`    | 8089 | Marketplaces (tenants), plans, features and limits, per-marketplace overrides, status (suspend, overdue), custom domains, set-up progress | `mvm_tenant` |
-| `platform-commons`  | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, outbox/inbox, API docs, tenancy (context, schema per marketplace, entitlements cache, feature gates, quotas); `common-test` for the services' tests | — |
+| `shared-kernel`      | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, API docs, tenancy (context, entitlements cache, feature gates) | — |
+| `shared-persistence` | —    | **Library**: outbox/inbox, audit trail, schema per marketplace, quotas, cursors, field encryption, background jobs | — |
+| `shared-test`        | —    | **Library, test scope**: a test marketplace, its schema and a configurable plan for the services' tests | — |
 | `infra/`            | —    | Local Docker Compose stack and Postgres init | — |
 
 Planned next, following the same template: manual payment methods (bank transfer, QR, COD collection) in
@@ -115,8 +117,8 @@ with the `local` profile (it already points at `localhost:5433` and the other se
 Building and testing (tests use Testcontainers, so Docker must be running):
 
 ```bash
-(cd platform-commons && ./mvnw install)   # services depend on the installed library
-for s in auth vendor catalog inventory device gateway; do (cd $s-service && ./mvnw verify); done
+scripts/install-shared.sh                 # shared-kernel, shared-persistence, shared-test, in that order
+for s in *-service; do (cd $s && ./mvnw verify); done
 ```
 
 ## The response contract
@@ -216,7 +218,7 @@ workflow, `scripts/new-service.sh <name> <port> "<description>"` generates a cor
 `reference/` holds the code patterns and the exact wiring snippets. In short:
 
 1. Generate the service with the script (never copy a service by hand).
-2. Depend on `common-core` (and `common-data` if it has a database) at a released platform version.
+2. Depend on `shared-kernel` (and `shared-persistence` if it has a database) at a released platform version.
 3. Declare a `SecurityFilterChain` through `ApiSecurity.build(http, publicRules)`.
 4. Put domain errors in a `*ErrorCode` enum; throw `BusinessException`. Never build error bodies by hand.
 5. Register its client id, secret and scopes in auth-service's `mvm.auth.service-clients`.

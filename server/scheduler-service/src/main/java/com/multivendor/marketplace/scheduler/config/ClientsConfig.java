@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.scheduler.config;
 
-import com.multivendor.marketplace.common.client.InternalRestClientFactory;
+import com.multivendor.marketplace.shared.kernel.client.InternalRestClientFactory;
 import com.multivendor.marketplace.scheduler.client.MarketplaceClient;
 import com.multivendor.marketplace.scheduler.client.ServiceJobsClient;
 import org.springframework.beans.factory.annotation.Value;

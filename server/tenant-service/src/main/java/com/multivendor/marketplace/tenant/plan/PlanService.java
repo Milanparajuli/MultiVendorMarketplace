@@ -1,10 +1,10 @@
 package com.multivendor.marketplace.tenant.plan;
 
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.tenant.Feature;
-import com.multivendor.marketplace.common.tenant.Quota;
-import com.multivendor.marketplace.common.tenant.Setting;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.Quota;
+import com.multivendor.marketplace.shared.kernel.tenant.Setting;
 import com.multivendor.marketplace.tenant.TenancyErrorCode;
 import com.multivendor.marketplace.tenant.tenant.EntitlementsChanges;
 import org.springframework.jdbc.core.simple.JdbcClient;

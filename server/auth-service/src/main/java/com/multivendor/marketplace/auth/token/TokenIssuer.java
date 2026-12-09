@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.auth.token;
 
-import com.multivendor.marketplace.common.security.PlatformSecurityProperties;
-import com.multivendor.marketplace.common.security.Role;
-import com.multivendor.marketplace.common.security.TokenClaims;
+import com.multivendor.marketplace.shared.kernel.security.PlatformSecurityProperties;
+import com.multivendor.marketplace.shared.kernel.security.Role;
+import com.multivendor.marketplace.shared.kernel.security.TokenClaims;
 import com.multivendor.marketplace.auth.config.AuthProperties;
 import com.multivendor.marketplace.auth.config.SigningKeys;
 import com.multivendor.marketplace.auth.user.User;
@@ -36,15 +36,15 @@ public class TokenIssuer {
 
     public IssuedToken issueUserToken(User user) {
         // Platform rights are never carried into a marketplace, and marketplace rights never onto the platform.
-        boolean platform = com.multivendor.marketplace.common.tenant.TenantContext.isPlatform();
+        boolean platform = com.multivendor.marketplace.shared.kernel.tenant.TenantContext.isPlatform();
         List<String> roles = user.getRoles().stream().filter(r -> platform == (r == Role.SUPER_ADMIN)).map(Role::name).sorted().toList();
         Instant now = clock.instant();
         Duration ttl = authProperties.accessTokenTtl();
         JwtClaimsSet claims = baseClaims(user.getId().toString(), AUDIENCE_API, now, ttl)
                 .claim(TokenClaims.TOKEN_TYPE, TokenClaims.TYPE_USER)
                 // The marketplace the user signed in to; every service refuses the token elsewhere.
-                .claim(com.multivendor.marketplace.common.tenant.TenantContext.CLAIM, java.util.Objects.requireNonNull(
-                        com.multivendor.marketplace.common.tenant.TenantContext.current(), "user tokens are issued inside a marketplace"))
+                .claim(com.multivendor.marketplace.shared.kernel.tenant.TenantContext.CLAIM, java.util.Objects.requireNonNull(
+                        com.multivendor.marketplace.shared.kernel.tenant.TenantContext.current(), "user tokens are issued inside a marketplace"))
                 .claim(TokenClaims.ROLES, roles)
                 .build();
         return new IssuedToken(encode(claims), ttl.toSeconds());

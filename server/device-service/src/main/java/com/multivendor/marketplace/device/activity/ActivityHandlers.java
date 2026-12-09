@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.device.activity;
 
-import com.multivendor.marketplace.common.data.event.EventHandler;
-import com.multivendor.marketplace.common.event.EventEnvelope;
+import com.multivendor.marketplace.shared.persistence.event.EventHandler;
+import com.multivendor.marketplace.shared.kernel.event.EventEnvelope;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

@@ -3,7 +3,7 @@ package com.multivendor.marketplace.catalog.web;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import com.multivendor.marketplace.catalog.category.CategoryService;
 import com.multivendor.marketplace.catalog.web.dto.CatalogDtos.PublicCategoryResponse;
-import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;

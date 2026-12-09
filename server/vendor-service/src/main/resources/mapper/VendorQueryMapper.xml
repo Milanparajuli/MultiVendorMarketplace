@@ -24,7 +24,7 @@
             <arg name="logoUrl" column="logo_url" javaType="string"/>
             <arg name="description" column="description" javaType="string"/>
             <arg name="categories" column="categories" javaType="java.util.List"
-                 typeHandler="com.multivendor.marketplace.common.data.mybatis.StringListTypeHandler"/>
+                 typeHandler="com.multivendor.marketplace.shared.persistence.mybatis.StringListTypeHandler"/>
             <arg name="createdAt" column="created_at" javaType="java.time.Instant"/>
         </constructor>
     </resultMap>
@@ -38,7 +38,7 @@
             <arg name="status" column="status" javaType="com.multivendor.marketplace.vendor.domain.VendorStatus"/>
             <arg name="role" column="role" javaType="com.multivendor.marketplace.vendor.member.MemberRole"/>
             <arg name="permissions" column="permissions" javaType="java.util.List"
-                 typeHandler="com.multivendor.marketplace.common.data.mybatis.StringListTypeHandler"/>
+                 typeHandler="com.multivendor.marketplace.shared.persistence.mybatis.StringListTypeHandler"/>
         </constructor>
     </resultMap>
 

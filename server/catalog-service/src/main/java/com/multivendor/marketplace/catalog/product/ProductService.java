@@ -8,10 +8,10 @@ import com.multivendor.marketplace.catalog.moderation.ContentScreen;
 import com.multivendor.marketplace.catalog.product.ProductCommands.Content;
 import com.multivendor.marketplace.catalog.product.ProductCommands.NewVariant;
 import com.multivendor.marketplace.catalog.product.ProductCommands.VariantChange;
-import com.multivendor.marketplace.common.api.ApiFieldError;
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.vendor.VendorAccess;
+import com.multivendor.marketplace.shared.kernel.api.ApiFieldError;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.vendor.VendorAccess;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -55,12 +55,12 @@ public class ProductService {
     private final TransactionTemplate tx;
     private final SecureRandom random = new SecureRandom();
 
-    private final com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+    private final com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
 
     public ProductService(ProductRepository products, ProductVariantRepository variants, ProductStatusChangeRepository history,
                           CategoryService categories, ContentScreen screen, VendorAccess access, CatalogEvents events,
                           CatalogProperties properties, AuditTrail audit, Clock clock, PlatformTransactionManager transactionManager,
-                          com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas) {
+                          com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas) {
         this.quotas = quotas;
         this.products = products;
         this.variants = variants;
@@ -82,7 +82,7 @@ public class ProductService {
         return tx.execute(status -> {
             categories.requireListable(content.categoryId());
             requireUnusedSkus(vendorId, normalized);
-            quotas.claim(com.multivendor.marketplace.common.tenant.Quota.MAX_PRODUCTS);
+            quotas.claim(com.multivendor.marketplace.shared.kernel.tenant.Quota.MAX_PRODUCTS);
             Product product = products.save(new Product(vendorId, content.categoryId(), content.title(), uniqueSlug(content.title()),
                     content.description(), content.images(), content.specifications()));
             Instant now = clock.instant();
@@ -196,7 +196,7 @@ public class ProductService {
             }
             variants.deleteAll(variants.findByProductIdOrderByCreatedAtAsc(productId));
             products.delete(product);
-            quotas.release(com.multivendor.marketplace.common.tenant.Quota.MAX_PRODUCTS);
+            quotas.release(com.multivendor.marketplace.shared.kernel.tenant.Quota.MAX_PRODUCTS);
             audit.record("PRODUCT_DRAFT_DELETED", "PRODUCT", productId, Map.of("title", product.getTitle()));
         });
     }
@@ -290,7 +290,7 @@ public class ProductService {
 
     private static void requireVersion(Product product, long expectedVersion) {
         if (product.getVersion() != expectedVersion) {
-            throw new BusinessException(com.multivendor.marketplace.common.error.CommonErrorCode.CONCURRENT_MODIFICATION);
+            throw new BusinessException(com.multivendor.marketplace.shared.kernel.error.CommonErrorCode.CONCURRENT_MODIFICATION);
         }
     }
 

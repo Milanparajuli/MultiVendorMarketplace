@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.device.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.api.CursorPage;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.CursorPage;
 import com.multivendor.marketplace.device.query.DeviceQueryMapper.LoginEventFilter;
 import com.multivendor.marketplace.device.query.DeviceQueryService;
 import com.multivendor.marketplace.device.query.DeviceRows.LoginEventRow;

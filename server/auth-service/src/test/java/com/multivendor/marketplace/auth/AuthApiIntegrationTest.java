@@ -64,7 +64,7 @@ class AuthApiIntegrationTest {
 
     @Test
     void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
-        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+        com.multivendor.marketplace.shared.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
                 tokenIssuer.issueServiceToken("tenant-service", java.util.List.of("internal", "events.deliver")).value(), "users");
     }
 

@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.order.event;
 
-import com.multivendor.marketplace.common.data.event.EventHandler;
-import com.multivendor.marketplace.common.event.EventEnvelope;
+import com.multivendor.marketplace.shared.persistence.event.EventHandler;
+import com.multivendor.marketplace.shared.kernel.event.EventEnvelope;
 import com.multivendor.marketplace.order.orders.CustomerOrderRepository;
 import com.multivendor.marketplace.order.orders.OrderWorkflow;
 import com.multivendor.marketplace.order.orders.OrderWorkflow.Party;

@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.vendor;
 
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.vendor.client.AuthClient;
 import com.multivendor.marketplace.vendor.client.AuthClient.AuthUser;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,9 +52,9 @@ class VendorFlowIntegrationTest {
     @Autowired
     MockMvc mvc;
     @Autowired
-    com.multivendor.marketplace.common.test.TestTenant testTenant;
+    com.multivendor.marketplace.shared.test.TestTenant testTenant;
     @Autowired
-    com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+    com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
     @Autowired
     JsonMapper json;
     @Autowired
@@ -82,7 +82,7 @@ class VendorFlowIntegrationTest {
 
     @Test
     void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
-        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+        com.multivendor.marketplace.shared.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
                 VendorTestSupport.serviceToken("tenant-service", "internal events.deliver"), "vendors");
     }
 
@@ -240,8 +240,8 @@ class VendorFlowIntegrationTest {
 
     @Test
     void thePlanDecidesWhoMayOpenStoresAndHowMany() throws Exception {
-        var single = com.multivendor.marketplace.common.tenant.Feature.MULTI_VENDOR;
-        testTenant.without(single, com.multivendor.marketplace.common.tenant.Feature.VENDOR_STAFF);
+        var single = com.multivendor.marketplace.shared.kernel.tenant.Feature.MULTI_VENDOR;
+        testTenant.without(single, com.multivendor.marketplace.shared.kernel.tenant.Feature.VENDOR_STAFF);
         // A single-seller marketplace: customers cannot apply; only its administrators open the store.
         send(post("/api/v1/vendors"), applyBody("Solo Shop " + UUID.randomUUID().toString().substring(0, 8), "2026-11"), UUID.randomUUID())
                 .andExpect(status().isForbidden()).andExpect(envelope(false, "FEATURE_NOT_IN_PLAN"));
@@ -253,7 +253,7 @@ class VendorFlowIntegrationTest {
 
         // The store limit: a rejected application gives its place back.
         testTenant.reset();
-        var stores = com.multivendor.marketplace.common.tenant.Quota.MAX_VENDORS;
+        var stores = com.multivendor.marketplace.shared.kernel.tenant.Quota.MAX_VENDORS;
         testTenant.limit(stores, quotas.used(stores));
         send(post("/api/v1/vendors"), applyBody("Too Many " + UUID.randomUUID().toString().substring(0, 8), "2026-11"), UUID.randomUUID())
                 .andExpect(status().isUnprocessableContent()).andExpect(envelope(false, "QUOTA_EXCEEDED"));
@@ -337,8 +337,8 @@ class VendorFlowIntegrationTest {
         UUID owner = UUID.randomUUID();
         String vendorId = apply(owner, "Grant Failure Shop");
         verifiedPayout(vendorId, owner);
-        org.mockito.BDDMockito.willThrow(new com.multivendor.marketplace.common.error.BusinessException(
-                        com.multivendor.marketplace.common.error.CommonErrorCode.SERVICE_UNAVAILABLE))
+        org.mockito.BDDMockito.willThrow(new com.multivendor.marketplace.shared.kernel.error.BusinessException(
+                        com.multivendor.marketplace.shared.kernel.error.CommonErrorCode.SERVICE_UNAVAILABLE))
                 .given(auth).grantRole(eq(owner), eq(Role.VENDOR_OWNER));
         send(post("/api/v1/admin/vendors/" + vendorId + "/review"), Map.of("decision", "APPROVE"), moderator, Role.MODERATOR)
                 .andExpect(status().isServiceUnavailable()).andExpect(envelope(false, "SERVICE_UNAVAILABLE"));

@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.scheduler;
 
-import com.multivendor.marketplace.common.error.CommonErrorCode;
-import com.multivendor.marketplace.common.error.ErrorCode;
-import com.multivendor.marketplace.common.error.ErrorCodeRules;
+import com.multivendor.marketplace.shared.kernel.error.CommonErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.ErrorCode;
+import com.multivendor.marketplace.shared.kernel.error.ErrorCodeRules;
 import org.junit.jupiter.api.Test;
 
 import java.util.stream.Stream;

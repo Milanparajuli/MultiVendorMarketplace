@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.vendor.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
-import com.multivendor.marketplace.common.api.PageResponse;
-import com.multivendor.marketplace.common.data.Pages;
-import com.multivendor.marketplace.common.data.QueryPage;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.PageResponse;
+import com.multivendor.marketplace.shared.persistence.Pages;
+import com.multivendor.marketplace.shared.persistence.QueryPage;
 import com.multivendor.marketplace.vendor.application.VendorReviewService;
 import com.multivendor.marketplace.vendor.domain.VendorStatus;
 import com.multivendor.marketplace.vendor.payout.PayoutAccountService;

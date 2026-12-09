@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.auth.token;
 
-import com.multivendor.marketplace.common.data.BaseEntity;
+import com.multivendor.marketplace.shared.persistence.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

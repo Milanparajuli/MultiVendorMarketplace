@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.order.web;
 
-import com.multivendor.marketplace.common.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import com.multivendor.marketplace.order.address.AddressService;
 import com.multivendor.marketplace.order.web.dto.OrderDtos.AddressRequest;
 import com.multivendor.marketplace.order.web.dto.OrderDtos.AddressResponse;

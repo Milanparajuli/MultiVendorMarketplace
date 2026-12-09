@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.payment.attempt;
 
-import com.multivendor.marketplace.common.data.event.OutboxPublisher;
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.persistence.event.OutboxPublisher;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.payment.PaymentErrorCode;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;

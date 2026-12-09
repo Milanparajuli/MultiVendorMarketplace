@@ -1,7 +1,7 @@
 package com.multivendor.marketplace.order.event;
 
-import com.multivendor.marketplace.common.data.event.EventHandler;
-import com.multivendor.marketplace.common.event.EventEnvelope;
+import com.multivendor.marketplace.shared.persistence.event.EventHandler;
+import com.multivendor.marketplace.shared.kernel.event.EventEnvelope;
 import com.multivendor.marketplace.order.orders.OrderService;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;

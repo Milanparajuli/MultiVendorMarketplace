@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.catalog.query;
 
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;

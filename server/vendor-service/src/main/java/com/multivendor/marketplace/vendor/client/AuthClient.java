@@ -1,9 +1,9 @@
 package com.multivendor.marketplace.vendor.client;
 
-import com.multivendor.marketplace.common.client.InternalRestClientFactory;
-import com.multivendor.marketplace.common.client.InternalResponses;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.security.Role;
+import com.multivendor.marketplace.shared.kernel.client.InternalRestClientFactory;
+import com.multivendor.marketplace.shared.kernel.client.InternalResponses;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.vendor.config.VendorProperties;
 import org.springframework.stereotype.Component;
 

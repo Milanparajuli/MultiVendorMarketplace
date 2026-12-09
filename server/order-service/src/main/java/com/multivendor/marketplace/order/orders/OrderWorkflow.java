@@ -1,8 +1,8 @@
 package com.multivendor.marketplace.order.orders;
 
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.data.UuidV7;
-import com.multivendor.marketplace.common.error.BusinessException;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.persistence.UuidV7;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.order.OrderErrorCode;
 import com.multivendor.marketplace.order.coupon.CouponService;
 import com.multivendor.marketplace.order.event.OrderEvents;

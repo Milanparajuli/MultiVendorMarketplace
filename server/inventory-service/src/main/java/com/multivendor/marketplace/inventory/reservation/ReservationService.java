@@ -1,10 +1,10 @@
 package com.multivendor.marketplace.inventory.reservation;
 
-import com.multivendor.marketplace.common.api.ApiFieldError;
-import com.multivendor.marketplace.common.data.AuditTrail;
-import com.multivendor.marketplace.common.data.UuidV7;
-import com.multivendor.marketplace.common.error.BusinessException;
-import com.multivendor.marketplace.common.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.api.ApiFieldError;
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.persistence.UuidV7;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.inventory.InventoryErrorCode;
 import com.multivendor.marketplace.inventory.event.InventoryEvents;
 import com.multivendor.marketplace.inventory.stock.MovementType;
