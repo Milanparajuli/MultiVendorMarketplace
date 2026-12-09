@@ -7590,6 +7590,76 @@ Send X-Device-Id to have your current device marked. **Plan feature:** `DEVICE_M
 
 </details>
 
+### `PUT /api/v1/devices/current/push-token`
+
+**Register the notification token (Firebase) of the device making the request, named by its X-Device-Id (the one it sent when signing in).**
+
+The usual call for apps and browsers; works on every plan. The device must be signed in.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `X-Device-Id` (**required**), `Content-Type: application/json`
+  - `X-Device-Id`: 
+
+**Request body** (`PushTokenRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `token` | string | **required**; min length 1; pattern `^[A-Za-z0-9:_.\-]{20,512}$` | the FCM or APNs registration token of this app install |
+
+```json
+{
+  "token": "text"
+}
+```
+
+**Response** 200: `data` is `DeviceResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `platform` | string |  |
+| `appVersion` | string |  |
+| `lastIp` | string |  |
+| `firstSeenAt` | string (date-time) |  |
+| `lastSeenAt` | string (date-time) |  |
+| `lastSignInAt` | string (date-time) |  |
+| `signedIn` | boolean |  |
+| `pushEnabled` | boolean |  |
+| `current` | boolean |  |
+
+</details>
+
+### `DELETE /api/v1/devices/current/push-token`
+
+**Stop notifications to the device making the request (by its X-Device-Id), for example on sign-out.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `X-Device-Id` (**required**)
+  - `X-Device-Id`: 
+
+**Response** 200: `data` is `DeviceResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `platform` | string |  |
+| `appVersion` | string |  |
+| `lastIp` | string |  |
+| `firstSeenAt` | string (date-time) |  |
+| `lastSeenAt` | string (date-time) |  |
+| `lastSignInAt` | string (date-time) |  |
+| `signedIn` | boolean |  |
+| `pushEnabled` | boolean |  |
+| `current` | boolean |  |
+
+</details>
+
 ### `GET /api/v1/devices/login-history`
 
 **Sign-ins, failed sign-in attempts and sign-outs on this account, newest first.**
@@ -7630,7 +7700,7 @@ Cursor-paginated. **Plan feature:** `DEVICE_MANAGEMENT` (Users can see their dev
 
 ### `PUT /api/v1/devices/{id}/push-token`
 
-**Register this device's notification token (FCM/APNs).**
+**Register a device's notification token (Firebase) by its id in the device list.**
 
 The device must be signed in.
 

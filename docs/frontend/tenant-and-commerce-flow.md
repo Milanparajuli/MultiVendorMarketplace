@@ -521,7 +521,9 @@ covers it (orders to `MANAGE_ORDERS`, products to `MANAGE_PRODUCTS`, stock to `M
 Each item has `kind`, `title`, `body`, `link` (a path in this marketplace's frontend, such as
 `/account/orders/{orderId}` or `/seller/{vendorId}/orders/{vendorOrderId}`), `createdAt` and `readAt`. Emails
 link to the same paths, so the frontend needs those routes. Phones register their push token with
-`PUT /api/v1/devices/{deviceId}/push-token` `{ "token" }` (device-service; the device ID the app sent as `X-Device-Id` when signing in) and remove it with `DELETE` on the same path.
+`PUT /api/v1/devices/current/push-token` `{ "token" }` with the same `X-Device-Id` header they signed in with
+(works on every plan; 404 `DEVICE_NOT_FOUND` if that device never signed in), and remove it with `DELETE` on the same
+path when signing out.
 
 Locally every email lands in Mailpit at http://localhost:8025.
 
