@@ -21,6 +21,8 @@ public enum OrderErrorCode implements ErrorCode {
     COUPON_USAGE_LIMIT_REACHED(HttpStatus.UNPROCESSABLE_CONTENT, "This coupon has been fully used."),
     COUPON_CODE_TAKEN(HttpStatus.CONFLICT, "A coupon with this code already exists."),
     ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "Order not found."),
+    ORDER_NOT_PAYABLE(HttpStatus.CONFLICT, "This order has nothing left to pay."),
+    PAYMENT_DEADLINE_PASSED(HttpStatus.CONFLICT, "The time to pay for this order has passed."),
     ORDER_NOT_CANCELLABLE(HttpStatus.UNPROCESSABLE_CONTENT, "This order can no longer be cancelled; items already dispatched can be refused or returned."),
     INVALID_ORDER_TRANSITION(HttpStatus.UNPROCESSABLE_CONTENT, "This action is not allowed in the order's current status."),
     PAYMENT_REQUIRED_BEFORE_DISPATCH(HttpStatus.UNPROCESSABLE_CONTENT, "Prepaid orders can be dispatched only when fully paid.");

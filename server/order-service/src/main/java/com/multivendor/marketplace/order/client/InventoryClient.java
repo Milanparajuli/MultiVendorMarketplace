@@ -20,6 +20,13 @@ public interface InventoryClient {
     @PostExchange("/reservations")
     ApiResponse<Object> reserve(@RequestBody ReserveRequest request);
 
+    /** Holds the stock until {@code until}; never shortens a hold. 409 RESERVATION_EXPIRED once it has ended. */
+    @PostExchange("/reservations/{reference}/extend")
+    ApiResponse<Object> extend(@org.springframework.web.bind.annotation.PathVariable String reference, @RequestBody ExtendRequest request);
+
+    record ExtendRequest(Instant until) {
+    }
+
     @GetExchange("/stock")
     ApiResponse<List<Availability>> availability(@RequestParam("variantIds") Collection<UUID> variantIds);
 

@@ -12,6 +12,7 @@ public enum InventoryErrorCode implements ErrorCode {
     RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Reservation not found."),
     RESERVATION_REFERENCE_CONFLICT(HttpStatus.CONFLICT, "A different reservation already uses this reference."),
     RESERVATION_LINE_NOT_RESERVED(HttpStatus.CONFLICT, "These items are no longer reserved for this order."),
+    RESERVATION_EXPIRED(HttpStatus.CONFLICT, "The items are no longer held for this order."),
     RETURN_ALREADY_RECORDED(HttpStatus.CONFLICT, "This return has already been recorded.");
 
     private final HttpStatus httpStatus;

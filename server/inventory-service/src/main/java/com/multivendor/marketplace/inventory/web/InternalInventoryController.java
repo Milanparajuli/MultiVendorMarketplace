@@ -90,6 +90,21 @@ public class InternalInventoryController {
         return ApiResponse.ok(reservations.confirm(reference), "Reservation confirmed; it will no longer expire.");
     }
 
+    /**
+     * Hold the stock longer, until {@code until} (a payment is being verified). Never shortens a hold; 409
+     * RESERVATION_EXPIRED if it has ended. Idempotent. Scope inventory.reserve.
+     */
+    @PostMapping("/reservations/{reference}/extend")
+    @PreAuthorize("hasAuthority('SCOPE_inventory.reserve')")
+    public ApiResponse<Reservation> extend(@PathVariable @Pattern(regexp = InventoryDtos.REFERENCE) String reference,
+                                           @Valid @RequestBody ExtendRequest body) {
+        return ApiResponse.ok(reservations.extend(reference, body.until()), "Reservation extended.");
+    }
+
+    /** @param until when the hold ends now; at most 30 days ahead */
+    public record ExtendRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Future java.time.Instant until) {
+    }
+
     /** Release held lines (all when variantIds is empty): the order or part of it was cancelled before dispatch. Idempotent. Scope inventory.reserve. */
     @PostMapping("/reservations/{reference}/release")
     @PreAuthorize("hasAuthority('SCOPE_inventory.reserve')")

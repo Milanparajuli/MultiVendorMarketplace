@@ -24,6 +24,9 @@ public enum Setting {
             "How long a store has to accept its part of an order before it is cancelled."),
     ORDER_RESERVATION_GRACE(Type.DURATION, "PT1H", "PT0S", "PT24H",
             "Extra time stock stays held after the payment deadline, for payments still being confirmed."),
+    ORDER_VERIFICATION_WINDOW(Type.DURATION, "PT48H", "PT1H", "P3D",
+            "Once a customer reports a bank transfer or QR payment, how long the order and its stock wait for staff to "
+                    + "verify it (counted from the report; the deadline is only ever extended, once per order)."),
     ORDER_DELIVERY_CHARGE(Type.MONEY, "500", "0", "100000",
             "Delivery charge per order, in rupees."),
     PAYMENT_REVIEW_AFTER(Type.DURATION, "PT72H", "PT1H", "P30D",

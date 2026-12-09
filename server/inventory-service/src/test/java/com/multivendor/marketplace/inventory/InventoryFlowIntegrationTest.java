@@ -172,6 +172,40 @@ class InventoryFlowIntegrationTest {
         String paid = "SO-PAID-" + scarf.toString().substring(0, 8);
         reserve(paid, Instant.now().plusSeconds(3600), scarf, 1);
         internal(post("/internal/v1/reservations/" + paid + "/confirm"), null).andExpect(jsonPath("$.data.expiresAt").isEmpty());
+        // Extending a confirmed hold changes nothing: it already never expires.
+        internal(post("/internal/v1/reservations/" + paid + "/extend"), Map.of("until", Instant.now().plusSeconds(7200).toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.expiresAt").isEmpty());
+    }
+
+    @Test
+    void aHoldCanBeExtendedWhileAPaymentIsVerifiedButNeverShortenedOrRevived() throws Exception {
+        UUID lamp = newVariant("EW-LAMP");
+        move(lamp, "RESTOCK", 1, null);
+        String reference = "SO-EXT-" + lamp.toString().substring(0, 8);
+        Instant first = Instant.now().plusSeconds(600);
+        reserve(reference, first, lamp, 1);
+        Instant later = Instant.now().plus(java.time.Duration.ofHours(48));
+        internal(post("/internal/v1/reservations/" + reference + "/extend"), Map.of("until", later.toString())).andExpect(status().isOk());
+        assertThat(expiresAt(reference)).isCloseTo(later, org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.SECONDS));
+        // Earlier than now set: unchanged. Repeating: unchanged.
+        internal(post("/internal/v1/reservations/" + reference + "/extend"), Map.of("until", first.toString())).andExpect(status().isOk());
+        internal(post("/internal/v1/reservations/" + reference + "/extend"), Map.of("until", later.toString())).andExpect(status().isOk());
+        assertThat(expiresAt(reference)).isCloseTo(later, org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.SECONDS));
+        internal(post("/internal/v1/reservations/" + reference + "/extend"), Map.of("until", Instant.now().plus(java.time.Duration.ofDays(31)).toString()))
+                .andExpect(status().isBadRequest());
+        // Ended (or past its time, not yet swept): refused, the stock may be sold already.
+        jdbc.sql("update reservations set expires_at = now() - interval '1 second' where reference = :r").param("r", reference).update();
+        internal(post("/internal/v1/reservations/" + reference + "/extend"), Map.of("until", later.toString()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RESERVATION_EXPIRED"));
+        reservations.expireBatch();
+        internal(post("/internal/v1/reservations/" + reference + "/extend"), Map.of("until", later.toString()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RESERVATION_EXPIRED"));
+        internal(post("/internal/v1/reservations/SO-NOPE-1/extend"), Map.of("until", later.toString())).andExpect(status().isNotFound());
+    }
+
+    private Instant expiresAt(String reference) {
+        return jdbc.sql("select expires_at from reservations where reference = :r").param("r", reference)
+                .query(java.sql.Timestamp.class).single().toInstant();
     }
 
     @Test

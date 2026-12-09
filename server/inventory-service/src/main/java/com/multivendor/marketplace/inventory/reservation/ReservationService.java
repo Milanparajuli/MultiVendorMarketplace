@@ -123,6 +123,37 @@ public class ReservationService {
         });
     }
 
+    /**
+     * Keeps the stock held until {@code until} (a payment is being verified). Only ever later: an earlier time, or
+     * a hold that no longer expires (confirmed), is left as it is. Idempotent.
+     *
+     * @throws BusinessException RESERVATION_EXPIRED if the hold has already ended
+     */
+    public Reservation extend(String reference, Instant until) {
+        return tx.execute(status -> {
+            Reservation reservation = find(reference).orElseThrow(() -> new BusinessException(InventoryErrorCode.RESERVATION_NOT_FOUND));
+            if (!"ACTIVE".equals(reservation.status())) {
+                throw new BusinessException(InventoryErrorCode.RESERVATION_EXPIRED);
+            }
+            Instant now = clock.instant();
+            if (until.isAfter(now.plus(java.time.Duration.ofDays(30)))) {
+                throw BusinessException.invalidField("until", "Max", "must be within 30 days");
+            }
+            int changed = jdbc.sql("""
+                            update reservations set expires_at = :until, updated_at = :now, version = version + 1
+                            where id = :id and status = 'ACTIVE' and expires_at is not null and expires_at < :until and expires_at >= :now""")
+                    .param("until", Timestamp.from(until)).param("now", Timestamp.from(now)).param("id", reservation.id()).update();
+            if (changed == 0 && reservation.expiresAt() != null && reservation.expiresAt().isBefore(now)) {
+                // Past its time but not yet swept: as good as expired.
+                throw new BusinessException(InventoryErrorCode.RESERVATION_EXPIRED);
+            }
+            if (changed > 0) {
+                audit.record("RESERVATION_EXTENDED", "RESERVATION", reservation.id(), Map.of("reference", reference, "until", until.toString()));
+            }
+            return find(reference).orElseThrow();
+        });
+    }
+
     /** Releases held lines (all of them when {@code variantIds} is empty): the order or part of it was cancelled. */
     public Reservation release(String reference, Set<UUID> variantIds, String reason) {
         return settle(reference, variantIds, MovementType.RELEASE, reason);

@@ -276,6 +276,68 @@ class OrderFlowIntegrationTest {
     }
 
     @Test
+    void aReportedBankTransferHoldsTheOrderOnceWhileStaffVerifyIt() throws Exception {
+        UUID address = address(ramToken);
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
+        JsonNode placed = body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "BANK_TRANSFER", "2500.00"))
+                .andExpect(status().isCreated()));
+        UUID orderId = uuid(placed.get("data").get("id"));
+        String number = placed.get("data").get("orderNumber").asString();
+        String hold = "/internal/v1/orders/" + orderId + "/payment-verification";
+        String payments = OrderTestSupport.serviceToken("payment-service", "internal orders.read orders.payment-hold");
+        given(inventory.extend(eq(number), any())).willReturn(ApiResponse.ok((Object) Map.of("reference", number), "ok"));
+
+        // Ten minutes left; the customer reports a transfer: the order waits the verification window (48 hours).
+        jdbc.sql("update customer_orders set payment_due_at = now() + interval '10 minutes' where id = :id").param("id", orderId).update();
+        call(post(hold), OrderTestSupport.serviceToken("payment-service", "internal orders.read"), null).andExpect(status().isForbidden());
+        call(post(hold), payments, null).andExpect(status().isOk());
+        Instant due = paymentDue(orderId);
+        assertThat(due).isBetween(Instant.now().plus(java.time.Duration.ofHours(47)), Instant.now().plus(java.time.Duration.ofHours(49)));
+        // The stock is held as long, plus the grace.
+        org.mockito.ArgumentCaptor<InventoryClient.ExtendRequest> until = org.mockito.ArgumentCaptor.forClass(InventoryClient.ExtendRequest.class);
+        org.mockito.Mockito.verify(inventory).extend(eq(number), until.capture());
+        assertThat(until.getValue().until()).isEqualTo(due.plus(java.time.Duration.ofHours(1)));
+
+        // Once per order: reporting again changes nothing (fake reports cannot hold stock for ever).
+        call(post(hold), payments, null).andExpect(status().isOk());
+        assertThat(paymentDue(orderId)).isEqualTo(due);
+        org.mockito.Mockito.verify(inventory, org.mockito.Mockito.times(1)).extend(eq(number), any());
+        deadlines.runOnce();
+        call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.status").value("PLACED"));
+
+        // Verified: paid. Nothing left to pay afterwards.
+        orderService.paymentsChanged(orderId, new BigDecimal("2500.00"), BigDecimal.ZERO, 1);
+        call(post(hold), payments, null).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_NOT_PAYABLE"));
+
+        // Too late: the deadline has passed, or the stock is no longer held.
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1));
+        JsonNode late = body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "QR", "2500.00")));
+        UUID lateId = uuid(late.get("data").get("id"));
+        jdbc.sql("update customer_orders set payment_due_at = now() - interval '1 second' where id = :id").param("id", lateId).update();
+        call(post("/internal/v1/orders/" + lateId + "/payment-verification"), payments, null)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PAYMENT_DEADLINE_PASSED"));
+        jdbc.sql("update customer_orders set payment_due_at = now() + interval '1 hour' where id = :id").param("id", lateId).update();
+        String lateNumber = late.get("data").get("orderNumber").asString();
+        given(inventory.extend(eq(lateNumber), any())).willThrow(new com.multivendor.marketplace.shared.kernel.error.BusinessException(
+                new com.multivendor.marketplace.shared.kernel.error.SimpleErrorCode("RESERVATION_EXPIRED", org.springframework.http.HttpStatus.CONFLICT,
+                        "The items are no longer held for this order."), "The items are no longer held for this order.", List.of()));
+        call(post("/internal/v1/orders/" + lateId + "/payment-verification"), payments, null)
+                .andExpect(jsonPath("$.code").value("PAYMENT_DEADLINE_PASSED"));
+        assertThat(paymentDue(lateId)).isBefore(Instant.now().plus(java.time.Duration.ofHours(2)));
+
+        // Cash on delivery has no deadline to extend.
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1));
+        UUID cod = uuid(body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "2500.00")))
+                .get("data").get("id"));
+        call(post("/internal/v1/orders/" + cod + "/payment-verification"), payments, null).andExpect(jsonPath("$.code").value("ORDER_NOT_PAYABLE"));
+    }
+
+    private Instant paymentDue(UUID orderId) {
+        return jdbc.sql("select payment_due_at from customer_orders where id = :id").param("id", orderId)
+                .query(java.sql.Timestamp.class).single().toInstant();
+    }
+
+    @Test
     void cartAndCheckoutRefuseWhatCannotBeSold() throws Exception {
         String token = OrderTestSupport.userToken(UUID.randomUUID(), Role.CUSTOMER);
         UUID address = address(token);
