@@ -1,10 +1,11 @@
+import type { LoginEventType } from "@/components/shared/login-event";
 import { type ApiDetail, RequestMethod } from "@/lib/api-request";
 
 export const activityAPI = {
   getLoginEvents: { controllerName: "/admin/devices/login-events", actionName: "ADMIN_LOGIN_EVENTS", requestMethod: RequestMethod.GET },
 } satisfies Record<string, ApiDetail>;
 
-export type LoginEventType = "SIGNED_IN" | "SIGN_IN_FAILED" | "SIGNED_OUT";
+export type { LoginEventType };
 
 export interface LoginEvent {
   id: string;

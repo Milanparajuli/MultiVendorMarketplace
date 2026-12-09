@@ -63,6 +63,7 @@ export const privateRoutePath = {
     orders: "/account/orders",
     order: (id: string) => `/account/orders/${id}`,
     addresses: "/account/addresses",
+    paymentReturn: (provider: "esewa" | "khalti") => `/account/payments/${provider}`,
     notifications: "/account/notifications",
     security: "/account/security",
   },
@@ -72,4 +73,4 @@ export const privateRoutePath = {
 export const AUTH_ROUTES: readonly string[] = [publicRoutePath.login, publicRoutePath.register, publicRoutePath.forgotPassword];
 
 /** Path prefixes that need a session. */
-export const PRIVATE_PREFIXES: readonly string[] = ["/platform", "/admin", "/seller", "/account"];
+export const PRIVATE_PREFIXES: readonly string[] = ["/platform", "/admin", "/seller", "/account", "/cart", "/checkout"];
