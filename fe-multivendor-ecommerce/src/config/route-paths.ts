@@ -10,6 +10,7 @@ export const publicRoutePath = {
   stores: "/stores",
   store: (slug: string) => `/stores/${slug}`,
   cart: "/cart",
+  checkout: "/checkout",
 } as const;
 
 export const privateRoutePath = {
@@ -42,10 +43,27 @@ export const privateRoutePath = {
     manualPayments: "/admin/payments/manual",
     paymentSettings: "/admin/payments/settings",
   },
+  seller: {
+    home: "/seller",
+    apply: "/seller/apply",
+    overview: (v: string) => `/seller/${v}`,
+    orders: (v: string) => `/seller/${v}/orders`,
+    order: (v: string, id: string) => `/seller/${v}/orders/${id}`,
+    products: (v: string) => `/seller/${v}/products`,
+    newProduct: (v: string) => `/seller/${v}/products/new`,
+    product: (v: string, id: string) => `/seller/${v}/products/${id}`,
+    inventory: (v: string) => `/seller/${v}/inventory`,
+    commission: (v: string) => `/seller/${v}/commission`,
+    profile: (v: string) => `/seller/${v}/profile`,
+    payouts: (v: string) => `/seller/${v}/payouts`,
+    team: (v: string) => `/seller/${v}/team`,
+  },
   account: {
     overview: "/account",
     orders: "/account/orders",
     order: (id: string) => `/account/orders/${id}`,
+    addresses: "/account/addresses",
+    notifications: "/account/notifications",
     security: "/account/security",
   },
 } as const;

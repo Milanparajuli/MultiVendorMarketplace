@@ -1,3 +1,5 @@
+import type { StoreStatus } from "@/components/shared/store-status";
+
 export interface Category {
   id: string;
   parentId: string | null;
@@ -16,7 +18,7 @@ export interface LabelledCategory extends Category {
   label: string;
 }
 
-export type StoreStatus = "PENDING_REVIEW" | "NEEDS_INFO" | "REJECTED" | "ACTIVE" | "SUSPENDED" | "TERMINATED";
+export type { StoreStatus };
 
 export interface StoreSummary {
   id: string;

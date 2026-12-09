@@ -1,23 +1,16 @@
+import { labelCategories } from "@/lib/catalog/categories";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api-request";
 import type { Category, CommissionRange, LabelledCategory, StoreDetail, StoreStatus, StoreSummary } from "../_schema/admin-shared.schema";
 import { adminSharedAPI } from "./admin-shared.api";
 
-function labelled(categories: Category[]): LabelledCategory[] {
-  const byId = new Map(categories.map((c) => [c.id, c]));
-  const label = (c: Category): string => {
-    const parent = c.parentId ? byId.get(c.parentId) : undefined;
-    return parent ? `${label(parent)} › ${c.name}` : c.name;
-  };
-  return [...categories].sort((a, b) => a.path.localeCompare(b.path)).map((c) => ({ ...c, label: label(c) }));
-}
 
 /** Parents before their children, each with its full name. */
 export const useCategories = () =>
   useQuery({
     queryKey: [adminSharedAPI.getCategories.actionName],
     queryFn: () => apiRequest<Category[]>({ apiDetails: adminSharedAPI.getCategories }),
-    select: (res) => labelled(res.data),
+    select: (res): LabelledCategory[] => labelCategories(res.data),
   });
 
 export interface StoreListParams {
