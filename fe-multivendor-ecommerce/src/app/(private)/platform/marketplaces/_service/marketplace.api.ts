@@ -22,4 +22,10 @@ export const marketplaceAPI = {
   addDomain: { controllerName: `${one}/domains`, actionName: "PLATFORM_TENANT_DOMAIN_ADD", requestMethod: RequestMethod.POST },
   verifyDomain: { controllerName: `${one}/domains/{host}/verify`, actionName: "PLATFORM_TENANT_DOMAIN_VERIFY", requestMethod: RequestMethod.POST },
   removeDomain: { controllerName: `${one}/domains/{host}`, actionName: "PLATFORM_TENANT_DOMAIN_REMOVE", requestMethod: RequestMethod.DELETE },
+  getJobs: { controllerName: `${one}/jobs`, actionName: "PLATFORM_TENANT_JOBS", requestMethod: RequestMethod.GET },
+  setSchedule: { controllerName: `${one}/jobs/{jobKey}/schedule`, actionName: "PLATFORM_TENANT_JOB_SCHEDULE", requestMethod: RequestMethod.PUT },
+  clearSchedule: { controllerName: `${one}/jobs/{jobKey}/schedule`, actionName: "PLATFORM_TENANT_JOB_SCHEDULE_CLEAR", requestMethod: RequestMethod.DELETE },
+  pauseJob: { controllerName: `${one}/jobs/{jobKey}/pause`, actionName: "PLATFORM_TENANT_JOB_PAUSE", requestMethod: RequestMethod.PUT },
+  resumeJob: { controllerName: `${one}/jobs/{jobKey}/pause`, actionName: "PLATFORM_TENANT_JOB_RESUME", requestMethod: RequestMethod.DELETE },
+  runJob: { controllerName: `${one}/jobs/{jobKey}/runs`, actionName: "PLATFORM_TENANT_JOB_RUN", requestMethod: RequestMethod.POST },
 } satisfies Record<string, ApiDetail>;

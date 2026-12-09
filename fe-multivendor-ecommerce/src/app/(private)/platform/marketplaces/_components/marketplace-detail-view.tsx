@@ -18,6 +18,7 @@ import { useCatalogue, usePlans } from "../../_service/platform.query";
 import { useTenant } from "../_service/marketplace.query";
 import { ChangePlanDialog } from "./change-plan-dialog";
 import { DomainsPanel } from "./domains-panel";
+import { JobsPanel } from "./jobs-panel";
 import { FeaturesPanel, LimitsPanel, SettingsPanel } from "./entitlement-panels";
 import { LifecycleActions } from "./lifecycle-actions";
 import { ProfileDialog } from "./profile-dialog";
@@ -101,12 +102,14 @@ export function MarketplaceDetailView({ tenantId }: { tenantId: string }) {
           <TabsTrigger value="limits">Limits</TabsTrigger>
           <TabsTrigger value="rules">Business rules</TabsTrigger>
           <TabsTrigger value="domains">Domains</TabsTrigger>
+          <TabsTrigger value="jobs">Jobs</TabsTrigger>
         </TabsList>
         <div className="rounded-2xl border bg-card p-5 shadow-sm">
           <TabsContent value="features"><FeaturesPanel tenant={t} catalogue={catalogue.data} plan={plan} /></TabsContent>
           <TabsContent value="limits"><LimitsPanel tenant={t} catalogue={catalogue.data} plan={plan} /></TabsContent>
           <TabsContent value="rules"><SettingsPanel tenant={t} catalogue={catalogue.data} plan={plan} /></TabsContent>
           <TabsContent value="domains"><DomainsPanel tenant={t} /></TabsContent>
+          <TabsContent value="jobs"><JobsPanel tenantId={t.id} /></TabsContent>
         </div>
       </Tabs>
     </>
