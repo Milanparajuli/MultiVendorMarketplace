@@ -16,7 +16,12 @@ public enum AuthErrorCode implements ErrorCode {
     CURRENT_PASSWORD_INCORRECT(HttpStatus.UNPROCESSABLE_CONTENT, "The current password is incorrect."),
     PASSWORD_UNCHANGED(HttpStatus.UNPROCESSABLE_CONTENT, "The new password must be different from the current one."),
     ROLE_NOT_ASSIGNABLE(HttpStatus.UNPROCESSABLE_CONTENT, "This role cannot be assigned here."),
-    SELF_MODIFICATION_FORBIDDEN(HttpStatus.UNPROCESSABLE_CONTENT, "You cannot change your own status or roles.");
+    SELF_MODIFICATION_FORBIDDEN(HttpStatus.UNPROCESSABLE_CONTENT, "You cannot change your own status or roles."),
+    EMAIL_ALREADY_VERIFIED(HttpStatus.CONFLICT, "Your email address is already verified."),
+    CODE_RECENTLY_SENT(HttpStatus.TOO_MANY_REQUESTS, "A code was sent less than a minute ago. Please check your email or wait a moment."),
+    CODE_SEND_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "Too many codes were requested. Please try again in an hour."),
+    CODE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "The code is wrong or has expired."),
+    CODE_ATTEMPTS_EXCEEDED(HttpStatus.UNPROCESSABLE_CONTENT, "Too many wrong codes. Please request a new code.");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

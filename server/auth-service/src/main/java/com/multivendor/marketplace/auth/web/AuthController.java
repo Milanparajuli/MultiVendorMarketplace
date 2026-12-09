@@ -27,14 +27,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final com.multivendor.marketplace.auth.user.AccountCodes accountCodes;
 
-    /** Create a customer account and sign in. Returns an access token (15 minutes) and a refresh token. Public. */
+    /**
+     * Create a customer account and sign in. Returns an access token (15 minutes) and a refresh token. A code to confirm
+     * the email address is sent to it (see /email-verification/confirm). Public.
+     */
     @PostMapping("/register")
     @SecurityRequirements
     @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest body, HttpServletRequest request) {
         AuthTokens tokens = authService.register(body.email(), body.phone(), body.fullName(), body.password(), ClientInfo.from(request));
-        return tokenResponse(HttpStatus.CREATED, tokens, "Account created.");
+        accountCodes.sendVerificationQuietly(tokens.user().getId());
+        return tokenResponse(HttpStatus.CREATED, tokens, "Account created. We sent a code to your email to confirm it.");
     }
 
     /** Sign in with email and password. Five wrong passwords lock the account for 15 minutes; the gateway also rate-limits this endpoint per IP. Public. */

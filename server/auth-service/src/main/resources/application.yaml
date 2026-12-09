@@ -62,6 +62,7 @@ mvm:
     service-token-ttl: 10m
     max-failed-logins: 5
     lockout-duration: 15m
+    communication-url: ${COMMUNICATION_URL}
     bootstrap-admin:
       email: ${BOOTSTRAP_ADMIN_EMAIL:}
       password: ${BOOTSTRAP_ADMIN_PASSWORD:}
@@ -96,13 +97,16 @@ mvm:
         secret: ${TENANT_SERVICE_CLIENT_SECRET}
         scopes: [ internal, events.deliver ]
       # Resolves the marketplace of each request from its host name or header.
+      communication-service:
+        secret: ${COMMUNICATION_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, auth.users.read, vendor.read, devices.push-tokens, tenant.read, tenant.provisioning ]
       gateway-service:
         secret: ${GATEWAY_SERVICE_CLIENT_SECRET}
         scopes: [ internal, tenant.read ]
       # auth-service itself, to deliver its own events (it fetches its token from itself like any service).
       auth-service:
         secret: ${AUTH_SERVICE_CLIENT_SECRET}
-        scopes: [ internal, events.deliver, tenant.read, tenant.provisioning ]
+        scopes: [ internal, events.deliver, tenant.read, tenant.provisioning, communication.codes ]
   internal-client:
     token-uri: ${AUTH_URL}/internal/v1/auth/service-token
     client-id: auth-service
@@ -114,8 +118,10 @@ mvm:
       auth.sign-in-failed: [ device-service ]
       auth.session-refreshed: [ device-service ]
       auth.signed-out: [ device-service ]
+      auth.password-changed: [ communication-service ]
     endpoints:
       device-service: ${DEVICE_URL}
+      communication-service: ${COMMUNICATION_URL}
 
 management:
   endpoints:

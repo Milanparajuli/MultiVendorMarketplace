@@ -4,6 +4,7 @@ SUPPORT_EMAIL: support@himalbazaar.test
 AUTH_URL: http://localhost:1
 TENANT_URL: http://localhost:1
 DEVICE_URL: http://localhost:1
+COMMUNICATION_URL: http://localhost:1
 mvm:
   auth:
     service-clients:
@@ -21,6 +22,8 @@ mvm:
         secret: test-scheduler-service-secret-0123456789abcdef
       tenant-service:
         secret: test-tenant-service-secret-0123456789abcdef
+      communication-service:
+        secret: test-communication-service-secret-0123456789abcdef
       gateway-service:
         secret: test-gateway-service-secret-0123456789abcdef
       auth-service:

@@ -17,6 +17,8 @@ public class AuthEvents {
     public static final String SIGN_IN_FAILED = "auth.sign-in-failed";
     public static final String SESSION_REFRESHED = "auth.session-refreshed";
     public static final String SIGNED_OUT = "auth.signed-out";
+    /** For communication-service: warn the account holder (RESET with an emailed code, or CHANGED while signed in). */
+    public static final String PASSWORD_CHANGED = "auth.password-changed";
 
     private final OutboxPublisher outbox;
 
@@ -48,6 +50,13 @@ public class AuthEvents {
      * @param method  PASSWORD, REGISTRATION or REFRESH
      * @param reason  why a sign-in failed (INVALID_CREDENTIALS, ACCOUNT_LOCKED, ACCOUNT_DISABLED) or a session ended
      */
+    public void passwordChanged(UUID userId, String how) {
+        outbox.publish(PASSWORD_CHANGED, userId, new PasswordChanged(userId, how));
+    }
+
+    public record PasswordChanged(UUID userId, String how) {
+    }
+
     public record SignInActivity(UUID userId, UUID sessionId, String method, String reason, String deviceId, String deviceName,
                                  String platform, String appVersion, String ipAddress, String userAgent) {
     }

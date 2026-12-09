@@ -34,6 +34,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final AuditTrail audit;
     private final Clock clock;
+    private final com.multivendor.marketplace.auth.authentication.AuthEvents events;
 
     @Transactional(readOnly = true)
     public User get(UUID id) {
@@ -71,6 +72,7 @@ public class UserService {
         user.changePassword(passwordEncoder.encode(newPassword), now);
         refreshTokens.revokeAllForUser(userId, RevocationReason.PASSWORD_CHANGED, now);
         audit.record("PASSWORD_CHANGED", "USER", userId, Map.of());
+        events.passwordChanged(userId, "CHANGED");
     }
 
     // ---- administration -------------------------------------------------------------------------------

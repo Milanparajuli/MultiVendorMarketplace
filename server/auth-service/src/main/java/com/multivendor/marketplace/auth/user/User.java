@@ -56,6 +56,9 @@ public class User extends BaseEntity {
     @Column(name = "password_changed_at", nullable = false)
     private Instant passwordChangedAt;
 
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
     @Getter(AccessLevel.NONE)
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
@@ -111,6 +114,17 @@ public class User extends BaseEntity {
         passwordChangedAt = now;
         failedLoginAttempts = 0;
         lockedUntil = null;
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerifiedAt != null;
+    }
+
+    /** A code sent to the address was entered. Verifying again keeps the first time. */
+    public void markEmailVerified(Instant now) {
+        if (emailVerifiedAt == null) {
+            emailVerifiedAt = now;
+        }
     }
 
     /** Re-hashes with the current algorithm after a successful login when the stored hash is outdated. */

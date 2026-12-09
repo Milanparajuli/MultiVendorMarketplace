@@ -13,6 +13,7 @@
                  typeHandler="com.multivendor.marketplace.shared.persistence.mybatis.StringListTypeHandler"/>
             <arg name="lastLoginAt" column="last_login_at" javaType="java.time.Instant"/>
             <arg name="createdAt" column="created_at" javaType="java.time.Instant"/>
+            <arg name="emailVerifiedAt" column="email_verified_at" javaType="java.time.Instant"/>
         </constructor>
     </resultMap>
 
@@ -29,7 +30,7 @@
     </sql>
 
     <select id="search" resultMap="userRow">
-        select u.id, u.email, u.phone, u.full_name, u.status, u.last_login_at, u.created_at,
+        select u.id, u.email, u.phone, u.full_name, u.status, u.last_login_at, u.created_at, u.email_verified_at,
                coalesce((select array_agg(r.role order by r.role) from user_roles r where r.user_id = u.id),
                         '{}'::varchar[]) as roles
         from users u

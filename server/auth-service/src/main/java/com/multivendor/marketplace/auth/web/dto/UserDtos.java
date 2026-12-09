@@ -72,16 +72,17 @@ public final class UserDtos {
             UserStatus status,
             List<Role> roles,
             Instant lastLoginAt,
-            Instant createdAt) {
+            Instant createdAt,
+            boolean emailVerified) {
 
         public static UserResponse from(User user) {
             return new UserResponse(user.getId(), user.getEmail(), user.getPhone(), user.getFullName(), user.getStatus(),
-                    user.getRoles().stream().sorted().toList(), user.getLastLoginAt(), user.getCreatedAt());
+                    user.getRoles().stream().sorted().toList(), user.getLastLoginAt(), user.getCreatedAt(), user.isEmailVerified());
         }
 
         public static UserResponse from(UserRow row) {
             return new UserResponse(row.id(), row.email(), row.phone(), row.fullName(), row.status(),
-                    row.roles().stream().map(Role::valueOf).sorted().toList(), row.lastLoginAt(), row.createdAt());
+                    row.roles().stream().map(Role::valueOf).sorted().toList(), row.lastLoginAt(), row.createdAt(), row.emailVerifiedAt() != null);
         }
     }
 }
