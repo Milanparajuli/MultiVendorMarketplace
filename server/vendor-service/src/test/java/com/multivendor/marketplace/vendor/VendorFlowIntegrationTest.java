@@ -52,6 +52,10 @@ class VendorFlowIntegrationTest {
     @Autowired
     MockMvc mvc;
     @Autowired
+    com.multivendor.marketplace.common.test.TestTenant testTenant;
+    @Autowired
+    com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+    @Autowired
     JsonMapper json;
     @Autowired
     JdbcClient jdbc;
@@ -74,6 +78,12 @@ class VendorFlowIntegrationTest {
             assertThat(body.get("status").asBoolean()).isEqualTo(success);
             assertThat(body.get("code").asString()).isEqualTo(code);
         };
+    }
+
+    @Test
+    void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
+        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+                VendorTestSupport.serviceToken("tenant-service", "internal events.deliver"), "vendors");
     }
 
     @Test
@@ -226,6 +236,32 @@ class VendorFlowIntegrationTest {
         send(delete("/api/v1/vendors/" + vendorId + "/members/" + memberId), null, gita).andExpect(status().isOk());
         verify(auth).revokeRole(pema, Role.VENDOR_STAFF);
         send(get("/api/v1/vendors/" + vendorId), null, pema).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void thePlanDecidesWhoMayOpenStoresAndHowMany() throws Exception {
+        var single = com.multivendor.marketplace.common.tenant.Feature.MULTI_VENDOR;
+        testTenant.without(single, com.multivendor.marketplace.common.tenant.Feature.VENDOR_STAFF);
+        // A single-seller marketplace: customers cannot apply; only its administrators open the store.
+        send(post("/api/v1/vendors"), applyBody("Solo Shop " + UUID.randomUUID().toString().substring(0, 8), "2026-11"), UUID.randomUUID())
+                .andExpect(status().isForbidden()).andExpect(envelope(false, "FEATURE_NOT_IN_PLAN"));
+        UUID admin = UUID.randomUUID();
+        send(post("/api/v1/vendors"), applyBody("House Store " + UUID.randomUUID().toString().substring(0, 8), "2026-11"), admin, Role.CUSTOMER, Role.ADMIN)
+                .andExpect(status().isCreated());
+        send(post("/api/v1/vendors/" + UUID.randomUUID() + "/members"), Map.of("email", "x@example.com", "permissions", List.of()), admin)
+                .andExpect(status().isForbidden()).andExpect(envelope(false, "FEATURE_NOT_IN_PLAN"));
+
+        // The store limit: a rejected application gives its place back.
+        testTenant.reset();
+        var stores = com.multivendor.marketplace.common.tenant.Quota.MAX_VENDORS;
+        testTenant.limit(stores, quotas.used(stores));
+        send(post("/api/v1/vendors"), applyBody("Too Many " + UUID.randomUUID().toString().substring(0, 8), "2026-11"), UUID.randomUUID())
+                .andExpect(status().isUnprocessableContent()).andExpect(envelope(false, "QUOTA_EXCEEDED"));
+        testTenant.limit(stores, quotas.used(stores) + 1);
+        String vendorId = apply(UUID.randomUUID(), "Just Fits " + UUID.randomUUID().toString().substring(0, 8));
+        send(post("/api/v1/admin/vendors/" + vendorId + "/review"), Map.of("decision", "REJECT", "reason", "Not a fit."),
+                UUID.randomUUID(), Role.MODERATOR).andExpect(status().isOk());
+        apply(UUID.randomUUID(), "Next In Line " + UUID.randomUUID().toString().substring(0, 8));
     }
 
     @Test

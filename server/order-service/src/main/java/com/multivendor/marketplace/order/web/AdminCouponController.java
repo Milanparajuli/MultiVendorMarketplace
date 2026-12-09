@@ -25,6 +25,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/coupons")
 @PreAuthorize("hasRole('ADMIN')")
+@com.multivendor.marketplace.common.tenant.RequiresFeature(com.multivendor.marketplace.common.tenant.Feature.COUPONS)
 @RequiredArgsConstructor
 public class AdminCouponController {
 

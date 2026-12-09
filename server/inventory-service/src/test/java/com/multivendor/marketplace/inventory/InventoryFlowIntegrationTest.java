@@ -70,6 +70,12 @@ class InventoryFlowIntegrationTest {
     }
 
     @Test
+    void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
+        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+                InventoryTestSupport.serviceToken("tenant-service", "internal events.deliver"), "stock_items");
+    }
+
+    @Test
     void earbudsFollowTheGuideTable() throws Exception {
         UUID earbuds = newVariant("TN-EARBUDS");
         move(earbuds, "RESTOCK", 50, null).andExpect(jsonPath("$.data.available").value(50));

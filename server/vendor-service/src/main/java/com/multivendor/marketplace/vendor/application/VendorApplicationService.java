@@ -49,10 +49,16 @@ public class VendorApplicationService {
     private final Clock clock;
     private final TransactionTemplate tx;
 
+    private final com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements;
+    private final com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+
     public VendorApplicationService(VendorRepository vendors, VendorMemberRepository members,
                                     AgreementAcceptanceRepository agreements, VendorStatusChangeRepository history,
                                     VendorAccess access, AuthClient auth, VendorProperties properties,
-                                    AuditTrail audit, VendorEvents events, Clock clock, PlatformTransactionManager transactionManager) {
+                                    AuditTrail audit, VendorEvents events, Clock clock, PlatformTransactionManager transactionManager,
+                                    com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements, com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas) {
+        this.entitlements = entitlements;
+        this.quotas = quotas;
         this.vendors = vendors;
         this.members = members;
         this.agreements = agreements;
@@ -69,6 +75,10 @@ public class VendorApplicationService {
     /** Submits a vendor application. The applicant becomes the vendor's owner member. */
     public Vendor apply(Vendor.ApplicationDetails details, String agreementVersion, String clientIp) {
         UUID userId = CurrentUser.require().id();
+        // Without MULTI_VENDOR the marketplace sells only through stores its own administrators open.
+        if (!entitlements.has(com.multivendor.marketplace.common.tenant.Feature.MULTI_VENDOR) && !CurrentUser.require().hasRole(com.multivendor.marketplace.common.security.Role.ADMIN)) {
+            throw new BusinessException(com.multivendor.marketplace.common.tenant.TenantErrorCode.FEATURE_NOT_IN_PLAN);
+        }
         if (!properties.agreementVersion().equals(agreementVersion)) {
             throw new BusinessException(VendorErrorCode.AGREEMENT_VERSION_OUTDATED,
                     "Please accept the current vendor agreement (version " + properties.agreementVersion() + ")");
@@ -80,6 +90,7 @@ public class VendorApplicationService {
             if (vendors.existsByOwnerUserIdAndStatusIn(userId, LIVE)) {
                 throw new BusinessException(VendorErrorCode.APPLICATION_ALREADY_EXISTS);
             }
+            quotas.claim(com.multivendor.marketplace.common.tenant.Quota.MAX_VENDORS);
             Instant now = clock.instant();
             Vendor vendor = vendors.save(new Vendor(userId, uniqueSlug(details.businessName()), details, now));
             members.save(VendorMember.owner(vendor.getId(), userId, user.email()));

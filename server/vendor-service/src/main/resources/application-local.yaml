@@ -5,6 +5,7 @@ VENDOR_DB_URL: jdbc:postgresql://localhost:5433/mvm_vendor
 JWT_ISSUER: mvm-auth
 SUPPORT_EMAIL: acc@xyz.com
 AUTH_URL: http://localhost:8081
+TENANT_URL: http://localhost:8089
 CATALOG_URL: http://localhost:8083
 
 management:

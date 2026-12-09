@@ -33,6 +33,7 @@ import java.util.UUID;
 @Validated
 @RestController
 @RequestMapping("/api/v1/devices")
+@com.multivendor.marketplace.common.tenant.RequiresFeature(com.multivendor.marketplace.common.tenant.Feature.DEVICE_MANAGEMENT)
 @RequiredArgsConstructor
 public class DeviceController {
 

@@ -7,4 +7,15 @@ public enum PaymentMethod {
     public boolean prepaid() {
         return this != CASH_ON_DELIVERY;
     }
+
+    /** The plan feature that offers this method; QR payments are Fonepay QR. */
+    public com.multivendor.marketplace.common.tenant.Feature feature() {
+        return switch (this) {
+            case ESEWA -> com.multivendor.marketplace.common.tenant.Feature.PAYMENT_ESEWA;
+            case KHALTI -> com.multivendor.marketplace.common.tenant.Feature.PAYMENT_KHALTI;
+            case BANK_TRANSFER -> com.multivendor.marketplace.common.tenant.Feature.PAYMENT_BANK_TRANSFER;
+            case QR -> com.multivendor.marketplace.common.tenant.Feature.PAYMENT_FONEPAY;
+            case CASH_ON_DELIVERY -> com.multivendor.marketplace.common.tenant.Feature.CASH_ON_DELIVERY;
+        };
+    }
 }

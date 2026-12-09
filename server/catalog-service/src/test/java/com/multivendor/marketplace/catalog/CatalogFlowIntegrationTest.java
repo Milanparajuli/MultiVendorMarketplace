@@ -49,6 +49,10 @@ class CatalogFlowIntegrationTest {
     @Autowired
     MockMvc mvc;
     @Autowired
+    com.multivendor.marketplace.common.test.TestTenant testTenant;
+    @Autowired
+    com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+    @Autowired
     JsonMapper json;
     @Autowired
     JdbcClient jdbc;
@@ -70,6 +74,12 @@ class CatalogFlowIntegrationTest {
         gitaToken = CatalogTestSupport.userToken(gita, Role.CUSTOMER, Role.VENDOR_OWNER);
         given(access.require(any(), any())).willAnswer(inv -> CurrentUser.require().id());
         given(access.requireActive(any(), any())).willAnswer(inv -> CurrentUser.require().id());
+    }
+
+    @Test
+    void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
+        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+                CatalogTestSupport.serviceToken("tenant-service", "internal events.deliver"), "products");
     }
 
     @Test
@@ -263,6 +273,21 @@ class CatalogFlowIntegrationTest {
 
         mvc.perform(get("/api/v1/products").param("sort", "newest").param("cursor", "bm9wZQ"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("cursor"));
+    }
+
+    @Test
+    void thePlansProductLimitCountsCreatedProductsAndDeletedDraftsGiveTheirPlaceBack() throws Exception {
+        UUID category = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
+                Map.of("name", "Limits " + suffix(), "commissionRateBps", 1000, "returnWindowDays", 7)));
+        var limit = com.multivendor.marketplace.common.tenant.Quota.MAX_PRODUCTS;
+        testTenant.limit(limit, quotas.used(limit) + 1);
+        UUID first = id(call(post(products()), gitaToken, bowl(category, "Lamp", List.of(variant("LM-" + suffix(), "One", "100")))));
+        call(post(products()), gitaToken, bowl(category, "Lamp 2", List.of(variant("LM-" + suffix(), "One", "100"))))
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("QUOTA_EXCEEDED"));
+        call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(products() + "/" + first), gitaToken, null)
+                .andExpect(status().isOk());
+        call(post(products()), gitaToken, bowl(category, "Lamp 3", List.of(variant("LM-" + suffix(), "One", "100"))))
+                .andExpect(status().isCreated());
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------

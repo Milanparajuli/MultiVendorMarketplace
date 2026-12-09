@@ -32,7 +32,11 @@ public class Pricing {
     private final CouponService coupons;
     private final OrderProperties properties;
 
-    public Pricing(CatalogClient catalog, InventoryClient inventory, CouponService coupons, OrderProperties properties) {
+    private final com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements;
+
+    public Pricing(CatalogClient catalog, InventoryClient inventory, CouponService coupons, OrderProperties properties,
+                   com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements) {
+        this.entitlements = entitlements;
         this.catalog = catalog;
         this.inventory = inventory;
         this.coupons = coupons;
@@ -64,6 +68,9 @@ public class Pricing {
 
         CouponService.Applied coupon = null;
         BigDecimal discount = BigDecimal.ZERO.setScale(2);
+        if (couponCode != null && !couponCode.isBlank()) {
+            entitlements.require(com.multivendor.marketplace.common.tenant.Feature.COUPONS);
+        }
         if (couponCode != null && !couponCode.isBlank() && subtotal.signum() > 0) {
             coupon = coupons.check(couponCode, customerId, subtotal);
             discount = coupon.discount();

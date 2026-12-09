@@ -41,6 +41,7 @@ public class VendorTeamController {
     }
 
     /** Add a registered user as staff with chosen permissions (not owner-only ones). Needs MANAGE_STAFF. */
+    @com.multivendor.marketplace.common.tenant.RequiresFeature(com.multivendor.marketplace.common.tenant.Feature.VENDOR_STAFF)
     @PostMapping("/members")
     @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<ApiResponse<MemberResponse>> addMember(@PathVariable UUID vendorId, @Valid @RequestBody AddMemberRequest body) {

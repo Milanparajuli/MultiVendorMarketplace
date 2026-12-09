@@ -34,6 +34,7 @@ import java.util.UUID;
  * service exactly like real ones (signature, issuer, audience, expiry, token type).
  */
 @TestConfiguration(proxyBeanMethods = false)
+@org.springframework.context.annotation.Import(com.multivendor.marketplace.common.test.TenantTestConfiguration.class)
 public class InventoryTestSupport {
 
     static final KeyPair KEYS = generate();
@@ -60,6 +61,7 @@ public class InventoryTestSupport {
                 .audience(List.of("mvm-api")).issuedAt(now).expiresAt(now.plusSeconds(600))
                 .claim(TokenClaims.TOKEN_TYPE, TokenClaims.TYPE_USER)
                 .claim(TokenClaims.ROLES, Arrays.stream(roles).map(Role::name).toList())
+                .claim("tid", com.multivendor.marketplace.common.test.TestTenant.KEY)
                 .build();
         return encode(claims);
     }

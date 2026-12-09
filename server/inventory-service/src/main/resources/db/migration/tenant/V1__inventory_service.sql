@@ -1,7 +1,5 @@
--- Inventory service schema (guide chapter 5). Three numbers per variant: physical, reserved, and
--- available = physical - reserved, which is never stored so it can never disagree with the other two.
-create extension if not exists pg_trgm;
-
+-- inventory-service: per-marketplace tables. Runs once in every tenant schema (t_<id>), with only that schema on the
+-- search path: name objects from extensions with their schema (public.gin_trgm_ops).
 create table stock_items (
     variant_id          uuid primary key,
     product_id          uuid        not null,
@@ -21,7 +19,7 @@ create table stock_items (
 
 create index ix_stock_items_vendor on stock_items (vendor_id, sku);
 create index ix_stock_items_vendor_low on stock_items (vendor_id) where physical - reserved <= low_stock_threshold;
-create index ix_stock_items_sku_trgm on stock_items using gin (lower(sku) gin_trgm_ops);
+create index ix_stock_items_sku_trgm on stock_items using gin (lower(sku) public.gin_trgm_ops);
 
 -- Every change has a recorded cause (guide 5.5). Never changed once written.
 create table stock_movements (
@@ -97,34 +95,10 @@ create trigger trg_stock_movements_append_only
     before update or delete on stock_movements
     for each statement execute function forbid_append_only_change();
 
--- Events: outbox (published) and inbox (received, for de-duplication).
-create table outbox_events (
-    id           uuid primary key,
-    event_type   varchar(100) not null,
-    aggregate_id varchar(100) not null,
-    payload      jsonb        not null,
-    occurred_at  timestamptz  not null
+-- Plan limits counted at the write they limit (common-data QuotaCounter).
+create table quota_usage (
+    quota  varchar(40) not null,
+    period varchar(7)  not null check (period = 'all' or period ~ '^[0-9]{4}-[0-9]{2}$'),
+    used   bigint      not null check (used >= 0),
+    primary key (quota, period)
 );
-
-create table outbox_deliveries (
-    event_id        uuid        not null references outbox_events (id) on delete cascade,
-    subscriber      varchar(60) not null,
-    attempts        integer     not null default 0 check (attempts >= 0),
-    next_attempt_at timestamptz not null,
-    lease_until     timestamptz,
-    delivered_at    timestamptz,
-    last_error      varchar(500),
-    primary key (event_id, subscriber)
-);
-
-create index ix_outbox_deliveries_due on outbox_deliveries (next_attempt_at) where delivered_at is null;
-create index ix_outbox_events_occurred on outbox_events (occurred_at);
-
-create table inbox_events (
-    id          uuid primary key,
-    event_type  varchar(100) not null,
-    source      varchar(60)  not null,
-    received_at timestamptz  not null
-);
-
-create index ix_inbox_events_received on inbox_events (received_at);

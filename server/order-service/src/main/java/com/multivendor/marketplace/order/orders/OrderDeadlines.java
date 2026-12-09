@@ -45,12 +45,11 @@ public class OrderDeadlines {
 
     @Scheduled(fixedDelayString = "${mvm.order.deadline-check-interval:PT1M}", initialDelayString = "${mvm.order.deadline-initial-delay:PT30S}")
     public void run() {
-        try {
-            runOnce();
-        } catch (RuntimeException ex) {
-            log.warn("Order deadline check failed; will retry", ex);
-        }
+        tenantSchemas.forEachTenant(tenant -> runOnce());
     }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.multivendor.marketplace.common.data.tenant.TenantSchemas tenantSchemas;
 
     /** @return how many orders and vendor parts were cancelled */
     public int runOnce() {

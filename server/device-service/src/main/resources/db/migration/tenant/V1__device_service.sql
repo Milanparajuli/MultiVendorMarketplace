@@ -1,3 +1,5 @@
+-- device-service: per-marketplace tables. Runs once in every tenant schema (t_<id>), with only that schema on the
+-- search path: name objects from extensions with their schema (public.gin_trgm_ops).
 -- Device service schema: the devices each user signs in from, and the sign-in history (success and failure).
 -- Fed by auth-service events; rows are keyed so that a repeated or late event changes nothing.
 
@@ -76,11 +78,10 @@ create trigger trg_login_events_append_only
     before update or delete on login_events
     for each statement execute function forbid_append_only_change();
 
-create table inbox_events (
-    id          uuid primary key,
-    event_type  varchar(100) not null,
-    source      varchar(60)  not null,
-    received_at timestamptz  not null
+-- Plan limits counted at the write they limit (common-data QuotaCounter).
+create table quota_usage (
+    quota  varchar(40) not null,
+    period varchar(7)  not null check (period = 'all' or period ~ '^[0-9]{4}-[0-9]{2}$'),
+    used   bigint      not null check (used >= 0),
+    primary key (quota, period)
 );
-
-create index ix_inbox_events_received on inbox_events (received_at);

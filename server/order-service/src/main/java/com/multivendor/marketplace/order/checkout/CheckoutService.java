@@ -57,9 +57,15 @@ public class CheckoutService {
     private final Clock clock;
     private final TransactionTemplate tx;
 
+    private final com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements;
+    private final com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+
     public CheckoutService(CartService cart, AddressService addresses, Pricing pricing, InventoryClient inventory,
                            CustomerOrderRepository orders, CouponService coupons, OrderWorkflow workflow, OrderEvents events,
-                           OrderProperties properties, Clock clock, PlatformTransactionManager transactionManager) {
+                           OrderProperties properties, Clock clock, PlatformTransactionManager transactionManager,
+                           com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements, com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas) {
+        this.entitlements = entitlements;
+        this.quotas = quotas;
         this.cart = cart;
         this.addresses = addresses;
         this.pricing = pricing;
@@ -88,6 +94,8 @@ public class CheckoutService {
         if (existing.isPresent()) {
             return new Placed(existing.get().getId(), false);
         }
+        // The marketplace's plan decides which payment methods it offers.
+        entitlements.require(method.feature());
         Address address = addresses.own(addressId, customerId);
         List<CartService.CartLine> lines = cart.lines(customerId);
         if (lines.isEmpty()) {
@@ -121,6 +129,7 @@ public class CheckoutService {
                 CustomerOrder order = new CustomerOrder(number, customerId, checkoutId, method, address, quote.priced(),
                         quote.deliveryCharge(), quote.coupon() == null ? null : quote.coupon().couponId(),
                         quote.coupon() == null ? null : quote.coupon().code(), now, paymentDue, now.plus(properties.acceptanceWindow()));
+                quotas.claim(com.multivendor.marketplace.common.tenant.Quota.ORDERS_PER_MONTH);
                 orders.saveAndFlush(order);
                 if (quote.coupon() != null) {
                     coupons.redeem(quote.coupon().couponId(), customerId, order.getId(), quote.subtotal(), quote.discount());

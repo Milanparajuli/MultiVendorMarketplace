@@ -38,6 +38,13 @@ class ApiDocsTest {
         doc.path("paths").forEach(item -> item.forEach(op ->
                 assertThat(op.at("/responses/500/content/application~1json/schema/$ref").asString())
                         .isEqualTo("#/components/schemas/ApiErrorResponse")));
+        // Every operation takes the marketplace header; plan-gated ones name their feature and the codes.
+        doc.path("paths").forEach(item -> item.forEach(op -> assertThat(op.path("parameters").findValuesAsString("name")).contains("X-Tenant")));
+        JsonNode coupons = doc.at("/paths/~1api~1v1~1admin~1coupons/get");
+        assertThat(coupons.path("x-plan-feature").asString()).isEqualTo("COUPONS");
+        assertThat(coupons.path("description").asString()).contains("FEATURE_NOT_IN_PLAN");
+        assertThat(coupons.at("/responses/403/description").asString()).contains("TENANT_MISMATCH", "FEATURE_NOT_IN_PLAN");
+        assertThat(doc.at("/info/description").asString()).contains("X-Tenant", "QUOTA_EXCEEDED");
     }
 
     @Test

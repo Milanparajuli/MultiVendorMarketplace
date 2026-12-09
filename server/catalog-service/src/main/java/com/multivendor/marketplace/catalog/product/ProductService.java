@@ -55,9 +55,13 @@ public class ProductService {
     private final TransactionTemplate tx;
     private final SecureRandom random = new SecureRandom();
 
+    private final com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+
     public ProductService(ProductRepository products, ProductVariantRepository variants, ProductStatusChangeRepository history,
                           CategoryService categories, ContentScreen screen, VendorAccess access, CatalogEvents events,
-                          CatalogProperties properties, AuditTrail audit, Clock clock, PlatformTransactionManager transactionManager) {
+                          CatalogProperties properties, AuditTrail audit, Clock clock, PlatformTransactionManager transactionManager,
+                          com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas) {
+        this.quotas = quotas;
         this.products = products;
         this.variants = variants;
         this.history = history;
@@ -78,6 +82,7 @@ public class ProductService {
         return tx.execute(status -> {
             categories.requireListable(content.categoryId());
             requireUnusedSkus(vendorId, normalized);
+            quotas.claim(com.multivendor.marketplace.common.tenant.Quota.MAX_PRODUCTS);
             Product product = products.save(new Product(vendorId, content.categoryId(), content.title(), uniqueSlug(content.title()),
                     content.description(), content.images(), content.specifications()));
             Instant now = clock.instant();
@@ -191,6 +196,7 @@ public class ProductService {
             }
             variants.deleteAll(variants.findByProductIdOrderByCreatedAtAsc(productId));
             products.delete(product);
+            quotas.release(com.multivendor.marketplace.common.tenant.Quota.MAX_PRODUCTS);
             audit.record("PRODUCT_DRAFT_DELETED", "PRODUCT", productId, Map.of("title", product.getTitle()));
         });
     }

@@ -1,8 +1,5 @@
--- Vendor service schema: vendors, their review history, agreements, staff and payout accounts.
-
--- Trigram indexes make substring search (ILIKE '%term%') use an index instead of scanning every row.
-create extension if not exists pg_trgm;
-
+-- vendor-service: per-marketplace tables. Runs once in every tenant schema (t_<id>), with only that schema on the
+-- search path: name objects from extensions with their schema (public.gin_trgm_ops).
 create table vendors (
     id                  uuid primary key,
     owner_user_id       uuid         not null,
@@ -38,9 +35,9 @@ create unique index ux_vendors_owner_live on vendors (owner_user_id) where statu
 create index ix_vendors_status on vendors (status, submitted_at);
 -- Keyset pagination of the public store list: newest first.
 create index ix_vendors_active_created on vendors (created_at desc, id desc) where status = 'ACTIVE';
-create index ix_vendors_business_name_trgm on vendors using gin (business_name gin_trgm_ops);
-create index ix_vendors_display_name_trgm on vendors using gin (display_name gin_trgm_ops);
-create index ix_vendors_contact_email_trgm on vendors using gin (contact_email gin_trgm_ops);
+create index ix_vendors_business_name_trgm on vendors using gin (business_name public.gin_trgm_ops);
+create index ix_vendors_display_name_trgm on vendors using gin (display_name public.gin_trgm_ops);
+create index ix_vendors_contact_email_trgm on vendors using gin (contact_email public.gin_trgm_ops);
 
 create table vendor_categories (
     vendor_id     uuid        not null references vendors (id) on delete cascade,
@@ -155,3 +152,11 @@ create trigger trg_vendor_status_history_append_only
 create trigger trg_vendor_agreement_append_only
     before update or delete on vendor_agreement_acceptances
     for each statement execute function forbid_append_only_change();
+
+-- Plan limits counted at the write they limit (common-data QuotaCounter).
+create table quota_usage (
+    quota  varchar(40) not null,
+    period varchar(7)  not null check (period = 'all' or period ~ '^[0-9]{4}-[0-9]{2}$'),
+    used   bigint      not null check (used >= 0),
+    primary key (quota, period)
+);

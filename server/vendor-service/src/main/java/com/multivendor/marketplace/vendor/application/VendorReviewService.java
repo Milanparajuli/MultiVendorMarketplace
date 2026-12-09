@@ -59,9 +59,13 @@ public class VendorReviewService {
     private final TransactionTemplate tx;
     private final TransactionTemplate readTx;
 
+    private final com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
+
     public VendorReviewService(VendorRepository vendors, VendorMemberRepository members, VendorStatusChangeRepository history,
                                PayoutAccountRepository payoutAccounts, VendorAccess access, AuthClient auth,
-                               AuditTrail audit, VendorEvents events, Clock clock, PlatformTransactionManager transactionManager) {
+                               AuditTrail audit, VendorEvents events, Clock clock, PlatformTransactionManager transactionManager,
+                               com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas) {
+        this.quotas = quotas;
         this.vendors = vendors;
         this.members = members;
         this.history = history;
@@ -168,6 +172,11 @@ public class VendorReviewService {
     private void change(Vendor vendor, VendorStatus target, String reason, UUID actor, String action, Map<String, String> extra) {
         Instant now = clock.instant();
         VendorStatus previous = vendor.transitionTo(target, reason, actor, now);
+        // A rejected or terminated store no longer counts towards the plan's store limit.
+        if ((target == VendorStatus.REJECTED || target == VendorStatus.TERMINATED)
+                && previous != VendorStatus.REJECTED && previous != VendorStatus.TERMINATED) {
+            quotas.release(com.multivendor.marketplace.common.tenant.Quota.MAX_VENDORS);
+        }
         history.save(new VendorStatusChange(vendor.getId(), previous, target, reason, actor.toString(), now));
         Map<String, Object> details = new LinkedHashMap<>(extra);
         details.put("from", previous.name());

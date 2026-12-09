@@ -47,6 +47,8 @@ class DeviceFlowIntegrationTest {
     @Autowired
     MockMvc mvc;
     @Autowired
+    com.multivendor.marketplace.common.test.TestTenant testTenant;
+    @Autowired
     JsonMapper json;
     @Autowired
     JdbcClient jdbc;
@@ -60,6 +62,12 @@ class DeviceFlowIntegrationTest {
     void newUser() {
         user = UUID.randomUUID();
         token = DeviceTestSupport.userToken(user, Role.CUSTOMER);
+    }
+
+    @Test
+    void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
+        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+                DeviceTestSupport.serviceToken("tenant-service", "internal events.deliver"), "devices");
     }
 
     @Test
@@ -136,6 +144,26 @@ class DeviceFlowIntegrationTest {
                 .andExpect(jsonPath("$.data[0].signedIn").value(true));
         mvc.perform(delete("/api/v1/devices/" + id + "/push-token").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.pushEnabled").value(false));
+    }
+
+    @Test
+    void deviceManagementIsAPlanFeature() throws Exception {
+        testTenant.without(com.multivendor.marketplace.common.tenant.Feature.DEVICE_MANAGEMENT);
+        mvc.perform(get("/api/v1/devices").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FEATURE_NOT_IN_PLAN"));
+    }
+
+    @Test
+    void superAdminSignInsAreRecordedAtThePlatformLevel() throws Exception {
+        Map<String, Object> envelope = new HashMap<>(json.readValue(event("auth.signed-in", Instant.now(),
+                activity("console-0001-abcd", "Console", "web", null, "198.51.100.9")), Map.class));
+        envelope.put("tenant", "platform");
+        deliver(json.writeValueAsString(envelope)).andExpect(status().is2xxSuccessful());
+        long recorded = com.multivendor.marketplace.common.tenant.TenantContext.call("platform", () ->
+                jdbc.sql("select count(*) from devices where user_id = :u").param("u", user).query(Long.class).single());
+        assertThat(recorded).isEqualTo(1);
+        // Not in the marketplace.
+        assertThat(jdbc.sql("select count(*) from devices where user_id = :u").param("u", user).query(Long.class).single()).isZero();
     }
 
     @Test

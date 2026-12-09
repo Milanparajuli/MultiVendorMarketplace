@@ -33,6 +33,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import com.multivendor.marketplace.common.tenant.Feature;
+import com.multivendor.marketplace.common.tenant.Quota;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -118,6 +120,12 @@ class OrderFlowIntegrationTest {
             return ApiResponse.ok((Object) Map.of("reference", request.reference()), "ok");
         });
         given(access.require(any(), eq(OrderService.PERMISSION))).willAnswer(inv -> CurrentUser.require().id());
+    }
+
+    @Test
+    void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
+        com.multivendor.marketplace.common.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+                OrderTestSupport.serviceToken("tenant-service", "internal events.deliver"), "customer_orders");
     }
 
     @Test
@@ -326,6 +334,36 @@ class OrderFlowIntegrationTest {
         call(post("/api/v1/checkout/preview"), token, Map.of("couponCode", "<script>"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void theMarketplacesPlanDecidesPaymentMethodsCouponsAndMonthlyOrders() throws Exception {
+        String token = OrderTestSupport.userToken(UUID.randomUUID(), Role.CUSTOMER);
+        UUID address = address(token);
+        call(post("/api/v1/cart/items"), token, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
+
+        // A payment method the plan does not include is refused, with the cart untouched.
+        testTenant.without(Feature.PAYMENT_ESEWA, Feature.COUPONS);
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "2500.00"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FEATURE_NOT_IN_PLAN"));
+        call(post("/api/v1/checkout/preview"), token, Map.of("couponCode", "ANY" + suffix()))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FEATURE_NOT_IN_PLAN"));
+        call(get("/api/v1/admin/coupons"), adminToken, null)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FEATURE_NOT_IN_PLAN"));
+        call(get("/api/v1/cart"), token, null).andExpect(jsonPath("$.data.stores[0].lines[0].quantity").value(1));
+
+        // The monthly order allowance is used up: nothing is reserved or created.
+        testTenant.reset();
+        testTenant.limit(Quota.ORDERS_PER_MONTH, quotas.used(Quota.ORDERS_PER_MONTH));
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "2500.00"))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("QUOTA_EXCEEDED"));
+        testTenant.limit(Quota.ORDERS_PER_MONTH, quotas.used(Quota.ORDERS_PER_MONTH) + 1);
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "2500.00")).andExpect(status().isCreated());
+    }
+
+    @Autowired
+    com.multivendor.marketplace.common.test.TestTenant testTenant;
+    @Autowired
+    com.multivendor.marketplace.common.data.tenant.QuotaCounter quotas;
 
     // ---- helpers ------------------------------------------------------------------------------------------
 

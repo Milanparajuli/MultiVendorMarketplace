@@ -1,8 +1,9 @@
+-- order-service: per-marketplace tables. Runs once in every tenant schema (t_<id>), with only that schema on the
+-- search path: name objects from extensions with their schema (public.gin_trgm_ops).
 -- order-service schema. Add the domain tables above the platform tables.
 -- Conventions: uuid primary keys (UUIDv7, assigned by the application), timestamptz everywhere,
 -- created_at/updated_at/version on every mutable table (BaseEntity), check constraints for every invariant,
 -- indexes for every query in resources/mapper/*.xml, partial indexes for "active" subsets.
-
 
 -- ---- address book (guide 6.2) ------------------------------------------------------------------------
 -- Orders copy the address they used, so editing or deleting an address never changes a past order.
@@ -250,35 +251,10 @@ create trigger trg_delivery_events_append_only
     before update or delete on delivery_events
     for each statement execute function forbid_append_only_change();
 
--- Transactional outbox (common-data OutboxPublisher/OutboxRelay): events this service publishes.
-create table outbox_events (
-    id           uuid primary key,
-    event_type   varchar(100) not null,
-    aggregate_id varchar(100) not null,
-    payload      jsonb        not null,
-    occurred_at  timestamptz  not null
+-- Plan limits counted at the write they limit (common-data QuotaCounter).
+create table quota_usage (
+    quota  varchar(40) not null,
+    period varchar(7)  not null check (period = 'all' or period ~ '^[0-9]{4}-[0-9]{2}$'),
+    used   bigint      not null check (used >= 0),
+    primary key (quota, period)
 );
-
-create table outbox_deliveries (
-    event_id        uuid        not null references outbox_events (id) on delete cascade,
-    subscriber      varchar(60) not null,
-    attempts        integer     not null default 0 check (attempts >= 0),
-    next_attempt_at timestamptz not null,
-    lease_until     timestamptz,
-    delivered_at    timestamptz,
-    last_error      varchar(500),
-    primary key (event_id, subscriber)
-);
-
-create index ix_outbox_deliveries_due on outbox_deliveries (next_attempt_at) where delivered_at is null;
-create index ix_outbox_events_occurred on outbox_events (occurred_at);
-
--- Inbox (common-data InboundEventService): ids of events already processed, so redelivery is a no-op.
-create table inbox_events (
-    id          uuid primary key,
-    event_type  varchar(100) not null,
-    source      varchar(60)  not null,
-    received_at timestamptz  not null
-);
-
-create index ix_inbox_events_received on inbox_events (received_at);

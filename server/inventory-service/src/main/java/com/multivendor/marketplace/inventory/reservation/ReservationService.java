@@ -197,11 +197,16 @@ public class ReservationService {
     /** Releases unpaid holds whose time is up (guide 5.4), a batch at a time; several instances may run this. */
     @Scheduled(fixedDelayString = "${mvm.inventory.expiry-interval:60s}", initialDelayString = "${mvm.inventory.expiry-initial-delay:30s}")
     public void expireDue() {
-        int expired;
-        do {
-            expired = expireBatch();
-        } while (expired == EXPIRY_BATCH);
+        tenantSchemas.forEachTenant(tenant -> {
+            int expired;
+            do {
+                expired = expireBatch();
+            } while (expired == EXPIRY_BATCH);
+        });
     }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.multivendor.marketplace.common.data.tenant.TenantSchemas tenantSchemas;
 
     public int expireBatch() {
         Integer count = tx.execute(status -> {

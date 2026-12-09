@@ -1,6 +1,5 @@
--- Catalog service schema: categories, products with variants, moderation, and local copies of vendor status.
-create extension if not exists pg_trgm;
-
+-- catalog-service: per-marketplace tables. Runs once in every tenant schema (t_<id>), with only that schema on the
+-- search path: name objects from extensions with their schema (public.gin_trgm_ops).
 -- Categories decide commission and return rules (guide 4.2, 2.2). At most three levels deep.
 create table categories (
     id                  uuid primary key,
@@ -69,7 +68,7 @@ create index ix_products_moderation on products (submitted_at, id) where status 
 create index ix_products_public_newest on products (published_at desc, id desc) where status = 'ACTIVE';
 create index ix_products_public_price on products (min_price, id) where status = 'ACTIVE';
 create index ix_products_category on products (category_id) where status = 'ACTIVE';
-create index ix_products_title_trgm on products using gin (lower(title) gin_trgm_ops);
+create index ix_products_title_trgm on products using gin (lower(title) public.gin_trgm_ops);
 
 create table product_images (
     product_id uuid         not null references products (id) on delete cascade,
@@ -149,34 +148,10 @@ create trigger trg_product_status_history_append_only
     before update on product_status_history
     for each statement execute function forbid_append_only_change();
 
--- Events: outbox (published) and inbox (received, for de-duplication).
-create table outbox_events (
-    id           uuid primary key,
-    event_type   varchar(100) not null,
-    aggregate_id varchar(100) not null,
-    payload      jsonb        not null,
-    occurred_at  timestamptz  not null
+-- Plan limits counted at the write they limit (common-data QuotaCounter).
+create table quota_usage (
+    quota  varchar(40) not null,
+    period varchar(7)  not null check (period = 'all' or period ~ '^[0-9]{4}-[0-9]{2}$'),
+    used   bigint      not null check (used >= 0),
+    primary key (quota, period)
 );
-
-create table outbox_deliveries (
-    event_id        uuid        not null references outbox_events (id) on delete cascade,
-    subscriber      varchar(60) not null,
-    attempts        integer     not null default 0 check (attempts >= 0),
-    next_attempt_at timestamptz not null,
-    lease_until     timestamptz,
-    delivered_at    timestamptz,
-    last_error      varchar(500),
-    primary key (event_id, subscriber)
-);
-
-create index ix_outbox_deliveries_due on outbox_deliveries (next_attempt_at) where delivered_at is null;
-create index ix_outbox_events_occurred on outbox_events (occurred_at);
-
-create table inbox_events (
-    id          uuid primary key,
-    event_type  varchar(100) not null,
-    source      varchar(60)  not null,
-    received_at timestamptz  not null
-);
-
-create index ix_inbox_events_received on inbox_events (received_at);
