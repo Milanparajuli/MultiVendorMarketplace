@@ -17,12 +17,13 @@ and version. Nothing builds them together.
 | `inventory-service` | 8084 | Stock levels, movements, reservations, returns | `mvm_inventory` |
 | `device-service`    | 8085 | Each user's devices, sign-in history (incl. failed attempts), device sign-out, push tokens | `mvm_device` |
 | `order-service`     | 8086 | Addresses, cart, checkout (coupon split, stock hold), one order split per store, vendor accept/reject/dispatch, delivery proof, payment and acceptance deadlines | `mvm_order` |
+| `payment-service`   | 8087 | eSewa and Khalti: starting payments, confirming them only through the provider's status API, background reconciliation, merchant keys per marketplace (encrypted), refunds with two-person approval | `mvm_payment` |
 | `tenant-service`    | 8089 | Marketplaces (tenants), plans, features and limits, per-marketplace overrides, status (suspend, overdue), custom domains, set-up progress | `mvm_tenant` |
 | `platform-commons`  | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, outbox/inbox, API docs, tenancy (context, schema per marketplace, entitlements cache, feature gates, quotas); `common-test` for the services' tests | — |
 | `infra/`            | —    | Local Docker Compose stack and Postgres init | — |
 
-Planned next, following the same template: `payment-service`,
-`finance-service` (commission, earnings, settlement, ledger), `media-service`, `notification-service`.
+Planned next, following the same template: manual payment methods (bank transfer, QR, COD collection) in
+payment-service, `finance-service` (commission, earnings, settlement, ledger), `media-service`, `notification-service`.
 
 ## Marketplaces (multi-tenancy)
 
@@ -204,7 +205,8 @@ workflow, `scripts/new-service.sh <name> <port> "<description>"` generates a cor
 
 ## Not built yet (known gaps)
 
-* Cart/checkout, orders, payments, commission/earnings, settlement, accounting, media and notification services.
+* Commission/earnings, settlement, accounting, media and notification services; manual payment methods.
+* Refunds are made in the provider's merchant portal and recorded here; no provider refund API is called.
 * Vendor document uploads (needs object storage such as MinIO with pre-signed uploads).
 * Phone/email verification (OTP) and password reset (needs an SMS/email provider).
 * Gateway rate limiting is per instance; move counters to Redis before running more than one gateway.

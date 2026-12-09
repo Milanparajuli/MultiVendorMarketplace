@@ -30,4 +30,5 @@ create_service_db mvm_catalog   mvm_catalog   "${CATALOG_DB_PASSWORD:?CATALOG_DB
 create_service_db mvm_inventory mvm_inventory "${INVENTORY_DB_PASSWORD:?INVENTORY_DB_PASSWORD is required}"
 create_service_db mvm_device    mvm_device    "${DEVICE_DB_PASSWORD:?DEVICE_DB_PASSWORD is required}"
 create_service_db mvm_order     mvm_order     "${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD is required}"
+create_service_db mvm_payment   mvm_payment   "${PAYMENT_DB_PASSWORD:?PAYMENT_DB_PASSWORD is required}"
 create_service_db mvm_tenant    mvm_tenant    "${TENANT_DB_PASSWORD:?TENANT_DB_PASSWORD is required}"

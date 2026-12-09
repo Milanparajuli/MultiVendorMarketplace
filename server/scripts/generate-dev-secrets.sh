@@ -44,6 +44,7 @@ ensure CATALOG_DB_PASSWORD "$(random 32)"
 ensure INVENTORY_DB_PASSWORD "$(random 32)"
 ensure DEVICE_DB_PASSWORD "$(random 32)"
 ensure ORDER_DB_PASSWORD "$(random 32)"
+ensure PAYMENT_DB_PASSWORD "$(random 32)"
 ensure TENANT_DB_PASSWORD "$(random 32)"
 ensure JWT_ISSUER mvm-auth
 ensure JWT_PRIVATE_KEY_PATH "$(pwd)/secrets/jwt-signing.pem"
@@ -53,9 +54,12 @@ ensure CATALOG_SERVICE_CLIENT_SECRET "$(random 48)"
 ensure INVENTORY_SERVICE_CLIENT_SECRET "$(random 48)"
 ensure DEVICE_SERVICE_CLIENT_SECRET "$(random 48)"
 ensure ORDER_SERVICE_CLIENT_SECRET "$(random 48)"
+ensure PAYMENT_SERVICE_CLIENT_SECRET "$(random 48)"
 ensure TENANT_SERVICE_CLIENT_SECRET "$(random 48)"
 ensure GATEWAY_SERVICE_CLIENT_SECRET "$(random 48)"
 ensure VENDOR_DATA_KEY "$(openssl rand -base64 32)"
+ensure PAYMENT_MASTER_KEY "$(openssl rand -base64 32)"
+ensure PAYMENT_RETURN_ORIGINS http://localhost:3000
 ensure BOOTSTRAP_ADMIN_EMAIL admin@himalbazaar.local
 ensure BOOTSTRAP_ADMIN_PASSWORD "Admin-$(random 16)1"
 ensure SUPPORT_EMAIL acc@xyz.com

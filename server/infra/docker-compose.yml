@@ -19,6 +19,7 @@ x-common-env: &common-env
   INVENTORY_URL: http://inventory-service:8084
   DEVICE_URL: http://device-service:8085
   ORDER_URL: http://order-service:8086
+  PAYMENT_URL: http://payment-service:8087
   TENANT_URL: http://tenant-service:8089
 
 services:
@@ -34,6 +35,7 @@ services:
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?set in .env}
       DEVICE_DB_PASSWORD: ${DEVICE_DB_PASSWORD:?set in .env}
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?set in .env}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?set in .env}
       TENANT_DB_PASSWORD: ${TENANT_DB_PASSWORD:?set in .env}
     ports:
       - "127.0.0.1:5433:5432"
@@ -66,6 +68,7 @@ services:
       INVENTORY_SERVICE_CLIENT_SECRET: ${INVENTORY_SERVICE_CLIENT_SECRET:?set in .env}
       DEVICE_SERVICE_CLIENT_SECRET: ${DEVICE_SERVICE_CLIENT_SECRET:?set in .env}
       ORDER_SERVICE_CLIENT_SECRET: ${ORDER_SERVICE_CLIENT_SECRET:?set in .env}
+      PAYMENT_SERVICE_CLIENT_SECRET: ${PAYMENT_SERVICE_CLIENT_SECRET:?set in .env}
       TENANT_SERVICE_CLIENT_SECRET: ${TENANT_SERVICE_CLIENT_SECRET:?set in .env}
       GATEWAY_SERVICE_CLIENT_SECRET: ${GATEWAY_SERVICE_CLIENT_SECRET:?set in .env}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
@@ -155,6 +158,25 @@ services:
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD}
       ORDER_SERVICE_CLIENT_SECRET: ${ORDER_SERVICE_CLIENT_SECRET}
 
+  # eSewa and Khalti. Calls the providers' sandbox or live APIs, so it needs outbound internet access.
+  payment-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: payment-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    environment:
+      <<: *common-env
+      PAYMENT_DB_URL: jdbc:postgresql://postgres:5432/mvm_payment
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
+      PAYMENT_SERVICE_CLIENT_SECRET: ${PAYMENT_SERVICE_CLIENT_SECRET}
+      PAYMENT_MASTER_KEY: ${PAYMENT_MASTER_KEY:?set in .env}
+      PAYMENT_RETURN_ORIGINS: ${PAYMENT_RETURN_ORIGINS:-http://localhost:3000}
+
   # Marketplaces, plans and features. Every other service asks it what a marketplace may use.
   tenant-service:
     <<: *service
@@ -184,6 +206,7 @@ services:
       - inventory-service
       - device-service
       - order-service
+      - payment-service
       - tenant-service
     environment:
       <<: *common-env

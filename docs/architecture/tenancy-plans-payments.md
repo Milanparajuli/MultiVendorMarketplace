@@ -116,30 +116,53 @@ to staff.
 
 ## 4. Payment idempotency (payment-service)
 
-Duplicates come from four places, and each has its own guard.
+Built for eSewa (ePay v2) and Khalti (KPG-2). The rule behind all of it: **only the provider's status API
+marks a payment paid** (eSewa's transaction status, Khalti's lookup). What the customer's browser brings back
+only triggers that check.
 
-1. **Client retries** (double click, timeout, offline sync). Every money-creating POST requires an
-   `Idempotency-Key` header. The key is stored as `(tenant, user, key)` with a hash of the request, the
-   response and a status, kept for 24 hours.
-   - Same key, same body: the stored response is replayed (same status code).
+Duplicates come from five places, and each has its own guard.
+
+1. **Client retries** (double click, timeout, offline sync). Starting a payment and recording a refund require
+   an `Idempotency-Key` header, stored per caller in the marketplace's schema with a SHA-256 of the request,
+   kept for 24 hours.
+   - Same key, same body: the stored response is replayed, with `Idempotent-Replayed: true`.
    - Same key, different body: 422 `IDEMPOTENCY_KEY_REUSED`.
-   - Same key while the first request is still running: 409 `REQUEST_IN_PROGRESS`.
+   - Same key while the first request is still running: 409 `REQUEST_IN_PROGRESS`. A claim left by a crashed
+     instance is taken over after two minutes.
+   - A failed request keeps nothing, so it can be retried with the same key.
+2. **Two payments for one order.** At most one open attempt per order (unique partial index). A new start
+   with the same provider returns the open one. Switching provider first asks the provider about the open
+   one: paid → credited; pending, ambiguous or unreachable → 409 `PAYMENT_IN_PROGRESS`; not found, failed or
+   past its time → replaced (SUPERSEDED). A replaced attempt is still watched, and if it turns out to be paid
+   it is credited and flagged; the order then shows a refund due.
+3. **The same provider transaction claimed twice.** One credit per `(provider, provider transaction id)`
+   (unique index). A second attempt reporting the same transaction is flagged for review, never credited.
+4. **Callback replays and forgeries.** Every return is recorded (append-only). eSewa's HMAC-SHA256 signature
+   is checked in constant time, over signed fields that must include the reference, amount, status and
+   product code; a bad one is 422 and recorded. Khalti's return is unsigned, so only its `pidx` is used.
+   Either way the status API decides, under a row lock, so a replay changes nothing. The amount credited is
+   the amount the provider reports; a different amount is credited as received and flagged.
+5. **Downstream effects.** Balance changes go to order-service as `payment.balance-changed` with absolute
+   totals and a sequence number. Order-service ignores stale sequences.
 
-   This lives in platform-commons, so other services can use it (checkout already uses `checkoutId`).
-2. **The same real-world transfer claimed twice.** The provider transaction id is unique per
-   `(tenant, method, external_reference)` while the payment is PENDING_VERIFICATION or VERIFIED. A rejected
-   claim frees the reference. Two staff verifying at once: `update … where status = 'PENDING_VERIFICATION'`,
-   so only one succeeds.
-3. **Webhook redelivery** (Fonepay, eSewa, Khalti).
-   - The signature is verified first. A bad signature gets 400 and a security log entry.
-   - Events are deduplicated by the provider's event id.
-   - The amount, currency, merchant and our order reference are checked against the pending payment.
-   - The state changes once: PENDING → VERIFIED by compare-and-set. A repeat gets 200 and does nothing.
-4. **Downstream effects.** Balance changes go to order-service as `payment.balance-changed` with a sequence
-   number. Order-service ignores stale sequences, which is already built and tested.
+**Unclear outcomes.** eSewa's AMBIGUOUS/PENDING, Khalti's Pending, timeouts, 5xx and unexpected answers never
+close a payment. Background checks follow a backoff (1m, 2m, 5m, 10m, 30m, 1h, 3h, 6h), claimed with `SKIP
+LOCKED` and a lease so several instances share the work. After 72 hours unresolved, finance is asked to review;
+after 30 days the checks stop. Finance can recheck any payment, even a closed one.
 
-Refunds lock the order's balance row and are capped at `verified − refunded`. A refund also needs a second
-person to approve it. Nothing is edited or deleted; corrections are reversals.
+**Provider outages.** A circuit breaker per provider and environment opens after 3 transport failures, 5xx or
+429 answers, for 60 seconds. While open, the provider is not called, `GET /payments/methods` shows it as
+unavailable, and customers can pay the same order with the other provider. A rejected merchant key (401/403)
+does not open the circuit; it is the marketplace's set-up to fix.
+
+**Merchant keys.** Each marketplace enters its own eSewa and Khalti keys. They are encrypted with AES-256-GCM
+under a per-marketplace data key, itself wrapped by `PAYMENT_MASTER_KEY`. They are write-only (only the last
+four characters are shown) and versioned: an attempt keeps the key it started with, so rotating never breaks
+a payment in flight. Sandbox keys are refused in production.
+
+**Refunds** are made in the provider's merchant portal and recorded here with its reference. A second person
+must approve one before it changes the balance. Each is capped at what that payment brought in, checked under
+a row lock. Nothing is edited or deleted.
 
 ## 5. Edge cases
 
@@ -187,11 +210,29 @@ person to approve it. Nothing is edited or deleted; corrections are reversals.
 - ✓ History is append-only, enforced by database triggers.
 - ✓ Overpayment after cancellation shows as a refund due.
 
-**Payments**
-- ○ All items in section 4.
-- ○ A partial payment followed by a deadline cancels and leaves a refund due.
-- ○ The verifier must not be the person who recorded the payment, or the customer.
-- ○ A proof URL must use https.
+**Payments (eSewa, Khalti)**
+- ✓ A retried start (same Idempotency-Key) returns the same payment; a reused key with another body is refused.
+- ✓ Eight simultaneous starts for one order create one payment.
+- ✓ The same payment confirmed through the return, a replayed return, "check again" and the background check
+  is credited once.
+- ✓ A forged or tampered eSewa return is refused and recorded; a genuine "COMPLETE" return is not trusted
+  while the status API says PENDING.
+- ✓ An answer about another transaction is not believed.
+- ✓ Ambiguous answers, timeouts and 5xx keep the payment open; after 72 hours finance is asked to review, and
+  a later success is credited without the customer.
+- ✓ An expired payment found paid later (finance recheck) is credited and flagged.
+- ✓ One provider transaction is never credited to two payments.
+- ✓ A Khalti amount that differs from the order is credited as received and flagged.
+- ✓ A provider that keeps failing is skipped (circuit breaker) and shown unavailable; the other one works.
+- ✓ An open payment is replaced only when the provider confirms it was not paid; the replaced one is watched,
+  and if paid it is credited and flagged.
+- ✓ Only the customer's own, payable, online-method orders can be paid; the return address must be one of
+  the marketplace's storefront origins; Khalti's Rs 10 minimum is enforced.
+- ✓ Turning a provider off in the plan stops new payments but still confirms payments already made.
+- ✓ Merchant keys are encrypted, never returned, and rotated without breaking payments in flight.
+- ✓ Refunds need a second person and never exceed what was received.
+- ○ Manual methods (bank transfer, QR, COD collection): the verifier must not be the person who recorded the
+  payment, or the customer; a proof URL must use https.
 
 **Security**
 - ✓ Non-members get 404, never 403, so a store's existence does not leak.
@@ -207,7 +248,7 @@ person to approve it. Nothing is edited or deleted; corrections are reversals.
   - the tenant header (set by the gateway; documented for direct calls in development);
   - `TENANT_MISMATCH`, `TENANT_SUSPENDED` and `FEATURE_NOT_IN_PLAN` in the error list;
   - the feature an endpoint needs, in its description.
-- Payment endpoints will document `Idempotency-Key` as a required header, with the replay and conflict
+- Payment endpoints document `Idempotency-Key` as a required header, with the replay and conflict
   responses.
 
 ## 7. Order of work
