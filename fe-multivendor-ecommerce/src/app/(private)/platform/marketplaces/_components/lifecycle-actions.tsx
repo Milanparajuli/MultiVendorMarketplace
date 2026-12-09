@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { Tenant } from "../_schema/marketplace.schema";
 import { marketplaceAPI } from "../_service/marketplace.api";
 import { useTenantMutation } from "../_service/marketplace.query";
-import { ReasonDialog } from "./reason-dialog";
+import { ReasonDialog } from "@/components/shared/reason-dialog";
 
 /** The status changes a super-admin can make from the marketplace's current state. */
 export function LifecycleActions({ tenant }: { tenant: Tenant }) {
