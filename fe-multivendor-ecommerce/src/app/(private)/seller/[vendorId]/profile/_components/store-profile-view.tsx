@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
 import { PageHeader } from "@/components/layout/page-header";
 import { ErrorState } from "@/components/shared/error-state";
@@ -52,7 +51,7 @@ function ProfileForm({ vendor }: { vendor: Vendor }) {
     },
   });
   const submit = form.handleSubmit((v) =>
-    save.mutate(v, { onSuccess: () => toast.success("Store profile saved"), onError: (e) => applyFieldErrors(e, form.setError, FIELDS) }),
+    save.mutate(v, { onSuccess: () => form.reset(v), onError: (e) => applyFieldErrors(e, form.setError, FIELDS) }),
   );
   return (
     <form onSubmit={submit} noValidate className="grid gap-6 rounded-2xl border bg-card p-5 shadow-sm md:p-6">

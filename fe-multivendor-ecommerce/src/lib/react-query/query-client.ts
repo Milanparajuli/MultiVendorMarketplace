@@ -20,7 +20,10 @@ function announceError(error: unknown): void {
     toast.error(error.message, { id: "no-connection" });
     return;
   }
-  toast.error(error.message, { description: error.traceId ? `Reference: ${error.traceId}` : undefined });
+  // Field errors of a validation failure sit under their inputs; others (e.g. "not ready for review") say here what is missing.
+  const details = error.code === "VALIDATION_FAILED" ? [] : error.fieldErrors.slice(0, 4).map((f) => `${f.field.replace(/([A-Z])/g, " $1").toLowerCase()} ${f.message}`);
+  const reference = error.traceId ? `Reference: ${error.traceId}` : null;
+  toast.error(error.message, { description: [...details, reference].filter(Boolean).join(" · ") || undefined });
 }
 
 export function createQueryClient(): QueryClient {

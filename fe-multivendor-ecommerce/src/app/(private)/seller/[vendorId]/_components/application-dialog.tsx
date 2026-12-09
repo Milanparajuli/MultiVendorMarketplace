@@ -3,7 +3,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
@@ -30,7 +29,7 @@ export function ApplicationDialog({ vendor }: { vendor: Vendor }) {
     save.mutate(v, {
       onSuccess: () =>
         resubmit.mutate(undefined, {
-          onSuccess: () => { setOpen(false); toast.success("Sent back for review"); },
+          onSuccess: () => setOpen(false),
         }),
       onError: (e) => applyFieldErrors(e, form.setError, APPLICATION_FIELDS),
     }),
