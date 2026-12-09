@@ -68,8 +68,10 @@ mvm:
     source: catalog-service
     subscribers:
       catalog.variant-created: [ inventory-service ]
+      catalog.product-reviewed: [ communication-service ]
     endpoints:
       inventory-service: ${INVENTORY_URL}
+      communication-service: ${COMMUNICATION_URL}
 
 management:
   endpoints:

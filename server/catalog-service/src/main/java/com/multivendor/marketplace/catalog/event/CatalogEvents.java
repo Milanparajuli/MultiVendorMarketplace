@@ -12,6 +12,8 @@ public class CatalogEvents {
 
     /** inventory-service opens a stock record (all quantities zero) for every new variant. */
     public static final String VARIANT_CREATED = "catalog.variant-created";
+    /** For communication-service: the store hears its product was approved, rejected or removed. */
+    public static final String PRODUCT_REVIEWED = "catalog.product-reviewed";
 
     private final OutboxPublisher outbox;
 
@@ -22,6 +24,14 @@ public class CatalogEvents {
     public void variantCreated(ProductVariant variant) {
         outbox.publish(VARIANT_CREATED, variant.getId(),
                 new VariantCreated(variant.getId(), variant.getProductId(), variant.getVendorId(), variant.getSku()));
+    }
+
+    /** @param decision APPROVED, REJECTED or REMOVED */
+    public void productReviewed(UUID productId, UUID vendorId, String title, String decision, String reason) {
+        outbox.publish(PRODUCT_REVIEWED, productId, new ProductReviewed(productId, vendorId, title, decision, reason));
+    }
+
+    public record ProductReviewed(UUID productId, UUID vendorId, String title, String decision, String reason) {
     }
 
     public record VariantCreated(UUID variantId, UUID productId, UUID vendorId, String sku) {

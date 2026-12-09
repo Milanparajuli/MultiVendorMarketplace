@@ -157,6 +157,11 @@ class CatalogFlowIntegrationTest {
         // A suspended vendor's products disappear even when approved.
         call(post("/api/v1/admin/catalog/products/" + bowl + "/approve"), mayaToken, null).andExpect(status().isOk());
         mvc.perform(get("/api/v1/products/" + slug)).andExpect(status().isOk());
+        // Each decision is announced so the store's team is told (both approvals of the bowl so far).
+        org.assertj.core.api.Assertions.assertThat(jdbc.sql("""
+                        select count(*) from outbox_events where event_type = 'catalog.product-reviewed'
+                        and aggregate_id = :id and payload ->> 'decision' = 'APPROVED' and payload ->> 'title' = 'Singing bowl with mallet'""")
+                .param("id", bowl.toString()).query(Long.class).single()).isEqualTo(1);
         vendorEvent("SUSPENDED", Instant.now());
         mvc.perform(get("/api/v1/products/" + slug)).andExpect(status().isNotFound());
     }

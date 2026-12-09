@@ -25,9 +25,12 @@ public class ModerationService {
     private final AuditTrail audit;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final com.multivendor.marketplace.catalog.event.CatalogEvents events;
 
     public ModerationService(ProductRepository products, ProductVariantRepository variants, ProductStatusChangeRepository history,
-                             VendorAccess access, AuditTrail audit, Clock clock, PlatformTransactionManager transactionManager) {
+                             VendorAccess access, AuditTrail audit, Clock clock, PlatformTransactionManager transactionManager,
+                             com.multivendor.marketplace.catalog.event.CatalogEvents events) {
+        this.events = events;
         this.products = products;
         this.variants = variants;
         this.history = history;
@@ -67,6 +70,7 @@ public class ModerationService {
             ProductStatus previous = decision.apply(product, moderator, now);
             history.save(new ProductStatusChange(productId, previous, product.getStatus(), reason, moderator.toString(), now));
             audit.record(action, "PRODUCT", productId, Map.of("from", previous.name(), "reason", reason == null ? "" : reason));
+            events.productReviewed(productId, product.getVendorId(), product.getTitle(), action.substring("PRODUCT_".length()), reason);
             return product;
         });
     }

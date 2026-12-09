@@ -4,6 +4,7 @@ SUPPORT_EMAIL: support@himalbazaar.test
 AUTH_URL: http://localhost:1
 TENANT_URL: http://localhost:1
 VENDOR_URL: http://localhost:1
+COMMUNICATION_URL: http://localhost:1
 INVENTORY_URL: http://localhost:1
 mvm:
   internal-client:
