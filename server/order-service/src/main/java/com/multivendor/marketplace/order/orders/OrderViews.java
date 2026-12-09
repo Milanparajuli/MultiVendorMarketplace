@@ -92,6 +92,6 @@ public final class OrderViews {
     /** What payment-service needs to accept a payment claim or a refund. */
     public record PaymentTerms(UUID orderId, String orderNumber, UUID customerId, CustomerOrderStatus status,
                                PaymentMethod paymentMethod, BigDecimal totalPayable, BigDecimal verifiedPaid,
-                               BigDecimal refunded, BigDecimal balanceDue) {
+                               BigDecimal refunded, BigDecimal balanceDue, java.time.Instant paymentDueAt) {
     }
 }

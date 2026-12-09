@@ -183,7 +183,7 @@ public class OrderService {
         return inTx(() -> {
             CustomerOrder o = load(orderId);
             return new PaymentTerms(o.getId(), o.getOrderNumber(), o.getCustomerId(), o.getStatus(), o.getPaymentMethod(),
-                    o.getTotalPayable(), o.getVerifiedPaid(), o.getRefunded(), o.balanceDue());
+                    o.getTotalPayable(), o.getVerifiedPaid(), o.getRefunded(), o.balanceDue(), o.getPaymentDueAt());
         });
     }
 
