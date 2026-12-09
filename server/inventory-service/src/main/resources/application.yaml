@@ -64,12 +64,12 @@ mvm:
     source: inventory-service
     subscribers:
       inventory.availability-changed: [ catalog-service ]
-      # No consumer yet: notifications will take low-stock.
-      inventory.low-stock: [ ]
+      inventory.low-stock: [ communication-service ]
       inventory.reservation-expired: [ order-service ]
     endpoints:
       catalog-service: ${CATALOG_URL}
       order-service: ${ORDER_URL}
+      communication-service: ${COMMUNICATION_URL}
 
 management:
   endpoints:
