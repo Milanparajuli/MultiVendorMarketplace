@@ -10,6 +10,7 @@ import { FormTextField } from "@/components/shared/form/form-text-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
+import { useIdempotencyKey } from "@/hooks/use-idempotency-key";
 import { paymentAPI } from "../../_service/payment.api";
 import { usePaymentMutation } from "../../_service/payment.query";
 
@@ -29,12 +30,13 @@ type RefundForm = z.infer<typeof schema>;
 /** The money goes back outside the site (merchant portal, bank); this records it for a colleague to approve. */
 export function RefundDialog({ sources, refundDue }: { sources: RefundSource[]; refundDue: number }) {
   const [open, setOpen] = useState(false);
-  const request = usePaymentMutation(paymentAPI.requestRefund, (body: Record<string, unknown>) => ({ body }));
+  const [key, renewKey] = useIdempotencyKey();
+  const request = usePaymentMutation(paymentAPI.requestRefund, (body: Record<string, unknown>) => ({ body, headers: { "Idempotency-Key": key } }));
   const form = useForm<RefundForm>({
     resolver: zodResolver(schema),
     defaultValues: { paymentId: sources[0]?.id ?? "", amount: refundDue > 0 ? String(refundDue) : "", reason: "", providerReference: "" },
   });
-  const submit = form.handleSubmit((v) => request.mutate({ ...v, amount: Number(v.amount) }, { onSuccess: () => { setOpen(false); form.reset(); } }));
+  const submit = form.handleSubmit((v) => request.mutate({ ...v, amount: Number(v.amount) }, { onSuccess: () => { setOpen(false); form.reset(); renewKey(); } }));
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild><Button variant="outline" size="sm" disabled={sources.length === 0}><Undo2 /> Refund</Button></DialogTrigger>

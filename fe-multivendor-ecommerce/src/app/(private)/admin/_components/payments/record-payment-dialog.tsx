@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FieldGroup } from "@/components/ui/field";
 import { applyFieldErrors } from "@/lib/forms/apply-field-errors";
 import { fromLocalInput, toLocalInput } from "@/lib/forms/datetime-local";
+import { useIdempotencyKey } from "@/hooks/use-idempotency-key";
 import { paymentAPI } from "../../_service/payment.api";
 import { usePaymentMutation } from "../../_service/payment.query";
 
@@ -34,7 +35,8 @@ const METHODS = [
 /** Staff record money that reached the marketplace outside the site; a colleague then verifies it. */
 export function RecordPaymentDialog({ orderId, orderNumber, balanceDue }: { orderId: string; orderNumber: string; balanceDue: number }) {
   const [open, setOpen] = useState(false);
-  const record = usePaymentMutation(paymentAPI.recordManual, (body: Record<string, unknown>) => ({ body }));
+  const [key, renewKey] = useIdempotencyKey();
+  const record = usePaymentMutation(paymentAPI.recordManual, (body: Record<string, unknown>) => ({ body, headers: { "Idempotency-Key": key } }));
   const form = useForm<RecordForm>({
     resolver: zodResolver(schema),
     defaultValues: { method: "CASH_ON_DELIVERY", amount: String(balanceDue || ""), reference: "", paidAt: toLocalInput(new Date().toISOString()), payerName: "", note: "" },
@@ -42,7 +44,7 @@ export function RecordPaymentDialog({ orderId, orderNumber, balanceDue }: { orde
   const submit = form.handleSubmit((v) =>
     record.mutate(
       { orderId, method: v.method, amount: Number(v.amount), reference: v.reference, paidAt: fromLocalInput(v.paidAt), payerName: v.payerName || null, proofUrl: null, note: v.note || null },
-      { onSuccess: () => { setOpen(false); form.reset(); }, onError: (e) => applyFieldErrors(e, form.setError, ["amount", "reference", "paidAt", "payerName", "note"]) },
+      { onSuccess: () => { setOpen(false); form.reset(); renewKey(); }, onError: (e) => applyFieldErrors(e, form.setError, ["amount", "reference", "paidAt", "payerName", "note"]) },
     ),
   );
   return (

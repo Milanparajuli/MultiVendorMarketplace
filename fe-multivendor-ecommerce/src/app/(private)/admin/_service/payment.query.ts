@@ -39,7 +39,7 @@ export const useRefunds = (orderId: string, enabled: boolean) =>
  * A payment-side change. Refreshes every payment list and detail, and the order pages, whose paid and refunded
  * amounts follow from it.
  */
-export function usePaymentMutation<V>(apiDetails: ApiDetail, toRequest: (v: V) => { pathParams?: Record<string, string>; body?: unknown }) {
+export function usePaymentMutation<V>(apiDetails: ApiDetail, toRequest: (v: V) => { pathParams?: Record<string, string>; body?: unknown; headers?: Record<string, string> }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (v: V) => apiRequest({ apiDetails, ...toRequest(v) }),
