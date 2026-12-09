@@ -11,6 +11,7 @@ import { ProductThumb } from "@/components/shared/product-thumb";
 import { Button } from "@/components/ui/button";
 import { publicRoutePath } from "@/config/route-paths";
 import { CART_ISSUE, type CartLine, MAX_QUANTITY } from "@/lib/cart/cart";
+import { useAuth } from "@/providers/auth-context";
 import { useCart, useClearCart, useRemoveFromCart, useSetCartQuantity } from "@/lib/cart/cart.query";
 import { formatCurrency } from "@/lib/utils";
 import { CartSummary } from "./cart-summary";
@@ -49,6 +50,7 @@ function Line({ line }: { line: CartLine }) {
 }
 
 export function CartView() {
+  const { status } = useAuth();
   const cart = useCart();
   const clear = useClearCart();
   if (cart.isLoading) return <PageSkeleton />;
@@ -73,8 +75,9 @@ export function CartView() {
         <CartSummary quote={quote}>
           {quote.blocked && <p className="text-sm text-amber-700 dark:text-amber-400">Fix the items marked above to continue.</p>}
           <Button className="w-full" size="lg" disabled={quote.blocked} asChild={!quote.blocked}>
-            {quote.blocked ? <span>Checkout</span> : <Link href={publicRoutePath.checkout}>Checkout</Link>}
+            {quote.blocked ? <span>Checkout</span> : <Link href={status === "authenticated" ? publicRoutePath.checkout : `${publicRoutePath.login}?callbackUrl=${encodeURIComponent(publicRoutePath.checkout)}`}>Checkout</Link>}
           </Button>
+          {status === "unauthenticated" && <p className="text-xs text-muted-foreground">Sign in or create an account to check out. Your cart comes with you.</p>}
           <p className="text-xs text-muted-foreground">Have a coupon? Add it at checkout.</p>
         </CartSummary>
       </div>

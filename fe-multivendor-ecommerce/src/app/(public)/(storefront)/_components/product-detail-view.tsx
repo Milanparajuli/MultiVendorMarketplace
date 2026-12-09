@@ -2,7 +2,7 @@
 
 import { ShoppingCart, Store } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageSkeleton } from "@/components/shared/page-skeleton";
@@ -12,15 +12,12 @@ import { publicRoutePath } from "@/config/route-paths";
 import { MAX_QUANTITY } from "@/lib/cart/cart";
 import { useAddToCart } from "@/lib/cart/cart.query";
 import { cn, formatCurrency } from "@/lib/utils";
-import { useAuth } from "@/providers/auth-context";
 import { useShopProduct } from "../_service/shop.query";
 import { PriceRange } from "./price";
 import { QuantityStepper } from "./quantity-stepper";
 
 export function ProductDetailView({ slug }: { slug: string }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const { status } = useAuth();
   const product = useShopProduct(slug);
   const add = useAddToCart();
   const [picked, setPicked] = useState<string | null>(null);
@@ -33,12 +30,8 @@ export function ProductDetailView({ slug }: { slug: string }) {
   const variant = p.variants.find((v) => v.id === picked) ?? p.variants.find((v) => v.inStock) ?? p.variants[0];
 
   const addToCart = (thenCart: boolean) => {
-    if (status !== "authenticated") {
-      router.push(`${publicRoutePath.login}?callbackUrl=${encodeURIComponent(pathname)}`);
-      return;
-    }
     if (!variant) return;
-    add.mutate({ variantId: variant.id, quantity }, { onSuccess: () => thenCart && router.push(publicRoutePath.cart) });
+    add.mutate({ variantId: variant.id, quantity, priceAtAdd: variant.price }, { onSuccess: () => thenCart && router.push(publicRoutePath.cart) });
   };
 
   return (

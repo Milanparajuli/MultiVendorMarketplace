@@ -73,4 +73,4 @@ export const privateRoutePath = {
 export const AUTH_ROUTES: readonly string[] = [publicRoutePath.login, publicRoutePath.register, publicRoutePath.forgotPassword];
 
 /** Path prefixes that need a session. */
-export const PRIVATE_PREFIXES: readonly string[] = ["/platform", "/admin", "/seller", "/account", "/cart", "/checkout"];
+export const PRIVATE_PREFIXES: readonly string[] = ["/platform", "/admin", "/seller", "/account", "/checkout"];

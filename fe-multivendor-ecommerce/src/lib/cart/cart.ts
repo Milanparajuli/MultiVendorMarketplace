@@ -47,4 +47,6 @@ export const cartAPI = {
   setQuantity: { controllerName: "/cart/items/{variantId}", actionName: "CART_SET", requestMethod: RequestMethod.PUT },
   remove: { controllerName: "/cart/items/{variantId}", actionName: "CART_REMOVE", requestMethod: RequestMethod.DELETE },
   preview: { controllerName: "/checkout/preview", actionName: "CHECKOUT_PREVIEW", requestMethod: RequestMethod.POST },
+  guestQuote: { controllerName: "/cart/guest-quote", actionName: "CART_GUEST_QUOTE", requestMethod: RequestMethod.POST },
+  merge: { controllerName: "/cart/merge", actionName: "CART_MERGE", requestMethod: RequestMethod.POST },
 } satisfies Record<string, ApiDetail>;
