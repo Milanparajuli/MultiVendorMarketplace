@@ -35,6 +35,7 @@ import java.util.concurrent.Future;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -244,6 +245,66 @@ class InventoryFlowIntegrationTest {
         mvc.perform(post("/internal/v1/events").contentType(MediaType.APPLICATION_JSON).content(forged)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + InventoryTestSupport.serviceToken("catalog-service", "internal events.deliver")))
                 .andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void storesKeepStockInSeveralWarehousesThatAlwaysAddUpToWhatCanBeSold() throws Exception {
+        String base = "/api/v1/inventory/vendors/" + vendor + "/warehouses";
+        UUID mug = newVariant("WH-MUG");
+        // Every store has a main warehouse; a restock without a warehouse lands there.
+        move(mug, "RESTOCK", 10, null);
+        UUID main = uuid(body(call(get(base), ownerToken, null).andExpect(jsonPath("$.data", org.hamcrest.Matchers.hasSize(1)))
+                .andExpect(jsonPath("$.data[0].main").value(true)).andExpect(jsonPath("$.data[0].units").value(10))).get("data").get(0).get("id"));
+
+        UUID pokhara = uuid(body(call(post(base), ownerToken, Map.of("name", "Pokhara shop", "code", "pkr-1", "city", "Pokhara"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.code").value("PKR-1"))).get("data").get("id"));
+        call(post(base), ownerToken, Map.of("name", "Again", "code", "PKR-1")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WAREHOUSE_CODE_TAKEN"));
+
+        // Restock into Pokhara, move 3 from main to Pokhara, count Pokhara: the totals follow.
+        call(post(items() + "/" + mug + "/movements"), ownerToken, Map.of("type", "RESTOCK", "quantity", 4, "warehouseId", pokhara))
+                .andExpect(jsonPath("$.data.physical").value(14));
+        call(post(items() + "/" + mug + "/transfers"), ownerToken, Map.of("fromWarehouseId", main, "toWarehouseId", pokhara, "quantity", 3))
+                .andExpect(jsonPath("$.data.physical").value(14));
+        call(post(items() + "/" + mug + "/transfers"), ownerToken, Map.of("fromWarehouseId", main, "toWarehouseId", pokhara, "quantity", 99))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("WAREHOUSE_STOCK_SHORT"));
+        call(post(items() + "/" + mug + "/transfers"), ownerToken, Map.of("fromWarehouseId", main, "toWarehouseId", main, "quantity", 1))
+                .andExpect(jsonPath("$.code").value("SAME_WAREHOUSE"));
+        call(post(items() + "/" + mug + "/movements"), ownerToken, Map.of("type", "COUNT", "quantity", 6, "reason", "Shelf count", "warehouseId", pokhara))
+                .andExpect(jsonPath("$.data.physical").value(13));
+        call(get(items() + "/" + mug + "/warehouses"), ownerToken, null)
+                .andExpect(jsonPath("$.data[0].warehouseId").value(main.toString())).andExpect(jsonPath("$.data[0].physical").value(7))
+                .andExpect(jsonPath("$.data[1].physical").value(6));
+
+        // An order of 9 is dispatched: 7 from the main warehouse, then 2 from Pokhara.
+        String reference = "HB-WH-" + mug.toString().substring(0, 8);
+        reserve(reference, null, mug, 9).andExpect(status().isCreated());
+        orderEvent("order.vendor-order-dispatched", Map.of("reference", reference, "variantIds", List.of(mug))).andExpect(status().isOk());
+        levels(mug, 4, 0, 4);
+        call(get(items() + "/" + mug + "/warehouses"), ownerToken, null)
+                .andExpect(jsonPath("$.data", org.hamcrest.Matchers.hasSize(1))).andExpect(jsonPath("$.data[0].physical").value(4));
+
+        // Damage is booked where it was found; history names the warehouses.
+        call(post(items() + "/" + mug + "/movements"), ownerToken, Map.of("type", "DAMAGE", "quantity", 1, "reason", "Cracked", "warehouseId", pokhara))
+                .andExpect(jsonPath("$.data.damaged").value(1));
+        call(get(items() + "/" + mug + "/movements"), ownerToken, null)
+                .andExpect(jsonPath("$.data.content[0].warehouseName").value("Pokhara shop"));
+
+        // Pokhara still holds stock (and a damaged unit): it cannot close; the main warehouse never can.
+        call(delete(base + "/" + pokhara + "/active"), ownerToken, null).andExpect(jsonPath("$.code").value("WAREHOUSE_NOT_EMPTY"));
+        call(delete(base + "/" + main + "/active"), ownerToken, null).andExpect(jsonPath("$.code").value("DEFAULT_WAREHOUSE_REQUIRED"));
+        // Making Pokhara the main one: new restocks go there.
+        call(post(base + "/" + pokhara + "/main"), ownerToken, null).andExpect(jsonPath("$.data.main").value(true));
+        move(mug, "RESTOCK", 2, null);
+        call(get(base), ownerToken, null).andExpect(jsonPath("$.data[0].id").value(pokhara.toString()))
+                .andExpect(jsonPath("$.data[0].units").value(5));
+        // Another store's warehouse cannot be used.
+        call(post(items() + "/" + mug + "/movements"), ownerToken, Map.of("type", "RESTOCK", "quantity", 1, "warehouseId", UUID.randomUUID()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("WAREHOUSE_NOT_FOUND"));
+    }
+
+    private static UUID uuid(JsonNode node) {
+        return UUID.fromString(node.asString());
     }
 
     private ResultActions orderEvent(String type, Map<String, Object> payload) throws Exception {

@@ -13,7 +13,15 @@ public enum InventoryErrorCode implements ErrorCode {
     RESERVATION_REFERENCE_CONFLICT(HttpStatus.CONFLICT, "A different reservation already uses this reference."),
     RESERVATION_LINE_NOT_RESERVED(HttpStatus.CONFLICT, "These items are no longer reserved for this order."),
     RESERVATION_EXPIRED(HttpStatus.CONFLICT, "The items are no longer held for this order."),
-    RETURN_ALREADY_RECORDED(HttpStatus.CONFLICT, "This return has already been recorded.");
+    RETURN_ALREADY_RECORDED(HttpStatus.CONFLICT, "This return has already been recorded."),
+    WAREHOUSE_NOT_FOUND(HttpStatus.NOT_FOUND, "Warehouse not found."),
+    WAREHOUSE_CODE_TAKEN(HttpStatus.CONFLICT, "Another of your warehouses already uses this code."),
+    WAREHOUSE_LIMIT_REACHED(HttpStatus.UNPROCESSABLE_CONTENT, "A store can have up to 20 warehouses."),
+    WAREHOUSE_INACTIVE(HttpStatus.UNPROCESSABLE_CONTENT, "This warehouse is closed. Open it again or choose another."),
+    WAREHOUSE_NOT_EMPTY(HttpStatus.CONFLICT, "This warehouse still holds stock. Move or count it out first."),
+    DEFAULT_WAREHOUSE_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "Your main warehouse cannot be closed. Make another one the main warehouse first."),
+    WAREHOUSE_STOCK_SHORT(HttpStatus.CONFLICT, "This warehouse does not hold that many units."),
+    SAME_WAREHOUSE(HttpStatus.UNPROCESSABLE_CONTENT, "Choose two different warehouses.");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

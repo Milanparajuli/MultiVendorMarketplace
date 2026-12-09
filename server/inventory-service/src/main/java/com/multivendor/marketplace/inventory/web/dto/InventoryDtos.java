@@ -31,7 +31,22 @@ public final class InventoryDtos {
     public record MovementRequest(
             @NotNull MovementType type,
             @Min(-MAX_QUANTITY) @Max(MAX_QUANTITY) int quantity,
-            @Size(max = 500) @Pattern(regexp = SAFE_TEXT) String reason) {
+            @Size(max = 500) @Pattern(regexp = SAFE_TEXT) String reason,
+            UUID warehouseId) {
+    }
+
+    public record TransferRequest(@NotNull UUID fromWarehouseId, @NotNull UUID toWarehouseId, @Min(1) @Max(MAX_QUANTITY) int quantity,
+                                  @Size(max = 500) @Pattern(regexp = SAFE_TEXT) String reason) {
+    }
+
+    /** A warehouse, shop or pickup point. code: short and unique in the store, e.g. KTM-1 (stored in capitals). */
+    public record WarehouseRequest(@NotBlank @Size(max = 80) @Pattern(regexp = SAFE_TEXT) String name,
+                                   @NotBlank @Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9-]{0,19}$") String code,
+                                   @Size(max = 40) @Pattern(regexp = SAFE_TEXT) String province,
+                                   @Size(max = 60) @Pattern(regexp = SAFE_TEXT) String district,
+                                   @Size(max = 60) @Pattern(regexp = SAFE_TEXT) String city,
+                                   @Size(max = 150) @Pattern(regexp = SAFE_TEXT) String area,
+                                   @Pattern(regexp = "^(\\+?[0-9]{7,15})?$") String phone) {
     }
 
     public record ThresholdRequest(@Min(0) @Max(MAX_QUANTITY) int threshold) {

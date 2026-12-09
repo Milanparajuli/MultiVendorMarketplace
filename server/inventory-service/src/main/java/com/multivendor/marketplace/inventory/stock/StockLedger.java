@@ -30,11 +30,13 @@ public class StockLedger {
 
     private final JdbcClient jdbc;
     private final InventoryEvents events;
+    private final com.multivendor.marketplace.inventory.warehouse.WarehouseStock warehouses;
     private final Clock clock;
 
-    public StockLedger(JdbcClient jdbc, InventoryEvents events, Clock clock) {
+    public StockLedger(JdbcClient jdbc, InventoryEvents events, com.multivendor.marketplace.inventory.warehouse.WarehouseStock warehouses, Clock clock) {
         this.jdbc = jdbc;
         this.events = events;
+        this.warehouses = warehouses;
         this.clock = clock;
     }
 
@@ -72,6 +74,16 @@ public class StockLedger {
     @Transactional(propagation = Propagation.MANDATORY)
     public StockLevels record(StockLevels before, int physicalDelta, int reservedDelta, int damagedDelta, MovementType type,
                               String reason, String reference, String actor) {
+        return record(before, physicalDelta, reservedDelta, damagedDelta, type, reason, reference, actor, null);
+    }
+
+    /**
+     * As above, booked to a named warehouse of the store; with null, the warehouses are chosen as
+     * {@link com.multivendor.marketplace.inventory.warehouse.WarehouseStock#apply} describes.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public StockLevels record(StockLevels before, int physicalDelta, int reservedDelta, int damagedDelta, MovementType type,
+                              String reason, String reference, String actor, UUID warehouseId) {
         if (type.requiresReason() && (reason == null || reason.isBlank())) {
             throw new BusinessException(InventoryErrorCode.REASON_REQUIRED);
         }
@@ -84,6 +96,7 @@ public class StockLedger {
             // Callers check first; reaching this means a logic error, and the database would refuse it anyway.
             throw new IllegalStateException("Stock for " + before.variantId() + " would become inconsistent: " + after);
         }
+        UUID bookedTo = warehouses.apply(before.vendorId(), before.variantId(), physicalDelta, damagedDelta, warehouseId);
         Instant now = clock.instant();
         jdbc.sql("""
                         update stock_items set physical = :physical, reserved = :reserved, damaged = :damaged,
@@ -95,9 +108,10 @@ public class StockLedger {
                 .update();
         jdbc.sql("""
                         insert into stock_movements (id, variant_id, vendor_id, movement_type, physical_delta, reserved_delta,
-                            damaged_delta, physical_after, reserved_after, damaged_after, reason, reference, actor, created_at)
-                        values (:id, :variantId, :vendorId, :type, :pd, :rd, :dd, :pa, :ra, :da, :reason, :reference, :actor, :now)
+                            damaged_delta, physical_after, reserved_after, damaged_after, reason, reference, actor, created_at, warehouse_id)
+                        values (:id, :variantId, :vendorId, :type, :pd, :rd, :dd, :pa, :ra, :da, :reason, :reference, :actor, :now, :warehouse)
                         """)
+                .param("warehouse", bookedTo)
                 .param("id", UuidV7.generate()).param("variantId", before.variantId()).param("vendorId", before.vendorId())
                 .param("type", type.name()).param("pd", physicalDelta).param("rd", reservedDelta).param("dd", damagedDelta)
                 .param("pa", after.physical()).param("ra", after.reserved()).param("da", after.damaged())
@@ -105,5 +119,21 @@ public class StockLedger {
                 .update();
         events.stockChanged(before, after);
         return after;
+    }
+
+    /** Moves units of a locked variant between two of its store's warehouses and records it; totals stay the same. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void transfer(StockLevels item, UUID from, UUID to, int quantity, String reason, String actor) {
+        warehouses.transfer(item.variantId(), from, to, quantity);
+        jdbc.sql("""
+                        insert into stock_movements (id, variant_id, vendor_id, movement_type, physical_delta, reserved_delta,
+                            damaged_delta, physical_after, reserved_after, damaged_after, reason, reference, actor, created_at,
+                            warehouse_id, to_warehouse_id)
+                        values (:id, :variantId, :vendorId, 'TRANSFER', 0, 0, 0, :pa, :ra, :da, :reason, null, :actor, :now, :from, :to)
+                        """)
+                .param("id", UuidV7.generate()).param("variantId", item.variantId()).param("vendorId", item.vendorId())
+                .param("pa", item.physical()).param("ra", item.reserved()).param("da", item.damaged())
+                .param("reason", reason).param("actor", actor).param("now", Timestamp.from(clock.instant()))
+                .param("from", from).param("to", to).update();
     }
 }

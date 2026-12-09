@@ -45,6 +45,7 @@ public class VendorInventoryController {
     private final StockService stock;
     private final InventoryQueryService queries;
     private final VendorAccess access;
+    private final com.multivendor.marketplace.inventory.warehouse.WarehouseService warehouses;
 
     /** The vendor's stock: physical, reserved, available and damaged per variant. Filter by SKU or low stock. Paged. Needs MANAGE_INVENTORY. */
     @GetMapping
@@ -70,8 +71,25 @@ public class VendorInventoryController {
     @PostMapping("/{variantId}/movements")
     public ApiResponse<StockLevelsResponse> move(@PathVariable UUID vendorId, @PathVariable UUID variantId,
                                                  @Valid @RequestBody MovementRequest body) {
-        var levels = stock.move(vendorId, variantId, body.type(), body.quantity(), body.reason());
+        var levels = stock.move(vendorId, variantId, body.type(), body.quantity(), body.reason(), body.warehouseId());
         return ApiResponse.ok(StockLevelsResponse.from(levels), "Stock updated.");
+    }
+
+    /** Move units between two of the store's warehouses; what can be sold does not change. Needs MANAGE_INVENTORY. */
+    @PostMapping("/{variantId}/transfers")
+    public ApiResponse<StockLevelsResponse> transfer(@PathVariable UUID vendorId, @PathVariable UUID variantId,
+                                                     @Valid @RequestBody com.multivendor.marketplace.inventory.web.dto.InventoryDtos.TransferRequest body) {
+        var levels = stock.transfer(vendorId, variantId, body.fromWarehouseId(), body.toWarehouseId(), body.quantity(), body.reason());
+        return ApiResponse.ok(StockLevelsResponse.from(levels), "Stock moved.");
+    }
+
+    /** Where a variant's units are: per warehouse, units and damaged units. Needs MANAGE_INVENTORY. */
+    @GetMapping("/{variantId}/warehouses")
+    public ApiResponse<java.util.List<com.multivendor.marketplace.inventory.warehouse.WarehouseService.Holding>> holdings(
+            @PathVariable UUID vendorId, @PathVariable UUID variantId) {
+        access.require(vendorId, StockService.PERMISSION);
+        queries.item(vendorId, variantId);
+        return ApiResponse.ok(warehouses.holdings(variantId), "Stock by warehouse loaded.");
     }
 
     /** Stock history for one variant, newest first, with cause, reference and who made the change. Cursor-paginated. Needs MANAGE_INVENTORY. */

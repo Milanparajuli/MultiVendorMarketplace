@@ -22,47 +22,75 @@ public class StockService {
     public static final String PERMISSION = "MANAGE_INVENTORY";
 
     private final StockLedger ledger;
+    private final com.multivendor.marketplace.inventory.warehouse.WarehouseStock warehouses;
     private final VendorAccess access;
     private final JdbcClient jdbc;
     private final AuditTrail audit;
     private final TransactionTemplate tx;
 
-    public StockService(StockLedger ledger, VendorAccess access, JdbcClient jdbc, AuditTrail audit,
-                        PlatformTransactionManager transactionManager) {
+    public StockService(StockLedger ledger, com.multivendor.marketplace.inventory.warehouse.WarehouseStock warehouses,
+                        VendorAccess access, JdbcClient jdbc, AuditTrail audit, PlatformTransactionManager transactionManager) {
         this.ledger = ledger;
+        this.warehouses = warehouses;
         this.access = access;
         this.jdbc = jdbc;
         this.audit = audit;
         this.tx = new TransactionTemplate(transactionManager);
     }
 
-    /** A vendor's stock change. {@code quantity}: units for RESTOCK/DAMAGE, signed delta for ADJUSTMENT, counted total for COUNT. */
-    public StockLevels move(UUID vendorId, UUID variantId, MovementType type, int quantity, String reason) {
+    /**
+     * A vendor's stock change. {@code quantity}: units for RESTOCK/DAMAGE, signed delta for ADJUSTMENT, counted total
+     * for COUNT. With a warehouse, the change happens there (a COUNT is then that warehouse's count); without, in the
+     * store's main warehouse (decreases are taken from the main warehouse first, then the fullest).
+     */
+    public StockLevels move(UUID vendorId, UUID variantId, MovementType type, int quantity, String reason, UUID warehouseId) {
         UUID actor = access.require(vendorId, PERMISSION);
         return tx.execute(status -> {
             StockLevels before = ownItem(vendorId, variantId);
+            if (warehouseId != null) {
+                warehouses.requireOpen(vendorId, warehouseId);
+            }
             String cleanReason = reason == null || reason.isBlank() ? null : reason.strip();
+            String by = actor.toString();
             StockLevels after = switch (type) {
-                case RESTOCK -> ledger.record(before, positive(quantity), 0, 0, type, cleanReason, null, actor.toString());
+                case RESTOCK -> ledger.record(before, positive(quantity), 0, 0, type, cleanReason, null, by, warehouseId);
                 case ADJUSTMENT -> {
                     if (quantity == 0) {
                         throw BusinessException.invalidField("quantity", "NonZero", "must not be zero for an adjustment");
                     }
-                    yield ledger.record(before, quantity, 0, 0, type, cleanReason, null, actor.toString());
+                    yield ledger.record(before, quantity, 0, 0, type, cleanReason, null, by, warehouseId);
                 }
                 case COUNT -> {
                     if (quantity < 0) {
                         throw BusinessException.invalidField("quantity", "Min", "must be 0 or greater");
                     }
-                    yield ledger.record(before, quantity - before.physical(), 0, 0, type, cleanReason, null, actor.toString());
+                    int counted = warehouseId == null ? before.physical() : warehouses.physical(warehouseId, variantId);
+                    yield ledger.record(before, quantity - counted, 0, 0, type, cleanReason, null, by, warehouseId);
                 }
-                case DAMAGE -> ledger.record(before, -positive(quantity), 0, positive(quantity), type, cleanReason, null, actor.toString());
+                case DAMAGE -> ledger.record(before, -positive(quantity), 0, positive(quantity), type, cleanReason, null, by, warehouseId);
                 default -> throw BusinessException.invalidField("type", "VendorMovement",
                         "must be one of RESTOCK, ADJUSTMENT, COUNT, DAMAGE");
             };
             audit.record("STOCK_" + type.name(), "STOCK_ITEM", variantId, Map.of("quantity", quantity,
                     "physicalAfter", after.physical(), "reason", cleanReason == null ? "" : cleanReason));
             return after;
+        });
+    }
+
+    /** Moves units between two of the store's open warehouses; what can be sold does not change. */
+    public StockLevels transfer(UUID vendorId, UUID variantId, UUID from, UUID to, int quantity, String reason) {
+        UUID actor = access.require(vendorId, PERMISSION);
+        if (from.equals(to)) {
+            throw new BusinessException(InventoryErrorCode.SAME_WAREHOUSE);
+        }
+        return tx.execute(status -> {
+            StockLevels item = ownItem(vendorId, variantId);
+            warehouses.requireOpen(vendorId, from);
+            warehouses.requireOpen(vendorId, to);
+            String cleanReason = reason == null || reason.isBlank() ? null : reason.strip();
+            ledger.transfer(item, from, to, positive(quantity), cleanReason, actor.toString());
+            audit.record("STOCK_TRANSFER", "STOCK_ITEM", variantId, Map.of("quantity", quantity, "from", from.toString(), "to", to.toString()));
+            return item;
         });
     }
 

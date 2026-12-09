@@ -43,8 +43,10 @@
 
     <select id="findMovements" resultType="com.multivendor.marketplace.inventory.query.InventoryRows$MovementRow">
         select m.id, m.movement_type, m.physical_delta, m.reserved_delta, m.damaged_delta, m.physical_after, m.reserved_after,
-               m.damaged_after, m.reason, m.reference, m.actor, m.created_at
+               m.damaged_after, m.reason, m.reference, m.actor, m.created_at, w.name as warehouse_name, tw.name as to_warehouse_name
         from stock_movements m
+        left join warehouses w on w.id = m.warehouse_id
+        left join warehouses tw on tw.id = m.to_warehouse_id
         where m.variant_id = #{variantId}
         <if test="afterId != null">and (m.created_at, m.id) &lt; (#{afterAt}, #{afterId})</if>
         order by m.created_at desc, m.id desc

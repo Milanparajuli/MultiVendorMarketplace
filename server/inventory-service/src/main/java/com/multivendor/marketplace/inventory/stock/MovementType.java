@@ -21,7 +21,9 @@ public enum MovementType {
     /** A returned unit inspected as resaleable (guide 5.6). */
     RETURN_RESTOCK,
     /** A returned unit inspected as damaged: recorded, never sold again (guide 5.6). */
-    RETURN_DAMAGED;
+    RETURN_DAMAGED,
+    /** Units moved from one of the store's warehouses to another; the totals do not change. */
+    TRANSFER;
 
     public boolean requiresReason() {
         return this == ADJUSTMENT || this == COUNT || this == DAMAGE;

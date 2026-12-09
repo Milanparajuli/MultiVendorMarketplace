@@ -15,7 +15,7 @@ public final class InventoryRows {
 
     public record MovementRow(UUID id, String movementType, int physicalDelta, int reservedDelta, int damagedDelta,
                               int physicalAfter, int reservedAfter, int damagedAfter, String reason, String reference,
-                              String actor, Instant createdAt) {
+                              String actor, Instant createdAt, String warehouseName, String toWarehouseName) {
     }
 
     /** Availability for other services. */
