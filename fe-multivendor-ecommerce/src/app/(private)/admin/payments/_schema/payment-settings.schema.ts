@@ -14,7 +14,7 @@ export type ProviderForm = z.infer<typeof providerFormSchema>;
 
 export const instructionsFormSchema = z
   .object({
-    method: z.enum(["BANK_TRANSFER", "QR", "CASH_ON_DELIVERY"]),
+    method: z.enum(["BANK_TRANSFER", "QR"]),
     accountName: safe(100).min(1, "Required"),
     bankName: safe(100),
     accountNumber: z.string().trim().max(40).regex(/^[0-9A-Za-z -]*$/, "Letters, digits, spaces and -"),

@@ -13,17 +13,16 @@ import { paymentAPI } from "../../_service/payment.api";
 import { usePaymentMutation } from "../../_service/payment.query";
 import { type InstructionsForm, instructionsFormSchema } from "../_schema/payment-settings.schema";
 
-const COPY: Record<ManualMethod, { title: string; help: string; name: string }> = {
+const COPY: Record<Exclude<ManualMethod, "CASH_ON_DELIVERY">, { title: string; help: string; name: string }> = {
   BANK_TRANSFER: { title: "Bank transfer", help: "Customers transfer to this account and report the reference; finance checks it against the statement.", name: "Account name" },
   QR: { title: "QR payment", help: "Customers scan this QR (Fonepay or bank QR) in their app and report the trace id.", name: "Account name on the QR" },
-  CASH_ON_DELIVERY: { title: "Cash on delivery", help: "Customers pay the courier. Staff record the cash when it reaches you.", name: "Collected on behalf of" },
 };
 
 const blank = (v: string | null | undefined) => v ?? "";
 const orNull = (v: string) => v || null;
 
 /** Where customers send money for one method, as shown at checkout. */
-export function InstructionsCard({ method, current }: { method: ManualMethod; current?: PaymentInstructions }) {
+export function InstructionsCard({ method, current }: { method: Exclude<ManualMethod, "CASH_ON_DELIVERY">; current?: PaymentInstructions }) {
   const [editing, setEditing] = useState(false);
   const copy = COPY[method];
   const save = usePaymentMutation(paymentAPI.saveInstructions, (v: InstructionsForm) => ({
