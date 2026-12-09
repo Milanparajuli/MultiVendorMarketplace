@@ -37,6 +37,9 @@ list of schemas) stay in `public`. Design and edge cases: `docs/architecture/ten
 - **Super-admin** (the bootstrap account) signs in with `X-Tenant: platform` and manages plans and
   marketplaces at `/api/v1/platform/**`. Creating a marketplace names its plan and first administrator;
   every service prepares its schema, and the marketplace becomes `ACTIVE` by itself within seconds.
+  A service added to the platform later (or one that missed the event) sets up the marketplaces it lacks by
+  itself, shortly after start-up and every 15 minutes (`mvm.tenancy.catch-up-every`); until then its jobs for
+  them are skipped.
 - **Clients** send the marketplace slug in `X-Tenant` (or call from its verified domain). The gateway resolves
   it and sets `X-Tenant-Id`; anything a client puts in `X-Tenant-Id` is dropped. `GET /api/v1/tenant` returns
   the marketplace's name and status for the frontend.

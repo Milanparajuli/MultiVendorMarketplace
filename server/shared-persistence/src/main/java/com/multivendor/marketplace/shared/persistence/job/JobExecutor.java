@@ -34,7 +34,11 @@ public class JobExecutor {
     private final JdbcClient jdbc;
     private final Clock clock;
 
-    public JobExecutor(List<TenantJob> jobs, TenantEntitlements entitlements, JdbcClient jdbc, Clock clock) {
+    private final com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas;
+
+    public JobExecutor(List<TenantJob> jobs, TenantEntitlements entitlements, JdbcClient jdbc, Clock clock,
+                       com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas) {
+        this.schemas = schemas;
         this.jobs = jobs.stream().collect(Collectors.toUnmodifiableMap(TenantJob::key, Function.identity()));
         this.entitlements = entitlements;
         this.jdbc = jdbc;
@@ -59,6 +63,10 @@ public class JobExecutor {
             return JobResult.skipped("This service has no job " + jobKey + ".");
         }
         String tenant = TenantContext.requireTenantId().toString();
+        if (!schemas.holds(tenant)) {
+            // E.g. created before this service existed: the catch-up sets it up shortly.
+            return JobResult.skipped("This marketplace is not set up in this service yet; it will be shortly.");
+        }
         Instant now = clock.instant();
         ensureRow(tenant, jobKey);
         String paused = jdbc.sql("select paused_reason from public.job_state where tenant_id = :t and job_key = :k and paused")

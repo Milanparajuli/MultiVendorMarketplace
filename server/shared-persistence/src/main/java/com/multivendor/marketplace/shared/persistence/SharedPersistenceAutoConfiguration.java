@@ -163,6 +163,19 @@ public class SharedPersistenceAutoConfiguration {
                     initializers.orderedStream().toList());
         }
 
+        /** {@code mvm.tenancy.catch-up-every}: how often to look for marketplaces this service has not set up (default 15 minutes; 0 turns it off). */
+        @Bean
+        com.multivendor.marketplace.shared.persistence.tenant.TenantCatchUp tenantCatchUp(
+                com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas,
+                com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient directory,
+                org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantInitializer> initializers,
+                @Value("${spring.application.name}") String serviceName,
+                @Value("${mvm.tenancy.catch-up-every:PT15M}") java.time.Duration every,
+                @Value("${mvm.tenancy.catch-up-delay:PT20S}") java.time.Duration delay) {
+            return new com.multivendor.marketplace.shared.persistence.tenant.TenantCatchUp(schemas, directory, initializers.orderedStream().toList(),
+                    serviceName, every, delay);
+        }
+
         @Bean
         com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotaCounter(JdbcClient jdbc,
                                                                                  com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements,
@@ -184,8 +197,9 @@ public class SharedPersistenceAutoConfiguration {
         @Bean
         com.multivendor.marketplace.shared.persistence.job.JobExecutor jobExecutor(List<com.multivendor.marketplace.shared.persistence.job.TenantJob> jobs,
                                                                            com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements,
-                                                                           JdbcClient jdbc, Clock clock) {
-            return new com.multivendor.marketplace.shared.persistence.job.JobExecutor(jobs, entitlements, jdbc, clock);
+                                                                           JdbcClient jdbc, Clock clock,
+                                                                           com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas) {
+            return new com.multivendor.marketplace.shared.persistence.job.JobExecutor(jobs, entitlements, jdbc, clock, schemas);
         }
 
         @Bean

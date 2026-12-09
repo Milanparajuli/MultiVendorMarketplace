@@ -115,6 +115,13 @@ public class TestTenant implements TenantDirectoryClient {
         return ApiResponse.ok(new ResolvedTenant(ID, "test", "Test marketplace", state(ID).status()), "Marketplace resolved.");
     }
 
+    /** Only the test marketplace, open (its schema exists, so the catch-up has nothing to do). */
+    @Override
+    public ApiResponse<java.util.List<MarketplaceEntry>> list() {
+        return ApiResponse.ok(java.util.List.of(new MarketplaceEntry(ID, "test-marketplace",
+                com.multivendor.marketplace.shared.kernel.tenant.TenantStatus.ACTIVE)), "Marketplaces loaded.");
+    }
+
     @Override
     public ApiResponse<Void> ready(UUID tenantId, String service) {
         return ApiResponse.ok("Readiness recorded.");

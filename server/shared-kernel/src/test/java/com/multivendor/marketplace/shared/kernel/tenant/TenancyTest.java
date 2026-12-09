@@ -53,6 +53,11 @@ class TenancyTest {
         }
 
         @Override
+        public ApiResponse<java.util.List<MarketplaceEntry>> list() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public ApiResponse<Void> ready(UUID tenantId, String service) {
             throw new UnsupportedOperationException();
         }

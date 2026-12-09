@@ -21,6 +21,13 @@ public interface TenantDirectoryClient {
     ApiResponse<ResolvedTenant> resolve(@RequestParam(value = "slug", required = false) String slug,
                                         @RequestParam(value = "host", required = false) String host);
 
+    /** Every marketplace and its status (scope tenant.read). */
+    @GetExchange
+    ApiResponse<java.util.List<MarketplaceEntry>> list();
+
+    record MarketplaceEntry(UUID tenantId, String slug, TenantStatus status) {
+    }
+
     /** A service reports that its data for the tenant is ready. */
     @PostExchange("/{tenantId}/services/{service}/ready")
     ApiResponse<Void> ready(@PathVariable UUID tenantId, @PathVariable String service);

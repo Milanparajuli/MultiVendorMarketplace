@@ -32,6 +32,12 @@ public class LocalTenantDirectory implements TenantDirectoryClient {
         return ApiResponse.ok(directory.resolve(slug, host), "Marketplace resolved.");
     }
 
+    /** tenant-service has no schema per marketplace, so nothing here asks for the list (see InternalTenantController). */
+    @Override
+    public ApiResponse<java.util.List<MarketplaceEntry>> list() {
+        throw new UnsupportedOperationException("tenant-service reads its own tenants");
+    }
+
     @Override
     public ApiResponse<Void> ready(UUID tenantId, String service) {
         tenants.serviceReady(tenantId, service);
