@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- Read-side SQL. Only #{...} parameters; sorting through a fixed <choose>. -->
+<mapper namespace="com.multivendor.marketplace.tenant.query.TenantQueryMapper">
+
+    <sql id="where">
+        <where>
+            <if test="f.status != null">t.status = #{f.status}</if>
+            <if test="f.planCode != null">and p.code = #{f.planCode}</if>
+            <if test="f.q != null">and (t.slug ilike #{f.q} escape '\' or t.name ilike #{f.q} escape '\' or t.contact_email ilike #{f.q} escape '\')</if>
+        </where>
+    </sql>
+
+    <select id="search" resultType="com.multivendor.marketplace.tenant.query.TenantQueryMapper$TenantRow">
+        select t.id, t.slug, t.name, t.contact_email, t.status, p.code as plan_code, p.name as plan_name, p.monthly_price,
+               t.created_at, t.activated_at
+        from tenants t join plans p on p.id = t.plan_id
+        <include refid="where"/>
+        order by
+        <choose>
+            <when test="page.sortProperty == 'name'">t.name</when>
+            <when test="page.sortProperty == 'slug'">t.slug</when>
+            <otherwise>t.created_at</otherwise>
+        </choose>
+        <choose>
+            <when test="page.descending">desc</when>
+            <otherwise>asc</otherwise>
+        </choose>, t.id
+        limit #{page.size} offset #{page.offset}
+    </select>
+
+    <select id="count" resultType="long">
+        select count(*) from tenants t join plans p on p.id = t.plan_id <include refid="where"/>
+    </select>
+</mapper>
