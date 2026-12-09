@@ -54,6 +54,7 @@ export const privateRoutePath = {
     newProduct: (v: string) => `/seller/${v}/products/new`,
     product: (v: string, id: string) => `/seller/${v}/products/${id}`,
     inventory: (v: string) => `/seller/${v}/inventory`,
+    warehouses: (v: string) => `/seller/${v}/warehouses`,
     commission: (v: string) => `/seller/${v}/commission`,
     profile: (v: string) => `/seller/${v}/profile`,
     payouts: (v: string) => `/seller/${v}/payouts`,

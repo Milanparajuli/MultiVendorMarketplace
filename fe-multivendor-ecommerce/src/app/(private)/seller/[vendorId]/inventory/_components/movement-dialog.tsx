@@ -10,6 +10,7 @@ import { FieldGroup } from "@/components/ui/field";
 import { type MovementForm, movementSchema, type StockItem } from "../_schema/inventory.schema";
 import { inventoryAPI } from "../_service/inventory.api";
 import { useStockAction } from "../_service/inventory.query";
+import { useWarehouses } from "../../../_service/warehouse.query";
 
 const TYPES = [
   { value: "RESTOCK", label: "Received new stock" },
@@ -26,8 +27,11 @@ const QUANTITY: Record<MovementForm["type"], { label: string; help: string }> = 
 };
 
 export function MovementDialog({ vendorId, item, onClose }: { vendorId: string; item: StockItem; onClose: () => void }) {
-  const move = useStockAction(vendorId, item.variantId, inventoryAPI.addMovement, (v: MovementForm) => ({ type: v.type, quantity: Number(v.quantity), reason: v.reason || null }));
-  const form = useForm<MovementForm>({ resolver: zodResolver(movementSchema), defaultValues: { type: "RESTOCK", quantity: "", reason: "" } });
+  const move = useStockAction(vendorId, item.variantId, inventoryAPI.addMovement, (v: MovementForm) => ({ type: v.type, quantity: Number(v.quantity), reason: v.reason || null, warehouseId: v.warehouseId || null }));
+  const warehouses = useWarehouses(vendorId);
+  const open = warehouses.data?.filter((w) => w.active) ?? [];
+  const main = open.find((w) => w.main);
+  const form = useForm<MovementForm>({ resolver: zodResolver(movementSchema), values: { type: "RESTOCK", quantity: "", reason: "", warehouseId: main?.id ?? "" }, resetOptions: { keepDirtyValues: true } });
   const type = useWatch({ control: form.control, name: "type" });
   const submit = form.handleSubmit((v) => move.mutate(v, { onSuccess: onClose }));
   return (
@@ -40,6 +44,11 @@ export function MovementDialog({ vendorId, item, onClose }: { vendorId: string; 
           </DialogHeader>
           <FieldGroup>
             <FormSelectField control={form.control} name="type" label="What happened" options={TYPES} />
+            {open.length > 1 && (
+              <FormSelectField control={form.control} name="warehouseId" label="Warehouse"
+                description={type === "COUNT" ? "The count replaces what this warehouse holds." : undefined}
+                options={open.map((w) => ({ value: w.id, label: `${w.name}${w.main ? " (main)" : ""}` }))} />
+            )}
             <FormTextField control={form.control} name="quantity" label={QUANTITY[type].label} description={QUANTITY[type].help} />
             <FormTextField control={form.control} name="reason" label={type === "RESTOCK" ? "Note (optional)" : "Reason"} placeholder={type === "RESTOCK" ? "Supplier invoice no." : undefined} />
           </FieldGroup>

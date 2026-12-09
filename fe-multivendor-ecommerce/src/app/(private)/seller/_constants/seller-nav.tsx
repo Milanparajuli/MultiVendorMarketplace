@@ -1,4 +1,4 @@
-import { Boxes, ClipboardList, CreditCard, LayoutDashboard, Package, Percent, Star, Store, Users } from "lucide-react";
+import { Boxes, ClipboardList, CreditCard, LayoutDashboard, Package, Percent, Star, Store, Users, Warehouse } from "lucide-react";
 import type { NavGroup, NavItem } from "@/components/layout/nav-types";
 import { privateRoutePath } from "@/config/route-paths";
 import type { Membership, VendorPermission } from "../_schema/seller.schema";
@@ -23,6 +23,7 @@ export function sellerNav(m: Membership): NavGroup[] {
         { title: "Orders", href: s.orders(v), icon: <ClipboardList />, permission: "MANAGE_ORDERS", active: true },
         { title: "Products", href: s.products(v), icon: <Package />, permission: "MANAGE_PRODUCTS", active: true },
         { title: "Stock", href: s.inventory(v), icon: <Boxes />, permission: "MANAGE_INVENTORY", active: true },
+        { title: "Warehouses", href: s.warehouses(v), icon: <Warehouse />, permission: "MANAGE_INVENTORY", active: true },
         { title: "Reviews", href: s.reviews(v), icon: <Star />, permission: "MANAGE_PRODUCTS", active: true },
         { title: "Commission", href: s.commission(v), icon: <Percent />, permission: "MANAGE_PRODUCTS", active: true },
       ],

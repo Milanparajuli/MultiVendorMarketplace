@@ -1,7 +1,7 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { Bell, History, MoreHorizontal, PackagePlus } from "lucide-react";
+import { ArrowLeftRight, Bell, History, MoreHorizontal, PackagePlus } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -18,14 +18,18 @@ import { useStock } from "../_service/inventory.query";
 import { MovementDialog } from "./movement-dialog";
 import { MovementsSheet } from "./movements-sheet";
 import { ThresholdDialog } from "./threshold-dialog";
+import { TransferDialog } from "./transfer-dialog";
+import { useWarehouses } from "../../../_service/warehouse.query";
 
-type Open = { kind: "move" | "threshold" | "history"; item: StockItem } | null;
+type Open = { kind: "move" | "transfer" | "threshold" | "history"; item: StockItem } | null;
 
 export function StockView({ vendorId }: { vendorId: string }) {
   const [search, setSearch] = useState("");
   const [low, setLow] = useState(false);
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<Open>(null);
+  const warehouses = useWarehouses(vendorId);
+  const several = (warehouses.data?.filter((w) => w.active).length ?? 0) > 1;
   const q = useDebounce(search.trim());
   const stock = useStock(vendorId, { q: q || undefined, lowStock: low || undefined, page, size: 20 });
 
@@ -53,14 +57,15 @@ export function StockView({ vendorId }: { vendorId: string }) {
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`More for ${row.original.sku}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setOpen({ kind: "history", item: row.original })}><History /> History</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setOpen({ kind: "history", item: row.original })}><History /> History and locations</DropdownMenuItem>
+              {several && row.original.physical > 0 && <DropdownMenuItem onSelect={() => setOpen({ kind: "transfer", item: row.original })}><ArrowLeftRight /> Move between warehouses</DropdownMenuItem>}
               <DropdownMenuItem onSelect={() => setOpen({ kind: "threshold", item: row.original })}><Bell /> Low-stock alert</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       ),
     },
-  ], [vendorId]);
+  ], [vendorId, several]);
 
   return (
     <>
@@ -72,6 +77,7 @@ export function StockView({ vendorId }: { vendorId: string }) {
       <DataTable columns={columns} data={stock.data?.content ?? []} isLoading={stock.isLoading} page={stock.data} onPageChange={setPage}
         emptyTitle={low ? "Nothing is low" : "No variants yet"} emptyDescription={low ? undefined : "Variants appear here when you create products."} />
       {open?.kind === "move" && <MovementDialog vendorId={vendorId} item={open.item} onClose={() => setOpen(null)} />}
+      {open?.kind === "transfer" && <TransferDialog vendorId={vendorId} item={open.item} onClose={() => setOpen(null)} />}
       {open?.kind === "threshold" && <ThresholdDialog vendorId={vendorId} item={open.item} onClose={() => setOpen(null)} />}
       {open?.kind === "history" && <MovementsSheet vendorId={vendorId} item={open.item} onClose={() => setOpen(null)} />}
     </>

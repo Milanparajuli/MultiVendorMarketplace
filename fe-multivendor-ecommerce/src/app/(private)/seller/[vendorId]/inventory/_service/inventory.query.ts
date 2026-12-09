@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ApiDetail, apiRequest } from "@/lib/api-request";
-import type { Movement, StockItem } from "../_schema/inventory.schema";
+import type { Holding, Movement, StockItem } from "../_schema/inventory.schema";
+import { warehouseAPI } from "../../../_service/warehouse.api";
 import { inventoryAPI } from "./inventory.api";
 
 export const useStock = (vendorId: string, params: { q?: string; lowStock?: boolean; page: number; size: number }) =>
@@ -20,6 +21,13 @@ export const useMovements = (vendorId: string, variantId: string) =>
     getNextPageParam: (last) => (last.hasMore ? (last.nextCursor ?? undefined) : undefined),
   });
 
+export const useHoldings = (vendorId: string, variantId: string) =>
+  useQuery({
+    queryKey: [inventoryAPI.getHoldings.actionName, vendorId, variantId],
+    queryFn: () => apiRequest<Holding[]>({ apiDetails: inventoryAPI.getHoldings, pathParams: { vendorId, variantId } }),
+    select: (res) => res.data,
+  });
+
 /** A stock change: refresh the list, that variant's history and the overview's low-stock count. */
 export function useStockAction<V>(vendorId: string, variantId: string, apiDetails: ApiDetail, toBody: (v: V) => unknown) {
   const queryClient = useQueryClient();
@@ -30,6 +38,8 @@ export function useStockAction<V>(vendorId: string, variantId: string, apiDetail
         queryClient.invalidateQueries({ queryKey: [inventoryAPI.getItems.actionName, vendorId] }),
         queryClient.invalidateQueries({ queryKey: [inventoryAPI.getMovements.actionName, vendorId, variantId] }),
         queryClient.invalidateQueries({ queryKey: ["SELLER_COUNT", "LOW_STOCK", vendorId] }),
+        queryClient.invalidateQueries({ queryKey: [inventoryAPI.getHoldings.actionName, vendorId, variantId] }),
+        queryClient.invalidateQueries({ queryKey: [warehouseAPI.getWarehouses.actionName, vendorId] }),
       ]),
   });
 }

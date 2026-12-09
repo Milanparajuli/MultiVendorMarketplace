@@ -26,7 +26,30 @@ export interface Movement {
   reference: string | null;
   actor: string | null;
   createdAt: string;
+  warehouseName: string | null;
+  toWarehouseName: string | null;
 }
+
+/** Units of one variant in one warehouse. */
+export interface Holding {
+  warehouseId: string;
+  name: string;
+  code: string;
+  main: boolean;
+  active: boolean;
+  physical: number;
+  damaged: number;
+}
+
+export const transferSchema = z
+  .object({
+    fromWarehouseId: z.string().min(1, "Choose where the units are"),
+    toWarehouseId: z.string().min(1, "Choose where they go"),
+    quantity: z.string().trim().regex(/^\d{1,6}$/, "A whole number").refine((v) => Number(v) >= 1, "At least 1"),
+    reason: z.string().trim().max(500).regex(/^[^<>\p{Cc}]*$/u, "Remove < and > characters"),
+  })
+  .refine((v) => v.fromWarehouseId !== v.toWarehouseId, { path: ["toWarehouseId"], message: "Choose a different warehouse" });
+export type TransferForm = z.infer<typeof transferSchema>;
 
 export type ManualMovement = "RESTOCK" | "DAMAGE" | "ADJUSTMENT" | "COUNT";
 
@@ -35,6 +58,7 @@ export const movementSchema = z
     type: z.enum(["RESTOCK", "DAMAGE", "ADJUSTMENT", "COUNT"]),
     quantity: z.string().trim().regex(/^-?\d{1,6}$/, "A whole number"),
     reason: z.string().trim().max(500).regex(/^[^<>\p{Cc}]*$/u, "Remove < and > characters"),
+    warehouseId: z.string(),
   })
   .superRefine((v, ctx) => {
     const n = Number(v.quantity);
