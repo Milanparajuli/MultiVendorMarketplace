@@ -72,6 +72,19 @@ public final class OrderDtos {
     public record QuantityRequest(@Min(1) @Max(100) int quantity) {
     }
 
+    /**
+     * One line of a cart kept in the browser before signing in.
+     *
+     * @param priceAtAdd the price the shopper saw when adding it; optional (then no price change is reported)
+     */
+    public record GuestCartItem(@NotNull UUID variantId, @Min(1) @Max(100) int quantity,
+                                @DecimalMin("0.01") @Digits(integer = 10, fraction = 2) BigDecimal priceAtAdd) {
+    }
+
+    /** A signed-out shopper's cart: at most 50 lines; a variant listed twice counts once with the quantities added. */
+    public record GuestCartRequest(@NotNull @Size(max = 50) List<@NotNull @jakarta.validation.Valid GuestCartItem> items) {
+    }
+
     public record PreviewRequest(@Size(max = 30) @Pattern(regexp = COUPON) String couponCode) {
     }
 

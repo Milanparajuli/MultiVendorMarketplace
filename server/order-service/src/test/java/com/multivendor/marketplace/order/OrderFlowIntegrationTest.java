@@ -395,6 +395,35 @@ class OrderFlowIntegrationTest {
     }
 
     @Test
+    void aSignedOutShoppersCartIsPricedAndMovesIntoTheAccountOnSignIn() throws Exception {
+        // Priced without signing in: duplicates combined, unknown items flagged, a changed price reported.
+        var guest = Map.of("items", java.util.List.of(
+                Map.of("variantId", novel, "quantity", 1, "priceAtAdd", "2400.00"),
+                Map.of("variantId", novel, "quantity", 1),
+                Map.of("variantId", UUID.randomUUID(), "quantity", 1)));
+        mvc.perform(post("/api/v1/cart/guest-quote").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(guest)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.itemCount").value(3))
+                .andExpect(jsonPath("$.data.stores[0].lines[0].quantity").value(2))
+                .andExpect(jsonPath("$.data.stores[0].lines[0].issue").value("PRICE_CHANGED"))
+                .andExpect(jsonPath("$.data.stores[1].lines[0].issue").value("UNAVAILABLE"));
+        mvc.perform(post("/api/v1/cart/guest-quote").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("items", java.util.List.of(Map.of("variantId", novel, "quantity", 101))))))
+                .andExpect(status().isBadRequest());
+        // Merging needs an account; the account keeps the larger quantity and leaves out what cannot be sold.
+        mvc.perform(post("/api/v1/cart/merge").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(guest)))
+                .andExpect(status().isUnauthorized());
+        String token = OrderTestSupport.userToken(UUID.randomUUID(), Role.CUSTOMER);
+        call(post("/api/v1/cart/items"), token, Map.of("variantId", novel, "quantity", 3));
+        call(post("/api/v1/cart/merge"), token, guest).andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("1 item could not be added: no longer on sale, or your cart is full."))
+                .andExpect(jsonPath("$.data.itemCount").value(3));
+        call(post("/api/v1/cart/merge"), token, Map.of("items", java.util.List.of(Map.of("variantId", bowl, "quantity", 2))))
+                .andExpect(jsonPath("$.message").value("Your cart is saved to your account."))
+                .andExpect(jsonPath("$.data.itemCount").value(5));
+    }
+
+    @Test
     void couponRulesAreEnforcedAndOnlyAdminsManageThem() throws Exception {
         String code = "TEN" + suffix();
         call(post("/api/v1/admin/coupons"), moderatorToken, couponBody(code, "FIXED", "1000", null)).andExpect(status().isForbidden());

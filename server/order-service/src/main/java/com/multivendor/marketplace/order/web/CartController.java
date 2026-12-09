@@ -6,6 +6,8 @@ import com.multivendor.marketplace.order.cart.CartService;
 import com.multivendor.marketplace.order.checkout.CheckoutService;
 import com.multivendor.marketplace.order.checkout.Pricing;
 import com.multivendor.marketplace.order.web.dto.OrderDtos.AddToCartRequest;
+import com.multivendor.marketplace.order.web.dto.OrderDtos.GuestCartRequest;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import com.multivendor.marketplace.order.web.dto.OrderDtos.PreviewRequest;
 import com.multivendor.marketplace.order.web.dto.OrderDtos.QuantityRequest;
 import com.multivendor.marketplace.order.web.dto.OrderDtos.QuoteResponse;
@@ -21,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** The signed-in customer's cart and checkout summary. */
+/** The customer's cart and checkout summary; a signed-out shopper's cart lives in the browser and is priced here. */
 @RestController
 @RequiredArgsConstructor
 public class CartController {
@@ -55,6 +57,32 @@ public class CartController {
     public ApiResponse<QuoteResponse> remove(@PathVariable UUID variantId) {
         cart.remove(variantId);
         return ApiResponse.ok(quote(), "Item removed from your cart.");
+    }
+
+    /**
+     * Prices a cart kept in the browser by a signed-out shopper: the same answer as the account cart (stores, today's
+     * prices and stock, issues), without coupon. Public.
+     */
+    @PostMapping("/api/v1/cart/guest-quote")
+    @SecurityRequirements
+    public ApiResponse<QuoteResponse> guestQuote(@Valid @RequestBody GuestCartRequest body) {
+        var lines = cart.guestLines(guestItems(body));
+        return ApiResponse.ok(lines.isEmpty() ? QuoteResponse.empty() : QuoteResponse.from(pricing.quote(null, lines, null)), "Cart loaded.");
+    }
+
+    /**
+     * After signing in: moves the browser cart into your cart. An item already there keeps the larger quantity;
+     * items no longer on sale, or beyond 50 different items, are left out and counted in the message.
+     */
+    @PostMapping("/api/v1/cart/merge")
+    public ApiResponse<QuoteResponse> merge(@Valid @RequestBody GuestCartRequest body) {
+        int left = cart.merge(guestItems(body));
+        return ApiResponse.ok(quote(), left == 0 ? "Your cart is saved to your account."
+                : left + (left == 1 ? " item" : " items") + " could not be added: no longer on sale, or your cart is full.");
+    }
+
+    private static java.util.List<CartService.GuestItem> guestItems(GuestCartRequest body) {
+        return body.items().stream().map(i -> new CartService.GuestItem(i.variantId(), i.quantity(), i.priceAtAdd())).toList();
     }
 
     /** Empty your cart. */

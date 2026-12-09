@@ -38,6 +38,69 @@ public class CartService {
         this.tx = new TransactionTemplate(transactionManager);
     }
 
+    /**
+     * The lines of a cart kept in the browser: duplicates combined (up to 100), and a missing price taken as
+     * today's, so that only a real change is reported.
+     */
+    public List<CartLine> guestLines(List<GuestItem> items) {
+        java.util.LinkedHashMap<UUID, GuestItem> merged = new java.util.LinkedHashMap<>();
+        for (GuestItem i : items) {
+            merged.merge(i.variantId(), i, (a, b) -> new GuestItem(a.variantId(), Math.min(a.quantity() + b.quantity(), MAX_QUANTITY),
+                    a.priceAtAdd() != null ? a.priceAtAdd() : b.priceAtAdd()));
+        }
+        if (merged.isEmpty()) {
+            return List.of();
+        }
+        java.util.Map<UUID, BigDecimal> prices = new java.util.HashMap<>();
+        InternalResponses.data(catalog.snapshots(merged.keySet())).forEach(s -> prices.put(s.variantId(), s.price()));
+        return merged.values().stream().map(i -> new CartLine(i.variantId(), i.quantity(),
+                i.priceAtAdd() != null ? i.priceAtAdd() : prices.getOrDefault(i.variantId(), BigDecimal.ZERO))).toList();
+    }
+
+    /**
+     * After signing in: moves a browser cart into the account's. A line already in the account keeps the larger
+     * quantity (so merging twice changes nothing); items no longer on sale, and lines past the 50-line limit, are
+     * left out. Returns how many lines were left out.
+     */
+    public int merge(List<GuestItem> items) {
+        UUID customerId = CurrentUser.require().id();
+        List<CartLine> lines = guestLines(items);
+        if (lines.isEmpty()) {
+            return 0;
+        }
+        java.util.Map<UUID, VariantSnapshot> sellable = new java.util.HashMap<>();
+        InternalResponses.data(catalog.snapshots(lines.stream().map(CartLine::variantId).toList())).stream()
+                .filter(VariantSnapshot::sellable).forEach(s -> sellable.put(s.variantId(), s));
+        Integer skipped = tx.execute(status -> {
+            lockCart(customerId);
+            int left = 0;
+            for (CartLine line : lines) {
+                VariantSnapshot s = sellable.get(line.variantId());
+                if (s == null) {
+                    left++;
+                    continue;
+                }
+                boolean present = jdbc.sql("select count(*) from cart_items where customer_id = :c and variant_id = :v")
+                        .param("c", customerId).param("v", line.variantId()).query(Long.class).single() > 0;
+                if (!present && count(customerId) >= MAX_LINES) {
+                    left++;
+                    continue;
+                }
+                jdbc.sql("""
+                                insert into cart_items (customer_id, variant_id, quantity, price_at_add, added_at, updated_at)
+                                values (:c, :v, :q, :price, :now, :now)
+                                on conflict (customer_id, variant_id) do update set
+                                    quantity = greatest(cart_items.quantity, excluded.quantity), updated_at = excluded.updated_at
+                                """)
+                        .param("c", customerId).param("v", line.variantId()).param("q", line.quantity())
+                        .param("price", line.priceAtAdd()).param("now", Timestamp.from(clock.instant()))
+                        .update();
+            }
+            return left;
+        });
+        return skipped == null ? 0 : skipped;
+    }
+
     public List<CartLine> lines(UUID customerId) {
         return jdbc.sql("""
                         select variant_id, quantity, price_at_add from cart_items where customer_id = :customer
@@ -123,5 +186,8 @@ public class CartService {
     }
 
     public record CartLine(UUID variantId, int quantity, BigDecimal priceAtAdd) {
+    }
+
+    public record GuestItem(UUID variantId, int quantity, BigDecimal priceAtAdd) {
     }
 }
