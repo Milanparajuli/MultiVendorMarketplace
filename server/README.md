@@ -92,6 +92,136 @@ the real `data` type, and every error status it can return with the shared error
 codes** that status can carry for that service. Internal APIs (`/internal/**`) are documented per service at
 `/v3/api-docs/internal` and are not reachable through the gateway.
 
+## Frontend integration
+
+Everything a frontend needs is written down; nothing should need a question to the backend team:
+
+| Document | What it answers |
+|---|---|
+| This section | Headers, sign-in and tokens, responses, paging, errors: the rules every call follows |
+| [`docs/frontend/tenant-and-commerce-flow.md`](../docs/frontend/tenant-and-commerce-flow.md) | Which call comes when: super-admin → marketplace → admin → vendor → customer |
+| [`docs/frontend/api-reference.md`](../docs/frontend/api-reference.md) | Every endpoint: who may call it, headers, parameters, body fields with their rules and an example, response fields, error codes |
+| http://localhost:8088/docs | The same contract live in Swagger, with "Try it out" |
+
+`api-reference.md` is generated from the running services; after changing an API, run
+`scripts/generate-api-reference.py` (with the stack up) and commit the result.
+
+### Where to send requests
+
+All calls go to the **gateway** (`http://localhost:8088` locally), never to a service directly. JSON in, JSON
+out: send `Content-Type: application/json` with a body. Browsers may call it directly from the origins in
+`GATEWAY_ALLOWED_ORIGINS` (default `http://localhost:3000`); calls from the Next.js server need no CORS.
+
+### Request headers
+
+| Header | When | Value |
+|---|---|---|
+| `X-Tenant` | **Every request**, unless the site runs on the marketplace's own verified domain | The marketplace slug (`himalbazaar`), or `platform` for the super-admin console. Unknown slug: 404 `TENANT_NOT_FOUND` |
+| `Authorization` | Every endpoint that is not public (see "Who" in the reference) | `Bearer <accessToken>` |
+| `Content-Type` | Requests with a body | `application/json` |
+| `Idempotency-Key` | **Required** on `POST /api/v1/payments`, `POST /api/v1/payments/manual`, `POST /api/v1/admin/payments/manual`, `POST /api/v1/admin/payments/refunds` | A new random UUID per user action; the **same** value when retrying that action (see below) |
+| `X-Device-Id` | Recommended on login, register and refresh, and on `GET /api/v1/devices` | A random id generated once per install/browser and stored (8–64 of `A-Z a-z 0-9 . _ : -`) |
+| `X-Device-Name` | Optional, with `X-Device-Id` | e.g. `Chrome on Windows` (up to 80 characters) |
+| `X-Client-Platform` | Optional, with `X-Device-Id` | `web`, `android` or `ios` |
+| `X-App-Version` | Optional | The app's version, e.g. `1.4.0` |
+| `X-Request-Id` | Optional | Your own correlation id (8–64 of `A-Z a-z 0-9 . _ -`); otherwise the gateway makes one |
+
+Never send `X-Tenant-Id`: the gateway replaces it with the marketplace it resolved from `X-Tenant`. Invalid device
+headers are dropped, not rejected.
+
+### Response headers
+
+| Header | Meaning |
+|---|---|
+| `X-Request-Id` | Same as `traceId` in the body; show it in error dialogs |
+| `Idempotent-Replayed: true` | This answer is the stored answer to an earlier request with the same `Idempotency-Key` |
+| `Retry-After` | With 429: seconds to wait before trying again |
+
+### Signing in and staying signed in
+
+```http
+POST /api/v1/auth/login            X-Tenant: himalbazaar     { "email": "...", "password": "..." }
+POST /api/v1/auth/register         X-Tenant: himalbazaar     { "email", "phone", "fullName", "password" }
+POST /api/v1/auth/refresh          X-Tenant: himalbazaar     { "refreshToken": "..." }
+POST /api/v1/auth/logout           X-Tenant: himalbazaar     { "refreshToken": "..." }
+```
+
+* Login, register and refresh return `data`: `accessToken` (JWT, `expiresIn` seconds: 15 minutes),
+  `refreshToken` (`refreshExpiresIn` seconds: 7 days), `tokenType` `Bearer`, and `user` (`id`, `email`,
+  `fullName`, `roles`, …).
+* **Refresh before the access token expires**, or on a 401, then retry the call once. Every refresh returns a
+  **new** refresh token: store it and discard the old one. Using an old refresh token again signs that
+  session out everywhere (it looks like theft). If two browser tabs refresh at once, let one do it and share
+  the result.
+* Keep tokens out of `localStorage` where you can: the Next.js server should hold the refresh token in an
+  `HttpOnly`, `Secure`, `SameSite=Lax` cookie and the access token in memory.
+* **A token works only for the marketplace it was issued in** (403 `TENANT_MISMATCH` otherwise). The same
+  email at two marketplaces is two separate accounts. The super-admin signs in with `X-Tenant: platform`.
+* Roles (`CUSTOMER`, `VENDOR_OWNER`, `VENDOR_STAFF`, `MODERATOR`, `FINANCE`, `ADMIN`, `SUPER_ADMIN`) are in
+  `user.roles` and in the token. After something changes them (a vendor application approved, staff roles
+  edited), refresh to get them in a new token. Store staff permissions (`MANAGE_PRODUCTS`, `MANAGE_ORDERS`, …)
+  are not in the token: the store endpoints check them.
+* Five wrong passwords lock the account for 15 minutes; the gateway also limits sign-in attempts per IP (429).
+
+### What the marketplace allows
+
+Load `GET /api/v1/tenant` (public, with `X-Tenant`) when the app starts and cache it for about a minute. Its
+`features` (e.g. `COUPONS`, `PAYMENT_ESEWA`) and `limits` decide what to show; an endpoint whose feature is off
+answers 403 `FEATURE_NOT_IN_PLAN`. Its `status` decides the whole site: `ACTIVE`; `OVERDUE` (read-only: changes
+answer 403 `TENANT_READ_ONLY`); `SUSPENDED`/`TERMINATED` (403 `TENANT_SUSPENDED`); `PROVISIONING` (409
+`TENANT_NOT_READY`).
+
+### Idempotency-Key: retrying safely
+
+For the four money endpoints above, generate a key when the user presses the button, and keep it until you
+get an answer. On a timeout or network error, send **the same body with the same key**: you get the first
+answer back (`Idempotent-Replayed: true`) and nothing happens twice. A new action needs a new key; the same key
+with a different body is refused (422 `IDEMPOTENCY_KEY_REUSED`), and while the first request is still running
+the retry gets 409 `REQUEST_IN_PROGRESS` (wait and retry). Placing an order works the same way through the
+`checkoutId` field in its body.
+
+### Data formats
+
+| Kind | Format |
+|---|---|
+| Ids | UUID strings |
+| Money | JSON numbers in rupees with up to 2 decimals (`2650.00`); display as you like, send back what you received |
+| Times | ISO-8601 UTC (`2026-12-09T10:00:00Z`); convert to local time for display |
+| Durations (settings) | ISO-8601 (`PT30M`, `PT24H`, `P3D`) |
+| Enums | UPPER_SNAKE_CASE strings, as listed in the reference |
+| Phone | International form, e.g. `+9779812345678` |
+| Optional fields | Leave them out or send `null` |
+
+### Lists and paging
+
+* **Back-office lists** take `page` (from 0), `size` and often `sort` (`field,asc|desc`) and return
+  `data` = `{ content, page, size, totalElements, totalPages, first, last }`.
+* **High-volume lists** (products, stock history, job runs) take `cursor` and `size` and return
+  `data` = `{ content, nextCursor, hasMore }`. For the next page, send `nextCursor` back as `cursor`;
+  stop when `hasMore` is false. Never build a cursor yourself.
+
+Each list's parameters and limits are in the reference.
+
+### Handling errors
+
+Switch on `code`, never on `message`; show `message` to the user as is (it is written for them).
+
+| HTTP | `code` | What the frontend does |
+|---|---|---|
+| 400 | `VALIDATION_FAILED` | Show each `errors[].message` beside its form field `errors[].field` |
+| 400 | `MALFORMED_REQUEST` | The JSON could not be read: a frontend bug |
+| 401 | `UNAUTHORIZED` | Refresh the token and retry once; else go to sign-in |
+| 403 | `FORBIDDEN` / `VENDOR_PERMISSION_DENIED` | The user's role or store permission does not allow it: hide the action |
+| 403 | `FEATURE_NOT_IN_PLAN` | The marketplace's plan does not include it: hide the option |
+| 403 | `TENANT_MISMATCH` | Signed in at another marketplace: sign in again here |
+| 403 | `TENANT_SUSPENDED` / `TENANT_READ_ONLY` | Site unavailable / read-only page |
+| 404 | `NOT_FOUND` or a specific `…_NOT_FOUND` | Not found, or not visible to this user |
+| 409 | e.g. `CONCURRENT_MODIFICATION`, `PRICE_CHANGED`, `TENANT_NOT_READY` | State changed: reload (for `PRICE_CHANGED`, preview again) and let the user retry |
+| 422 | a business code, e.g. `QUOTA_EXCEEDED` | Explain using `message`; some codes have their own screen (see the flow guide) |
+| 429 | `TOO_MANY_REQUESTS` | Wait `Retry-After` seconds |
+| 500/502 | `INTERNAL_ERROR` | Show `message` (it includes the support email and `traceId`) |
+| 503/504 | `SERVICE_UNAVAILABLE` / `GATEWAY_TIMEOUT` | Try again in a little while |
+
 ## Run it
 
 ```bash
@@ -163,13 +293,6 @@ The single exception is auth-service's `GET /.well-known/jwks.json`, a standard 
 
 Error codes are UPPER_SNAKE_CASE and stable. Services never define their own 5xx codes: those come only from
 `CommonErrorCode`, so a client can rely on the list above.
-
-### Device headers
-
-Apps should send these on sign-in and refresh; they are optional, and invalid values are dropped rather than
-rejected: `X-Device-Id` (a random id generated once per install, 8–64 of `A-Z a-z 0-9 . _ : -`),
-`X-Device-Name` (up to 80 characters), `X-Client-Platform` (`web`, `android`, `ios`), `X-App-Version`.
-Send `X-Device-Id` to `GET /api/v1/devices` too, so the current device is marked.
 
 ## Security model
 

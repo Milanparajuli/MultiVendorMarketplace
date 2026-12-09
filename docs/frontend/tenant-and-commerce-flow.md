@@ -11,6 +11,12 @@ This guide covers everything the frontend calls, in the order it happens:
 Every endpoint below goes through the gateway and is documented in Swagger: **http://localhost:8088/docs**. Pick
 the service from the drop-down at the top right.
 
+Two companions:
+- [`server/README.md` → Frontend integration](../../server/README.md#frontend-integration): every header, tokens,
+  paging, data formats and error handling;
+- [`api-reference.md`](api-reference.md): each endpoint's exact contract (who may call it, headers, parameters,
+  body fields with their rules and an example, response fields, error codes).
+
 ---
 
 ## 1. Basics every screen needs
@@ -33,7 +39,7 @@ discarded, so never try to set it.
 
 - Sign in with `POST /api/v1/auth/login`, body `{ "email", "password" }`. The response `data` contains:
   - `accessToken`, valid 15 minutes; send it as `Authorization: Bearer <token>`;
-  - `refreshToken`, valid 30 days and rotated on every use;
+  - `refreshToken`, valid 7 days and rotated on every use;
   - `user`, with id, name and `roles`.
 - Refresh with `POST /api/v1/auth/refresh` before the access token expires. Each refresh token works once:
   store the new one every time. Reusing an old one signs the whole session out (theft protection).
@@ -408,7 +414,7 @@ Needs `MULTI_VENDOR` for outside sellers.
      the methods in the marketplace's `features` (and, for online ones, those in `GET /api/v1/payments/methods`).
    - **`checkoutId`** guards against double orders. Generate it once when the customer presses "Place order"
      and reuse it on retries: the same order comes back.
-   - **`expectedTotal`** is the total from the preview. If prices changed since, the answer is 422
+   - **`expectedTotal`** is the total from the preview. If prices changed since, the answer is 409
      `PRICE_CHANGED`: show the new preview and ask again.
    - The order is split per store, the stock is held, and for prepaid methods `paymentDueAt` says when it is
      cancelled unless paid (`ORDER_PAYMENT_WINDOW`).
