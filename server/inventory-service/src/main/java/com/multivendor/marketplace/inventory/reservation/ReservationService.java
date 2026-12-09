@@ -14,7 +14,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -194,20 +193,9 @@ public class ReservationService {
                 .map(r -> new Reservation(r.id(), r.reference(), r.status(), r.expiresAt(), r.createdAt(), lines(r.id())));
     }
 
-    /** Releases unpaid holds whose time is up (guide 5.4), a batch at a time; several instances may run this. */
-    @Scheduled(fixedDelayString = "${mvm.inventory.expiry-interval:60s}", initialDelayString = "${mvm.inventory.expiry-initial-delay:30s}")
-    public void expireDue() {
-        tenantSchemas.forEachTenant(tenant -> {
-            int expired;
-            do {
-                expired = expireBatch();
-            } while (expired == EXPIRY_BATCH);
-        });
-    }
+    static final int EXPIRY_BATCH_SIZE = EXPIRY_BATCH;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.multivendor.marketplace.common.data.tenant.TenantSchemas tenantSchemas;
-
+    /** Releases up to one batch of unpaid holds whose time is up (guide 5.4); several instances may run this. */
     public int expireBatch() {
         Integer count = tx.execute(status -> {
             List<Reservation> due = jdbc.sql("""

@@ -3,24 +3,32 @@ package com.multivendor.marketplace.order.orders;
 import com.multivendor.marketplace.order.orders.OrderWorkflow.Party;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.multivendor.marketplace.common.data.job.JobResult;
+import com.multivendor.marketplace.common.data.job.JobRun;
+import com.multivendor.marketplace.common.data.job.TenantJob;
+import com.multivendor.marketplace.common.tenant.TenantStatus;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.IntSupplier;
 import java.util.UUID;
 
 /**
- * The two deadlines of an order (guide 6.8, 7.6): a prepaid order not fully paid in time is cancelled, and a
- * vendor part not accepted in time is cancelled. Rows are claimed with SKIP LOCKED, so several instances can run
- * this at once; each batch is one transaction.
+ * The two deadlines of an order (guide 6.8, 7.6), as two jobs scheduler-service runs for each marketplace: a
+ * prepaid order not fully paid in time is cancelled, and a vendor part not accepted in time is cancelled. Rows
+ * are claimed with SKIP LOCKED, so runs never collide; each batch is one transaction. They also run while a
+ * marketplace is suspended, so held stock goes back and nobody waits on an order that cannot proceed.
  */
-@Component
+@Configuration(proxyBeanMethods = false)
 public class OrderDeadlines {
 
     private static final Logger log = LoggerFactory.getLogger(OrderDeadlines.class);
@@ -43,15 +51,51 @@ public class OrderDeadlines {
         this.tx = new TransactionTemplate(transactionManager);
     }
 
-    @Scheduled(fixedDelayString = "${mvm.order.deadline-check-interval:PT1M}", initialDelayString = "${mvm.order.deadline-initial-delay:PT30S}")
-    public void run() {
-        tenantSchemas.forEachTenant(tenant -> runOnce());
+    private static final Set<TenantStatus> ALWAYS = EnumSet.of(TenantStatus.ACTIVE, TenantStatus.OVERDUE, TenantStatus.SUSPENDED);
+
+    @Bean
+    TenantJob paymentDeadlinesJob() {
+        return job("order.payment-deadlines", "Cancels prepaid orders not fully paid by their payment deadline and releases their stock.",
+                this::expireUnpaidBatch);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.multivendor.marketplace.common.data.tenant.TenantSchemas tenantSchemas;
+    @Bean
+    TenantJob acceptanceDeadlinesJob() {
+        return job("order.acceptance-deadlines", "Cancels store parts of orders not accepted by their acceptance deadline.",
+                this::expireUnacceptedBatch);
+    }
 
-    /** @return how many orders and vendor parts were cancelled */
+    private TenantJob job(String key, String description, IntSupplier batch) {
+        return new TenantJob() {
+            @Override
+            public String key() {
+                return key;
+            }
+
+            @Override
+            public String description() {
+                return description;
+            }
+
+            @Override
+            public Set<TenantStatus> runsWhen() {
+                return ALWAYS;
+            }
+
+            @Override
+            public JobResult run(JobRun run) {
+                int total = 0;
+                int n;
+                do {
+                    n = batch.getAsInt();
+                    total += n;
+                } while (n == BATCH && total < run.maxItems() && run.hasTime(clock));
+                return JobResult.done(total, n == BATCH);
+            }
+        };
+    }
+
+    /** Both deadlines until nothing is due (tests). @return how many orders and vendor parts were cancelled */
     public int runOnce() {
         int total = 0;
         int n;

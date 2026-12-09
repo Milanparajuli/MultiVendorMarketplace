@@ -46,6 +46,7 @@ import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -441,6 +442,74 @@ class OrderFlowIntegrationTest {
     private static String sale(UUID vendor, UUID part) {
         return "/api/v1/sales/vendors/" + vendor + "/orders/" + part;
     }
+
+    @Test
+    void eachMarketplaceHasItsOwnOrderRulesAndItsDeadlinesRunAsJobs() throws Exception {
+        // The super-admin gave this marketplace a Rs 150 delivery charge and two hours to pay.
+        testTenant.setting(com.multivendor.marketplace.common.tenant.Setting.ORDER_DELIVERY_CHARGE, "150")
+                .setting(com.multivendor.marketplace.common.tenant.Setting.ORDER_PAYMENT_WINDOW, "PT2H");
+        UUID address = address(ramToken);
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
+        JsonNode order = body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "KHALTI", "2150.00"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.deliveryCharge").value(150.00)));
+        UUID orderId = uuid(order.get("data").get("id"));
+        java.time.Instant due = java.time.Instant.parse(order.get("data").get("paymentDueAt").asString());
+        assertThat(java.time.Duration.between(java.time.Instant.now(), due)).isBetween(java.time.Duration.ofMinutes(115), java.time.Duration.ofMinutes(121));
+        // A later change does not move a deadline already given.
+        testTenant.setting(com.multivendor.marketplace.common.tenant.Setting.ORDER_PAYMENT_WINDOW, "PT15M");
+        call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.paymentDueAt").value(order.get("data").get("paymentDueAt").asString()));
+        jdbc.sql("update customer_orders set payment_due_at = now() - interval '1 minute' where id = :id").param("id", orderId).update();
+
+        String scheduler = OrderTestSupport.serviceToken("scheduler-service", "internal jobs.run");
+        String job = "/internal/v1/jobs/order.payment-deadlines";
+        Map<String, Object> run = Map.of("runId", UUID.randomUUID(), "trigger", "SCHEDULED", "maxSeconds", 30, "maxItems", 100);
+        call(get("/internal/v1/jobs"), scheduler, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].key").value(org.hamcrest.Matchers.hasItems("order.payment-deadlines", "order.acceptance-deadlines")));
+        // Only scheduler-service (scope jobs.run) may start jobs.
+        call(post(job + "/runs"), ramToken, run).andExpect(status().isForbidden());
+        call(post(job + "/runs"), OrderTestSupport.serviceToken("payment-service", "internal"), run).andExpect(status().isForbidden());
+
+        // Paused by the super-admin: skipped, not failed, and the order is untouched.
+        call(put(job + "/pause"), scheduler, Map.of("paused", true, "reason", "Payment provider outage"))
+                .andExpect(status().isOk());
+        call(post(job + "/runs"), scheduler, run).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("SKIPPED")).andExpect(jsonPath("$.data.note").value("Paused: Payment provider outage"));
+        call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.status").value("PLACED"));
+
+        // Another run still holds the lease (another instance, or a run that has not finished): skipped.
+        call(put(job + "/pause"), scheduler, Map.of("paused", false));
+        jdbc.sql("update public.job_state set locked_until = now() + interval '1 minute', run_id = :r where job_key = 'order.payment-deadlines'")
+                .param("r", UUID.randomUUID()).update();
+        call(post(job + "/runs"), scheduler, run).andExpect(jsonPath("$.data.outcome").value("SKIPPED"))
+                .andExpect(jsonPath("$.data.note").value("Already running."));
+        // A crashed run's lease simply expires.
+        jdbc.sql("update public.job_state set locked_until = now() - interval '1 second' where job_key = 'order.payment-deadlines'").update();
+        call(post(job + "/runs"), scheduler, Map.of("runId", UUID.randomUUID(), "trigger", "SCHEDULED", "maxSeconds", 30, "maxItems", 100,
+                "nextExpectedAt", java.time.Instant.now().plusSeconds(60).toString()))
+                .andExpect(jsonPath("$.data.outcome").value("SUCCEEDED")).andExpect(jsonPath("$.data.processed").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+        call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.status").value("CANCELLED"));
+        Map<String, Object> state = jdbc.sql("select last_outcome, last_trigger, locked_until, next_expected_at from public.job_state where job_key = 'order.payment-deadlines'")
+                .query().singleRow();
+        assertThat(state.get("last_outcome")).isEqualTo("SUCCEEDED");
+        assertThat(state.get("locked_until")).isNull();
+        assertThat(state.get("next_expected_at")).isNotNull();
+
+        // Unknown jobs are skipped, not errors (an old scheduler talking to a newer service, or the reverse).
+        call(post("/internal/v1/jobs/order.no-such-job/runs"), scheduler, run).andExpect(jsonPath("$.data.outcome").value("SKIPPED"));
+        // Deadlines still run while the marketplace is suspended (stock goes back); not once it is terminated.
+        testTenant.status(com.multivendor.marketplace.common.test.TestTenant.ID, com.multivendor.marketplace.common.tenant.TenantStatus.TERMINATED);
+        assertThat(jobs.execute("order.payment-deadlines", new com.multivendor.marketplace.common.data.job.JobRun(UUID.randomUUID(),
+                com.multivendor.marketplace.common.data.job.JobRun.Trigger.MANUAL, java.time.Instant.now().plusSeconds(10), 10), null).outcome())
+                .isEqualTo(com.multivendor.marketplace.common.data.job.JobResult.Outcome.SKIPPED);
+        testTenant.status(com.multivendor.marketplace.common.test.TestTenant.ID, com.multivendor.marketplace.common.tenant.TenantStatus.SUSPENDED);
+        assertThat(jobs.execute("order.payment-deadlines", new com.multivendor.marketplace.common.data.job.JobRun(UUID.randomUUID(),
+                com.multivendor.marketplace.common.data.job.JobRun.Trigger.MANUAL, java.time.Instant.now().plusSeconds(10), 10), null).outcome())
+                .isEqualTo(com.multivendor.marketplace.common.data.job.JobResult.Outcome.SUCCEEDED);
+        testTenant.reset();
+    }
+
+    @Autowired
+    com.multivendor.marketplace.common.data.job.JobExecutor jobs;
 
     private ResultActions call(MockHttpServletRequestBuilder request, String token, Object body) throws Exception {
         request.header("Authorization", "Bearer " + token);

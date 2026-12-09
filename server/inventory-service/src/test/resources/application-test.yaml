@@ -12,6 +12,6 @@ mvm:
   outbox:
     initial-delay: 1h
     poll-interval: 1h
-  inventory:
-    expiry-initial-delay: 1h
-    expiry-interval: 1h
+  jobs:
+    # Tests run jobs themselves.
+    fallback-enabled: false

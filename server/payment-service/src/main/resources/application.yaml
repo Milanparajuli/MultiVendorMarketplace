@@ -80,7 +80,7 @@ mvm:
     # After an attempt expires, the provider is still asked for this long in case the payment went through.
     watch-after-expiry: 2h
     # Unclear outcomes (pending, ambiguous) are checked with backoff and flagged for finance after this.
-    review-after: 72h
+    # When finance is asked to review an unclear payment is each marketplace's Setting.PAYMENT_REVIEW_AFTER.
     give-up-after: 30d
     # Circuit breaker per provider: after this many failures in a row it is not called for open-for.
     breaker-failures: 3

@@ -9,8 +9,9 @@ PAYMENT_MASTER_KEY: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
 mvm:
   internal-client:
     client-secret: test-payment-service-secret-0123456789abcdef
+  jobs:
+    # Tests run jobs themselves.
+    fallback-enabled: false
   payment:
-    # Tests drive the reconciler themselves.
-    reconcile-every: 1h
     read-timeout: 2s
     breaker-open-for: 2s

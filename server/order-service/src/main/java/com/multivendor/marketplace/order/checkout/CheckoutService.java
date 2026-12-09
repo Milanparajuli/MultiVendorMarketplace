@@ -117,8 +117,10 @@ public class CheckoutService {
 
         String number = "HB-" + orders.nextOrderNumber();
         Instant now = clock.instant();
-        Instant paymentDue = method.prepaid() ? now.plus(properties.paymentWindow()) : null;
-        Instant holdUntil = paymentDue == null ? null : paymentDue.plus(properties.reservationGrace());
+        // The marketplace's own rules, read once so this order is decided with one consistent set.
+        com.multivendor.marketplace.common.tenant.Entitlements rules = entitlements.current();
+        Instant paymentDue = method.prepaid() ? now.plus(rules.duration(com.multivendor.marketplace.common.tenant.Setting.ORDER_PAYMENT_WINDOW)) : null;
+        Instant holdUntil = paymentDue == null ? null : paymentDue.plus(rules.duration(com.multivendor.marketplace.common.tenant.Setting.ORDER_RESERVATION_GRACE));
         Map<UUID, Integer> quantities = new LinkedHashMap<>();
         quote.priced().forEach(l -> quantities.merge(l.variantId(), l.quantity(), Integer::sum));
         InternalResponses.data(inventory.reserve(new InventoryClient.ReserveRequest(number, holdUntil,
@@ -128,7 +130,8 @@ public class CheckoutService {
             UUID orderId = tx.execute(status -> {
                 CustomerOrder order = new CustomerOrder(number, customerId, checkoutId, method, address, quote.priced(),
                         quote.deliveryCharge(), quote.coupon() == null ? null : quote.coupon().couponId(),
-                        quote.coupon() == null ? null : quote.coupon().code(), now, paymentDue, now.plus(properties.acceptanceWindow()));
+                        quote.coupon() == null ? null : quote.coupon().code(), now, paymentDue,
+                        now.plus(rules.duration(com.multivendor.marketplace.common.tenant.Setting.ORDER_ACCEPTANCE_WINDOW)));
                 quotas.claim(com.multivendor.marketplace.common.tenant.Quota.ORDERS_PER_MONTH);
                 orders.saveAndFlush(order);
                 if (quote.coupon() != null) {

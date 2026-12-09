@@ -85,7 +85,7 @@ public class Pricing {
                         s.variantName(), s.imageUrl(), s.price(), q.quantity(), shares.get(i), s.commissionRateBps(), s.returnWindowDays()));
             }
         }
-        BigDecimal delivery = priced.isEmpty() ? BigDecimal.ZERO.setScale(2) : properties.deliveryCharge().setScale(2);
+        BigDecimal delivery = priced.isEmpty() ? BigDecimal.ZERO.setScale(2) : entitlements.money(com.multivendor.marketplace.common.tenant.Setting.ORDER_DELIVERY_CHARGE);
         BigDecimal total = subtotal.subtract(discount).add(delivery);
         return new Quote(lines, priced, subtotal, discount, delivery, total, coupon);
     }

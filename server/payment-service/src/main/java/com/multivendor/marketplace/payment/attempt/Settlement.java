@@ -50,8 +50,12 @@ public class Settlement {
     private final Clock clock;
     private final TransactionTemplate tx;
 
+    private final com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements;
+
     public Settlement(PaymentAttemptRepository attempts, BalanceLedger ledger, JdbcClient jdbc, AuditTrail audit, PaymentProperties properties,
-                      Clock clock, PlatformTransactionManager transactionManager) {
+                      Clock clock, PlatformTransactionManager transactionManager,
+                      com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements) {
+        this.entitlements = entitlements;
         this.attempts = attempts;
         this.ledger = ledger;
         this.jdbc = jdbc;
@@ -172,8 +176,10 @@ public class Settlement {
             a.nextCheck(null);
             return;
         }
-        if (!now.isBefore(created.plus(properties.reviewAfter()))) {
-            a.flag("The provider still reports " + check.rawStatus() + " after " + properties.reviewAfter().toHours() + " hours.");
+        // The marketplace's own patience (Setting.PAYMENT_REVIEW_AFTER), set by the super-admin.
+        java.time.Duration reviewAfter = entitlements.duration(com.multivendor.marketplace.common.tenant.Setting.PAYMENT_REVIEW_AFTER);
+        if (!now.isBefore(created.plus(reviewAfter))) {
+            a.flag("The provider still reports " + check.rawStatus() + " after " + reviewAfter.toHours() + " hours.");
         }
         a.nextCheck(now.plus(backoff(a.getChecks())));
     }

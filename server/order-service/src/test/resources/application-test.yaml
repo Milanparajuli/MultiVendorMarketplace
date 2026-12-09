@@ -12,5 +12,6 @@ mvm:
   outbox:
     initial-delay: 1h
     poll-interval: 1h
-  order:
-    deadline-initial-delay: 1h
+  jobs:
+    # Tests run jobs themselves.
+    fallback-enabled: false

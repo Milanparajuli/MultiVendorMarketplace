@@ -25,7 +25,6 @@ public record PaymentProperties(
         @NotNull Duration esewaAttemptTtl,
         @NotNull Duration khaltiAttemptTtl,
         @NotNull Duration watchAfterExpiry,
-        @NotNull Duration reviewAfter,
         @NotNull Duration giveUpAfter,
         @Min(1) int breakerFailures,
         @NotNull Duration breakerOpenFor,

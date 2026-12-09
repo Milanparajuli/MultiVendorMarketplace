@@ -61,11 +61,7 @@ mvm:
   vendor-access:
     vendor-url: ${VENDOR_URL}
   order:
-    # The rules of guide 2.2; the Product Owner may change them.
-    delivery-charge: 500
-    payment-window: 24h
-    acceptance-window: 24h
-    reservation-grace: 1h
+    # The order rules (guide 2.2) are each marketplace's settings in tenant-service (Setting.ORDER_*).
     catalog-url: ${CATALOG_URL}
     inventory-url: ${INVENTORY_URL}
   outbox:

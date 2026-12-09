@@ -171,6 +171,41 @@ public class CommonDataAutoConfiguration {
         }
     }
 
+    /**
+     * Background jobs per marketplace (any {@link com.multivendor.marketplace.common.data.job.TenantJob} bean):
+     * run on scheduler-service's request, or by the fallback when it is late. Needs {@code public.job_state}.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(prefix = "mvm.tenancy", name = "schema-per-tenant", havingValue = "true")
+    @ConditionalOnBean(com.multivendor.marketplace.common.data.job.TenantJob.class)
+    @EnableScheduling
+    static class JobsConfiguration {
+
+        @Bean
+        com.multivendor.marketplace.common.data.job.JobExecutor jobExecutor(List<com.multivendor.marketplace.common.data.job.TenantJob> jobs,
+                                                                           com.multivendor.marketplace.common.tenant.TenantEntitlements entitlements,
+                                                                           JdbcClient jdbc, Clock clock) {
+            return new com.multivendor.marketplace.common.data.job.JobExecutor(jobs, entitlements, jdbc, clock);
+        }
+
+        @Bean
+        com.multivendor.marketplace.common.data.job.InternalJobController internalJobController(
+                com.multivendor.marketplace.common.data.job.JobExecutor executor, Clock clock) {
+            return new com.multivendor.marketplace.common.data.job.InternalJobController(executor, clock);
+        }
+
+        /** {@code mvm.jobs.fallback-after}: how late scheduler-service may be before the service runs a job itself. */
+        @Bean
+        @ConditionalOnProperty(prefix = "mvm.jobs", name = "fallback-enabled", havingValue = "true", matchIfMissing = true)
+        com.multivendor.marketplace.common.data.job.JobFallback jobFallback(com.multivendor.marketplace.common.data.job.JobExecutor executor,
+                                                                          com.multivendor.marketplace.common.data.tenant.TenantSchemas tenants, Clock clock,
+                                                                          @Value("${mvm.jobs.fallback-after:PT5M}") java.time.Duration grace,
+                                                                          @Value("${mvm.jobs.fallback-budget:PT30S}") java.time.Duration budget,
+                                                                          @Value("${mvm.jobs.fallback-max-items:500}") int maxItems) {
+            return new com.multivendor.marketplace.common.data.job.JobFallback(executor, tenants, clock, grace, budget, maxItems);
+        }
+    }
+
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass(name = "org.springframework.security.core.context.SecurityContextHolder")
     static class SecuredAuditConfiguration {
