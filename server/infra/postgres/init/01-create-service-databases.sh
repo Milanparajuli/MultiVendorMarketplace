@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs automatically when the Postgres volume is first created. Each service gets its own database and its own
-# user, which owns only that database: a compromised service cannot read another service's data.
+# user, which owns only that database: a compromised service cannot read another service's data. Owning it lets the
+# service create one schema per marketplace in it.
 # Safe to run again (existing roles and databases are left alone), to add the databases of new services:
 #   docker compose -f infra/docker-compose.yml --env-file .env up -d postgres
 #   docker compose -f infra/docker-compose.yml --env-file .env exec -T postgres bash /docker-entrypoint-initdb.d/01-create-service-databases.sh
@@ -29,3 +30,4 @@ create_service_db mvm_catalog   mvm_catalog   "${CATALOG_DB_PASSWORD:?CATALOG_DB
 create_service_db mvm_inventory mvm_inventory "${INVENTORY_DB_PASSWORD:?INVENTORY_DB_PASSWORD is required}"
 create_service_db mvm_device    mvm_device    "${DEVICE_DB_PASSWORD:?DEVICE_DB_PASSWORD is required}"
 create_service_db mvm_order     mvm_order     "${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD is required}"
+create_service_db mvm_tenant    mvm_tenant    "${TENANT_DB_PASSWORD:?TENANT_DB_PASSWORD is required}"

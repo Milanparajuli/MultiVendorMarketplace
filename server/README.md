@@ -10,18 +10,36 @@ and version. Nothing builds them together.
 
 | Project            | Port | Owns                                                             | Database       |
 |--------------------|------|------------------------------------------------------------------|----------------|
-| `gateway-service`   | 8088 | The only public entry point: routing, CORS, auth rate limit, Swagger UI at `/docs` | — |
+| `gateway-service`   | 8088 | The only public entry point: routing, marketplace resolution (`X-Tenant` slug or host → `X-Tenant-Id`), CORS, auth rate limit, Swagger UI at `/docs` | — |
 | `auth-service`      | 8081 | Users, roles, sign-in, refresh tokens (per device), JWT signing, service tokens | `mvm_auth` |
 | `vendor-service`    | 8082 | Vendor applications, review, store profiles, staff, payout accounts | `mvm_vendor` |
 | `catalog-service`   | 8083 | Categories, products, variants, moderation, public product search | `mvm_catalog` |
 | `inventory-service` | 8084 | Stock levels, movements, reservations, returns | `mvm_inventory` |
 | `device-service`    | 8085 | Each user's devices, sign-in history (incl. failed attempts), device sign-out, push tokens | `mvm_device` |
 | `order-service`     | 8086 | Addresses, cart, checkout (coupon split, stock hold), one order split per store, vendor accept/reject/dispatch, delivery proof, payment and acceptance deadlines | `mvm_order` |
-| `platform-commons`  | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, outbox/inbox, API docs | — |
+| `tenant-service`    | 8089 | Marketplaces (tenants), plans, features and limits, per-marketplace overrides, status (suspend, overdue), custom domains, set-up progress | `mvm_tenant` |
+| `platform-commons`  | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, outbox/inbox, API docs, tenancy (context, schema per marketplace, entitlements cache, feature gates, quotas); `common-test` for the services' tests | — |
 | `infra/`            | —    | Local Docker Compose stack and Postgres init | — |
 
 Planned next, following the same template: `payment-service`,
 `finance-service` (commission, earnings, settlement, ledger), `media-service`, `notification-service`.
+
+## Marketplaces (multi-tenancy)
+
+One deployment runs many marketplaces (HimalBazaar is the first). Each has its own users, stores, products and
+orders in its **own schema** (`t_<uuid>`) inside every service's database; shared tables (outbox, inbox, the
+list of schemas) stay in `public`. Design and edge cases: `docs/architecture/tenancy-plans-payments.md`.
+
+- **Super-admin** (the bootstrap account) signs in with `X-Tenant: platform` and manages plans and
+  marketplaces at `/api/v1/platform/**`. Creating a marketplace names its plan and first administrator;
+  every service prepares its schema, and the marketplace becomes `ACTIVE` by itself within seconds.
+- **Clients** send the marketplace slug in `X-Tenant` (or call from its verified domain). The gateway resolves
+  it and sets `X-Tenant-Id`; anything a client puts in `X-Tenant-Id` is dropped. `GET /api/v1/tenant` returns
+  the marketplace's name and status for the frontend.
+- **Tokens** carry the marketplace (`tid`) and are refused in any other (403 `TENANT_MISMATCH`).
+- **Plans** decide features and limits; the super-admin can override either per marketplace, optionally
+  until a date. Services cache each marketplace's entitlements in memory and drop the copy when
+  tenant-service announces a change, so checking a feature costs no network call.
 
 ## Profiles
 
@@ -57,8 +75,12 @@ curl localhost:8088/actuator/health
 docker compose -f infra/docker-compose.yml --env-file .env down     # stop (add -v to wipe the database)
 ```
 
-The bootstrap administrator's email and password are in `.env`. Remove `BOOTSTRAP_ADMIN_*` once you have
-signed in; it is only used while no administrator exists.
+The platform super-admin's email and password are in `.env` (`BOOTSTRAP_ADMIN_*`); sign in with
+`X-Tenant: platform`, then create the first marketplace with `POST /api/v1/platform/tenants`. Remove
+`BOOTSTRAP_ADMIN_*` once you have signed in; it is only used while no super-admin exists.
+
+The database layout changed to one schema per marketplace. If your Postgres volume predates that, wipe it
+once: `docker compose -f infra/docker-compose.yml --env-file .env down -v`.
 
 `generate-dev-secrets.sh` never changes an existing value: rerun it after pulling a new service and it only adds
 the missing keys. A new database is created only when the Postgres volume is first created; after adding a
