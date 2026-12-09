@@ -1,0 +1,116 @@
+# Payment service: Online payments (eSewa, Khalti) per marketplace: attempts, verification, reconciliation, refunds
+# This file holds what is true in every environment. Environment-specific values have no default here:
+# application-<local|development|uat|production>.yaml supplies them, or the environment does.
+server:
+  port: ${PAYMENT_PORT:8087}
+  shutdown: graceful
+  forward-headers-strategy: native
+  error:
+    whitelabel:
+      enabled: false
+
+spring:
+  application:
+    name: payment-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${PAYMENT_DB_URL}
+    username: ${PAYMENT_DB_USERNAME:mvm_payment}
+    password: ${PAYMENT_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Validation would check public only; each marketplace's schema is checked by its migrations and tests.
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    # Start-up migrates the shared tables only; each marketplace's schema is migrated by TenantSchemas.
+    locations: classpath:db/migration/platform
+    schemas: public
+    default-schema: public
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+
+mvm:
+  http:
+    max-request-size: 256KB
+  support:
+    contact-email: ${SUPPORT_EMAIL}
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER}
+      jwk-set-uri: ${AUTH_URL}/.well-known/jwks.json
+      audiences: [ mvm-api, mvm-internal ]
+  # Schema per marketplace; plans and features come from tenant-service (see docs/architecture/tenancy-plans-payments.md).
+  tenancy:
+    enabled: true
+    schema-per-tenant: true
+    tenant-url: ${TENANT_URL}
+  internal-client:
+    token-uri: ${AUTH_URL}/internal/v1/auth/service-token
+    client-id: payment-service
+    client-secret: ${PAYMENT_SERVICE_CLIENT_SECRET}
+  outbox:
+    source: payment-service
+    subscribers:
+      # Absolute, numbered totals per order; order-service ignores stale ones.
+      payment.balance-changed: [ order-service ]
+    endpoints:
+      order-service: ${ORDER_URL}
+  payment:
+    order-url: ${ORDER_URL}
+    # Encrypts each marketplace's data key, which encrypts its provider secrets. 32 random bytes, base64.
+    master-key: ${PAYMENT_MASTER_KEY}
+    master-key-id: ${PAYMENT_MASTER_KEY_ID:k1}
+    # Where providers may send customers back to (scheme + host [+ port]); anything else is refused.
+    return-origins: ${PAYMENT_RETURN_ORIGINS}
+    allow-test-credentials: true
+    # How long a started payment stays open before another method can replace it without a provider check.
+    esewa-attempt-ttl: 30m
+    khalti-attempt-ttl: 60m
+    # After an attempt expires, the provider is still asked for this long in case the payment went through.
+    watch-after-expiry: 2h
+    # Unclear outcomes (pending, ambiguous) are checked with backoff and flagged for finance after this.
+    review-after: 72h
+    give-up-after: 30d
+    # Circuit breaker per provider: after this many failures in a row it is not called for open-for.
+    breaker-failures: 3
+    breaker-open-for: 60s
+    connect-timeout: 3s
+    read-timeout: 10s
+    esewa:
+      test:
+        form-url: https://rc-epay.esewa.com.np/api/epay/main/v2/form
+        status-url: https://rc.esewa.com.np/api/epay/transaction/status/
+      live:
+        form-url: https://epay.esewa.com.np/api/epay/main/v2/form
+        status-url: https://esewa.com.np/api/epay/transaction/status/
+    khalti:
+      test:
+        base-url: https://dev.khalti.com/api/v2/
+      live:
+        base-url: https://khalti.com/api/v2/
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  pattern:
+    correlation: "[%X{traceId:-}] "

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- Read-side SQL (listings, search, reports). Only #{...} parameters, never ${...}; sorting through a fixed <choose>. -->
+<mapper namespace="com.multivendor.marketplace.payment.query.PaymentQueryMapper">
+
+    <select id="attempts" resultType="com.multivendor.marketplace.payment.query.PaymentQueryMapper$AttemptRow">
+        select id, order_id, order_number, customer_id, provider, amount, status, paid_amount, provider_txn_id, provider_status,
+               ambiguous, needs_review, review_reason, expires_at, next_check_at, paid_at, created_at
+        from payment_attempts
+        <where>
+            <if test="status != null">status = #{status}</if>
+            <if test="provider != null">and provider = #{provider}</if>
+            <if test="needsReview != null">and needs_review = #{needsReview}</if>
+            <if test="orderId != null">and order_id = #{orderId}</if>
+            <if test="beforeAt != null">and (created_at, id) &lt; (#{beforeAt}, #{beforeId})</if>
+        </where>
+        order by created_at desc, id desc
+        limit #{limit}
+    </select>
+</mapper>
