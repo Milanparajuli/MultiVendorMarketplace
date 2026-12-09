@@ -28,7 +28,7 @@ public class GatewayConfig {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(properties.allowedOrigins());
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Request-Id"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Request-Id", TenantResolutionFilter.CLIENT_HEADER));
         cors.setExposedHeaders(List.of("X-Request-Id", "Retry-After"));
         cors.setAllowCredentials(false);
         cors.setMaxAge(Duration.ofHours(1));
@@ -36,6 +36,17 @@ public class GatewayConfig {
         source.registerCorsConfiguration("/api/**", cors);
         FilterRegistrationBean<CorsFilter> registration = new FilterRegistrationBean<>(new CorsFilter(source));
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 3);
+        return registration;
+    }
+
+    @Bean
+    FilterRegistrationBean<TenantResolutionFilter> tenantResolutionFilter(GatewayProperties properties,
+                                                                         com.multivendor.marketplace.common.client.InternalRestClientFactory clients,
+                                                                         ApiResponseWriter writer, Clock clock) {
+        var directory = clients.createClient(properties.tenantUrl(), com.multivendor.marketplace.common.tenant.TenantDirectoryClient.class);
+        FilterRegistrationBean<TenantResolutionFilter> registration = new FilterRegistrationBean<>(
+                new TenantResolutionFilter(directory, writer, clock, properties.tenantCacheTtl()));
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 5);
         return registration;
     }
 

@@ -28,9 +28,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "mvm.gateway.auth-rate-limit=3")
 class GatewayIntegrationTest {
 
+    static {
+        // Lets the test send another host name, as a browser on a marketplace's own domain would.
+        System.setProperty("jdk.httpclient.allowRestrictedHeaders", "host");
+    }
+
     static final HttpServer UPSTREAM = startUpstream();
     static final AtomicReference<String> LAST_TRACE_ID = new AtomicReference<>();
     static final AtomicReference<String> LAST_PATH = new AtomicReference<>();
+    static final AtomicReference<String> LAST_TENANT = new AtomicReference<>();
+    static final java.util.concurrent.atomic.AtomicInteger LOOKUPS = new java.util.concurrent.atomic.AtomicInteger();
+    static final String HIMAL = "0193a000-0000-7000-8000-000000000001";
     static final HttpClient HTTP = HttpClient.newHttpClient();
     static final JsonMapper JSON = new JsonMapper();
 
@@ -41,6 +49,7 @@ class GatewayIntegrationTest {
     static void routes(DynamicPropertyRegistry registry) {
         registry.add("AUTH_URL", () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
         registry.add("VENDOR_URL", () -> "http://localhost:" + freePort());
+        registry.add("TENANT_URL", () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
     }
 
     @AfterAll
@@ -64,7 +73,8 @@ class GatewayIntegrationTest {
         assertThat(config.statusCode()).isEqualTo(200);
         assertThat(config.body()).contains("/docs/auth-service/v3/api-docs/public", "/docs/catalog-service/v3/api-docs/public",
                 "/docs/vendor-service/v3/api-docs/public", "/docs/inventory-service/v3/api-docs/public",
-                "/docs/device-service/v3/api-docs/public", "/docs/order-service/v3/api-docs/public");
+                "/docs/device-service/v3/api-docs/public", "/docs/order-service/v3/api-docs/public",
+                "/docs/tenant-service/v3/api-docs/public");
         HttpResponse<String> ui = send(HttpRequest.newBuilder(uri("/swagger-ui/index.html")).GET());
         assertThat(ui.statusCode()).isEqualTo(200);
         assertThat(ui.headers().firstValue("Content-Security-Policy")).hasValueSatisfying(csp -> assertThat(csp).contains("script-src 'self'"));
@@ -118,6 +128,40 @@ class GatewayIntegrationTest {
         assertThat(retryAfter).isNotNull();
     }
 
+    @Test
+    void theGatewayAloneDecidesWhichMarketplaceARequestIsFor() throws Exception {
+        // A client-supplied X-Tenant-Id never reaches a service.
+        send(HttpRequest.newBuilder(uri("/api/v1/users/me")).header("X-Tenant-Id", HIMAL).GET());
+        assertThat(LAST_TENANT.get()).isNull();
+
+        // The marketplace slug is resolved, then served from the cache.
+        int before = LOOKUPS.get();
+        for (int i = 0; i < 3; i++) {
+            send(HttpRequest.newBuilder(uri("/api/v1/users/me")).header("X-Tenant", "HimalBazaar")
+                    .header("X-Tenant-Id", "0193a000-0000-7000-8000-0000000000ff").GET());
+            assertThat(LAST_TENANT.get()).isEqualTo(HIMAL);
+        }
+        assertThat(LOOKUPS.get() - before).isEqualTo(1);
+
+        // The platform console needs no lookup; unknown or malformed slugs are refused before any service.
+        send(HttpRequest.newBuilder(uri("/api/v1/users/me")).header("X-Tenant", "platform").GET());
+        assertThat(LAST_TENANT.get()).isEqualTo("platform");
+        for (String slug : new String[]{"nobody-here", "../etc", "a b"}) {
+            HttpResponse<String> unknown = send(HttpRequest.newBuilder(uri("/api/v1/users/me")).header("X-Tenant", slug).GET());
+            assertThat(unknown.statusCode()).as(slug).isEqualTo(404);
+            assertEnvelope(unknown.body(), "TENANT_NOT_FOUND");
+        }
+    }
+
+    @Test
+    void aMarketplacesOwnDomainSelectsIt() throws Exception {
+        send(HttpRequest.newBuilder(uri("/api/v1/users/me")).header("Host", "shop.himalbazaar.test").GET());
+        assertThat(LAST_TENANT.get()).isEqualTo(HIMAL);
+        // An unknown host just carries no marketplace.
+        send(HttpRequest.newBuilder(uri("/api/v1/users/me")).header("Host", "elsewhere.example").GET());
+        assertThat(LAST_TENANT.get()).isNull();
+    }
+
     private void assertEnvelope(String body, String code) {
         JsonNode node = JSON.readTree(body);
         assertThat(node.propertyNames()).containsExactly("status", "code", "message", "data", "errors", "timestamp", "traceId");
@@ -136,7 +180,27 @@ class GatewayIntegrationTest {
     private static HttpServer startUpstream() {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+            server.createContext("/internal/v1/auth/service-token", exchange -> reply(exchange, 200,
+                    "{\"accessToken\":\"gateway-token\",\"tokenType\":\"Bearer\",\"expiresIn\":900}"));
+            // tenant-service: one marketplace, "himalbazaar", also reachable at shop.himalbazaar.test.
+            server.createContext("/internal/v1/tenants/resolve", exchange -> {
+                LOOKUPS.incrementAndGet();
+                String query = String.valueOf(exchange.getRequestURI().getQuery());
+                boolean known = query.contains("slug=himalbazaar") || query.contains("host=shop.himalbazaar.test");
+                boolean authorised = "Bearer gateway-token".equals(exchange.getRequestHeaders().getFirst("Authorization"));
+                if (known && authorised) {
+                    reply(exchange, 200, "{\"tenantId\":\"" + HIMAL + "\",\"slug\":\"himalbazaar\",\"name\":\"HimalBazaar\",\"status\":\"ACTIVE\"}");
+                } else {
+                    byte[] body = "{\"status\":false,\"code\":\"TENANT_NOT_FOUND\",\"message\":\"x\",\"data\":null,\"errors\":null,\"timestamp\":null,\"traceId\":null}"
+                            .getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(404, body.length);
+                    exchange.getResponseBody().write(body);
+                    exchange.close();
+                }
+            });
             server.createContext("/", exchange -> {
+                LAST_TENANT.set(exchange.getRequestHeaders().getFirst("X-Tenant-Id"));
                 LAST_TRACE_ID.set(exchange.getRequestHeaders().getFirst("X-Request-Id"));
                 LAST_PATH.set(exchange.getRequestURI().getPath());
                 byte[] body = "{\"status\":true,\"code\":\"SUCCESS\",\"message\":\"ok\",\"data\":{\"ok\":true},\"errors\":null,\"timestamp\":null,\"traceId\":null}"
@@ -151,6 +215,15 @@ class GatewayIntegrationTest {
         } catch (IOException ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+    private static void reply(com.sun.net.httpserver.HttpExchange exchange, int status, String data) throws IOException {
+        byte[] body = ("{\"status\":true,\"code\":\"SUCCESS\",\"message\":\"ok\",\"data\":" + data
+                + ",\"errors\":null,\"timestamp\":null,\"traceId\":null}").getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, body.length);
+        exchange.getResponseBody().write(body);
+        exchange.close();
     }
 
     private static int freePort() {

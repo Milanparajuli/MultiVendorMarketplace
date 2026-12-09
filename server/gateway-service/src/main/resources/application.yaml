@@ -41,6 +41,10 @@ spring:
               uri: ${DEVICE_URL}
               predicates:
                 - Path=/api/v1/devices/**,/api/v1/admin/devices/**
+            - id: tenant
+              uri: ${TENANT_URL}
+              predicates:
+                - Path=/api/v1/tenant,/api/v1/platform/**
             - id: order
               uri: ${ORDER_URL}
               predicates:
@@ -81,6 +85,13 @@ spring:
                 - Method=GET
               filters:
                 - StripPrefix=2
+            - id: tenant-service-docs
+              uri: ${TENANT_URL}
+              predicates:
+                - Path=/docs/tenant-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
             - id: order-service-docs
               uri: ${ORDER_URL}
               predicates:
@@ -105,6 +116,13 @@ mvm:
     allowed-origins: ${GATEWAY_ALLOWED_ORIGINS}
     auth-rate-limit: ${GATEWAY_AUTH_RATE_LIMIT:20}
     auth-rate-window: 1m
+    tenant-url: ${TENANT_URL}
+    tenant-cache-ttl: 60s
+  # The gateway's own service identity, used only to look up marketplaces (scope tenant.read).
+  internal-client:
+    token-uri: ${AUTH_URL}/internal/v1/auth/service-token
+    client-id: gateway-service
+    client-secret: ${GATEWAY_SERVICE_CLIENT_SECRET}
 
 # API documentation: one Swagger UI at /docs listing every service's public API. Disabled in production.
 springdoc:
@@ -124,6 +142,8 @@ springdoc:
         url: /docs/device-service/v3/api-docs/public
       - name: order-service
         url: /docs/order-service/v3/api-docs/public
+      - name: tenant-service
+        url: /docs/tenant-service/v3/api-docs/public
     try-it-out-enabled: true
     persist-authorization: false
 

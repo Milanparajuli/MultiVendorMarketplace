@@ -5,3 +5,4 @@ CATALOG_URL: http://localhost:1
 INVENTORY_URL: http://localhost:1
 DEVICE_URL: http://localhost:1
 ORDER_URL: http://localhost:1
+GATEWAY_SERVICE_CLIENT_SECRET: test-gateway-service-secret-0123456789abcdef
