@@ -29,10 +29,13 @@ not with clean-up later. Make the smallest correct change.
    agents/skills/new-microservice/scripts/new-service.sh <name> <port> "<one-line description>"
    ```
    It creates `server/<name>-service` with the pom, Dockerfile, profiles, security, an empty error-code enum,
-   Swagger configuration, a V1 migration holding the platform tables (audit, outbox, inbox), a MyBatis
-   mapper, and passing tests. It refuses to overwrite anything. Never copy a service by hand instead.
-3. **Write the domain** following `reference/conventions.md`: the schema in the V1 migration, JPA entities
-   for writes, MyBatis for reads, services, DTOs, controllers with Javadoc, events, error codes.
+   Swagger configuration, schema-per-marketplace migrations (`db/migration/platform`: outbox, inbox and
+   tenant_schemas in `public`; `db/migration/tenant`: audit and quota tables in each marketplace's schema),
+   tenancy settings, a MyBatis mapper, and passing tests (including the new-marketplace provisioning check). It refuses to overwrite anything. Never copy a service by hand instead.
+3. **Write the domain** following `reference/conventions.md`: the schema in the **tenant** V1 migration, JPA
+   entities for writes, MyBatis for reads, services, DTOs, controllers with Javadoc, events, error codes.
+   Gate anything a plan may leave out with `@RequiresFeature(Feature.X)` (or `TenantEntitlements.require`),
+   and count plan limits with `QuotaCounter.claim` in the same transaction as the write.
 4. **Write the tests** (see "Tests" in `reference/conventions.md`): the main flows, every authorization rule,
    and the race conditions that matter.
 5. **Wire it in** following `reference/wiring.md`: auth-service client registration, database, Compose,
@@ -87,7 +90,11 @@ not with clean-up later. Make the smallest correct change.
 **Data and reliability**
 - Writes: JPA entities extending `BaseEntity` (UUIDv7 id, `@Version` optimistic locking), short transactions
   on one aggregate. Reads at scale: MyBatis XML with `#{}` parameters only and indexes for every query.
-- The schema is owned by Flyway; Hibernate only validates it (`ddl-auto: validate`). Never edit a migration
+- Every marketplace (tenant) has its own schema `t_<uuid>` in each service's database; requests and events
+  run with `TenantContext` set, and the connection's `search_path` follows it. Domain tables never go in
+  `public`. Background jobs loop with `TenantSchemas.forEachTenant`. A token is valid only in its own
+  marketplace (`tid` claim); the gateway sets `X-Tenant-Id`, never the client.
+- The schema is owned by Flyway (`ddl-auto: none`; the tests run the migrations). Never edit a migration
   that has been applied anywhere; add `V<n+1>__...sql`. Enforce invariants with constraints (check, unique,
   foreign keys within the service, `reserved <= physical`-style checks). Money is `numeric(12,2)` and
   `BigDecimal`, never floating point.

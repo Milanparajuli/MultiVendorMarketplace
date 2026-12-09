@@ -20,6 +20,21 @@ printed. Follow the existing entries in each file; they show the exact indentati
         secret: test-order-service-secret-0123456789abcdef
 ```
 
+Every service also needs `tenant.read` (plans and features) and `tenant.provisioning` (reports a new
+marketplace ready), and tenant-service must announce marketplaces to it, in
+`tenant-service/src/main/resources/application.yaml` (and the local and test yaml for the URL):
+
+```yaml
+  tenant:
+    services: [ ..., order-service ]
+  outbox:
+    subscribers:
+      tenant.created: [ ..., order-service ]
+      tenant.entitlements-changed: [ ..., order-service ]
+    endpoints:
+      order-service: ${ORDER_URL}
+```
+
 If **other** services call the new one, add its scopes (e.g. `orders.read`) to their clients here too. If the
 new service consumes events, the sender's client needs `events.deliver`, and the sender's
 `mvm.outbox.endpoints` needs `order-service: ${ORDER_URL}`.

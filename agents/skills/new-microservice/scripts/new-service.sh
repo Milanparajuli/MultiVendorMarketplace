@@ -34,7 +34,7 @@ JAVA="$DIR/src/main/java/com/multivendor/marketplace/$PKG"
 TEST="$DIR/src/test/java/com/multivendor/marketplace/$PKG"
 RES="$DIR/src/main/resources"
 
-mkdir -p "$JAVA/config" "$JAVA/web/dto" "$JAVA/query" "$RES/db/migration" "$RES/mapper" "$TEST" "$DIR/src/test/resources"
+mkdir -p "$JAVA/config" "$JAVA/web/dto" "$JAVA/query" "$RES/db/migration/platform" "$RES/db/migration/tenant" "$RES/mapper" "$TEST" "$DIR/src/test/resources"
 cp -r "$TEMPLATE/.mvn" "$TEMPLATE/mvnw" "$TEMPLATE/mvnw.cmd" "$TEMPLATE/.gitignore" "$TEMPLATE/.gitattributes" "$DIR/"
 sed "s/device-service/$SVC/g" "$TEMPLATE/Dockerfile" > "$DIR/Dockerfile"
 sed -e "s#<artifactId>device-service</artifactId>#<artifactId>$SVC</artifactId>#" \
@@ -146,8 +146,61 @@ public class ApiDocsConfig {
 EOF
 
 # ---- Schema -----------------------------------------------------------------------------------------
-cat > "$RES/db/migration/V1__${PKG}_schema.sql" <<'EOF'
--- __SVC__ schema. Add the domain tables above the platform tables.
+# Schema per marketplace: db/migration/platform runs once at start-up in "public" (shared tables only);
+# db/migration/tenant runs in every marketplace's schema t_<uuid> (common-data TenantSchemas), when the
+# marketplace is created and at every start-up. Domain tables go in the tenant migrations, never in public.
+cat > "$RES/db/migration/platform/V1__platform.sql" <<'EOF'
+-- __SVC__: tables shared by all marketplaces, in the public schema (do not change; add domain tables to
+-- db/migration/tenant instead).
+
+-- Transactional outbox (common-data OutboxPublisher/OutboxRelay): events this service publishes, with the
+-- marketplace each belongs to.
+create table outbox_events (
+    id           uuid primary key,
+    event_type   varchar(100) not null,
+    aggregate_id varchar(100) not null,
+    payload      jsonb        not null,
+    occurred_at  timestamptz  not null,
+    tenant_id    varchar(36)
+);
+
+create table outbox_deliveries (
+    event_id        uuid        not null references outbox_events (id) on delete cascade,
+    subscriber      varchar(60) not null,
+    attempts        integer     not null default 0 check (attempts >= 0),
+    next_attempt_at timestamptz not null,
+    lease_until     timestamptz,
+    delivered_at    timestamptz,
+    last_error      varchar(500),
+    primary key (event_id, subscriber)
+);
+
+create index ix_outbox_deliveries_due on outbox_deliveries (next_attempt_at) where delivered_at is null;
+create index ix_outbox_events_occurred on outbox_events (occurred_at);
+
+-- Inbox (common-data InboundEventService): ids of events already processed, so redelivery is a no-op. Every
+-- service needs it: tenant-service announces new marketplaces and plan changes to all of them.
+create table inbox_events (
+    id          uuid primary key,
+    event_type  varchar(100) not null,
+    source      varchar(60)  not null,
+    received_at timestamptz  not null
+);
+
+create index ix_inbox_events_received on inbox_events (received_at);
+
+-- Marketplaces this service holds data for (common-data TenantSchemas).
+create table tenant_schemas (
+    tenant_key  varchar(36) primary key check (tenant_key = 'platform' or tenant_key ~ '^[0-9a-f-]{36}$'),
+    schema_name varchar(63) not null unique,
+    migrated_at timestamptz not null
+);
+EOF
+sed -i "s/__SVC__/$SVC/" "$RES/db/migration/platform/V1__platform.sql"
+
+cat > "$RES/db/migration/tenant/V1__${PKG}_service.sql" <<'EOF'
+-- __SVC__: one marketplace's data. Runs inside that marketplace's schema; add the domain tables above the
+-- platform tables. Name extension objects with "public." (e.g. public.gin_trgm_ops): extensions live in public.
 -- Conventions: uuid primary keys (UUIDv7, assigned by the application), timestamptz everywhere,
 -- created_at/updated_at/version on every mutable table (BaseEntity), check constraints for every invariant,
 -- indexes for every query in resources/mapper/*.xml, partial indexes for "active" subsets.
@@ -181,40 +234,15 @@ create trigger trg_audit_log_append_only
     before update or delete on audit_log
     for each statement execute function forbid_append_only_change();
 
--- Transactional outbox (common-data OutboxPublisher/OutboxRelay): events this service publishes.
-create table outbox_events (
-    id           uuid primary key,
-    event_type   varchar(100) not null,
-    aggregate_id varchar(100) not null,
-    payload      jsonb        not null,
-    occurred_at  timestamptz  not null
+-- Plan limits counted at the write they limit (common-data QuotaCounter).
+create table quota_usage (
+    quota  varchar(40) not null,
+    period varchar(7)  not null check (period = 'all' or period ~ '^[0-9]{4}-[0-9]{2}$'),
+    used   bigint      not null check (used >= 0),
+    primary key (quota, period)
 );
-
-create table outbox_deliveries (
-    event_id        uuid        not null references outbox_events (id) on delete cascade,
-    subscriber      varchar(60) not null,
-    attempts        integer     not null default 0 check (attempts >= 0),
-    next_attempt_at timestamptz not null,
-    lease_until     timestamptz,
-    delivered_at    timestamptz,
-    last_error      varchar(500),
-    primary key (event_id, subscriber)
-);
-
-create index ix_outbox_deliveries_due on outbox_deliveries (next_attempt_at) where delivered_at is null;
-create index ix_outbox_events_occurred on outbox_events (occurred_at);
-
--- Inbox (common-data InboundEventService): ids of events already processed, so redelivery is a no-op.
-create table inbox_events (
-    id          uuid primary key,
-    event_type  varchar(100) not null,
-    source      varchar(60)  not null,
-    received_at timestamptz  not null
-);
-
-create index ix_inbox_events_received on inbox_events (received_at);
 EOF
-sed -i "s/__SVC__/$SVC/" "$RES/db/migration/V1__${PKG}_schema.sql"
+sed -i "s/__SVC__/$SVC/" "$RES/db/migration/tenant/V1__${PKG}_service.sql"
 
 cat > "$RES/mapper/${CLS}QueryMapper.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -262,13 +290,18 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate
+      # Validation would check public only; each marketplace's schema is checked by its migrations and tests.
+      ddl-auto: none
     properties:
       hibernate:
         jdbc:
           time_zone: UTC
   flyway:
     enabled: true
+    # Start-up migrates the shared tables only; each marketplace's schema is migrated by TenantSchemas.
+    locations: classpath:db/migration/platform
+    schemas: public
+    default-schema: public
 
 mybatis:
   mapper-locations: classpath:mapper/*.xml
@@ -283,6 +316,11 @@ mvm:
       issuer: \${JWT_ISSUER}
       jwk-set-uri: \${AUTH_URL}/.well-known/jwks.json
       audiences: [ mvm-api, mvm-internal ]
+  # Schema per marketplace; plans and features come from tenant-service (see docs/architecture/tenancy-plans-payments.md).
+  tenancy:
+    enabled: true
+    schema-per-tenant: true
+    tenant-url: \${TENANT_URL}
   internal-client:
     token-uri: \${AUTH_URL}/internal/v1/auth/service-token
     client-id: $SVC
@@ -321,6 +359,7 @@ ${ENV}_DB_URL: jdbc:postgresql://localhost:5433/$DB
 JWT_ISSUER: mvm-auth
 SUPPORT_EMAIL: acc@xyz.com
 AUTH_URL: http://localhost:8081
+TENANT_URL: http://localhost:8089
 
 management:
   endpoint:
@@ -343,6 +382,7 @@ cat > "$DIR/src/test/resources/application-test.yaml" <<EOF
 JWT_ISSUER: mvm-auth
 SUPPORT_EMAIL: support@himalbazaar.test
 AUTH_URL: http://localhost:1
+TENANT_URL: http://localhost:1
 mvm:
   internal-client:
     client-secret: test-$NAME-service-secret-0123456789abcdef
@@ -352,6 +392,45 @@ EOF
 sed -e "s/package com.multivendor.marketplace.device;/package com.multivendor.marketplace.$PKG;/" \
     -e "s/DeviceTestSupport/${CLS}TestSupport/g" "$TEMPLATE/src/test/java/com/multivendor/marketplace/device/DeviceTestSupport.java" \
     > "$TEST/${CLS}TestSupport.java"
+
+cat > "$DIR/src/test/resources/junit-platform.properties" <<'EOF'
+# Runs every test inside the test marketplace (common-test TestTenantExtension).
+junit.jupiter.extensions.autodetection.enabled=true
+EOF
+
+cat > "$TEST/TenantProvisioningTest.java" <<EOF
+package com.multivendor.marketplace.$PKG;
+
+import com.multivendor.marketplace.common.test.TenantProvisioningCheck;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** A new marketplace gets its schema here when tenant-service announces it. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(${CLS}TestSupport.class)
+class TenantProvisioningTest {
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JdbcClient jdbc;
+
+    @Test
+    void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
+        // Replace audit_log with a domain table once the service has one.
+        TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+                ${CLS}TestSupport.serviceToken("tenant-service", "internal events.deliver"), "audit_log");
+    }
+}
+EOF
 
 cat > "$TEST/ErrorCodeConventionTest.java" <<EOF
 package com.multivendor.marketplace.$PKG;
@@ -434,7 +513,8 @@ Created server/$SVC (package com.multivendor.marketplace.$PKG, port $PORT, datab
 Build it:   (cd server/platform-commons && ./mvnw -q install) && (cd server/$SVC && ./mvnw verify)
 
 Wire it into the platform (see the skill's reference/wiring.md for exact snippets):
-  1. auth-service application.yaml  mvm.auth.service-clients.$SVC (secret \${${ENV}_SERVICE_CLIENT_SECRET}, scopes)
+  1. auth-service application.yaml  mvm.auth.service-clients.$SVC (secret \${${ENV}_SERVICE_CLIENT_SECRET}, scopes
+     including tenant.read and tenant.provisioning)
      + test secret in auth-service src/test/resources/application-test.yaml
   2. infra/postgres/init/01-create-service-databases.sh   create_service_db $DB $DB "\${${ENV}_DB_PASSWORD:?...}"
   3. infra/docker-compose.yml   postgres env ${ENV}_DB_PASSWORD, a $SVC service, gateway depends_on,
@@ -442,5 +522,7 @@ Wire it into the platform (see the skill's reference/wiring.md for exact snippet
   4. .env.example + scripts/generate-dev-secrets.sh   ${ENV}_DB_PASSWORD, ${ENV}_SERVICE_CLIENT_SECRET
   5. gateway-service   route(s) for its /api/v1/... paths, a $SVC-docs route, a springdoc.swagger-ui.urls entry,
      ${ENV}_URL in application-local.yaml and src/test/resources/application-test.yaml
-  6. README.md   the services table (port $PORT)
+  6. tenant-service application.yaml   add $SVC to mvm.tenant.services, to the tenant.created and
+     tenant.entitlements-changed subscribers, and \${${ENV}_URL} to the outbox endpoints (+ local/test yaml)
+  7. README.md   the services table (port $PORT)
 EOF

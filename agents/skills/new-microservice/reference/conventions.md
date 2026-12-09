@@ -186,8 +186,12 @@ the envelope. Register the scope the callee requires on the caller's client in a
 ## Tests
 Examples: `inventory-service/src/test/...` (races, expiry), `device-service/src/test/...` (events, access)
 
-- Scaffolded: `<Name>TestSupport` (Testcontainers Postgres, `userToken(id, roles...)`,
-  `serviceToken(clientId, scopes)`), `ErrorCodeConventionTest` and `ApiDocsTest`.
+- Scaffolded: `<Name>TestSupport` (Testcontainers Postgres, `userToken(id, roles...)` for the test marketplace,
+  `serviceToken(clientId, scopes)`), `ErrorCodeConventionTest`, `ApiDocsTest` and `TenantProvisioningTest`.
+- Tenancy in tests (common-test): every test runs inside `TestTenant` (its schema is ready, MockMvc sends its
+  `X-Tenant-Id`, SQL from the test reaches its schema). Restrict its plan with
+  `testTenant.without(Feature.X)` / `testTenant.limit(Quota.Y, n)` / `testTenant.status(id, SUSPENDED)`; it is
+  reset after each test. Cover each feature gate and limit you add.
   Once endpoints exist, tighten `ApiDocsTest`: the document is not empty and contains one of your codes.
 - Write `<Name>FlowIntegrationTest` with `@SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test")
   @Import(<Name>TestSupport.class)`.
