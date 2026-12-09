@@ -13,7 +13,10 @@ import { MAX_QUANTITY } from "@/lib/cart/cart";
 import { useAddToCart } from "@/lib/cart/cart.query";
 import { cn, formatCurrency } from "@/lib/utils";
 import { useShopProduct } from "../_service/shop.query";
-import { PriceRange } from "./price";
+import { PriceRange } from "@/components/storefront/price";
+import { ProductReviewsSection } from "./product-reviews";
+import { RatingBadge } from "@/components/shared/stars";
+import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { QuantityStepper } from "./quantity-stepper";
 
 export function ProductDetailView({ slug }: { slug: string }) {
@@ -61,9 +64,12 @@ export function ProductDetailView({ slug }: { slug: string }) {
         <div className="flex flex-col gap-5">
           <div className="space-y-2">
             <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{p.title}</h1>
-            <Link href={publicRoutePath.store(p.vendor.slug)} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary">
-              <Store className="size-4" /> {p.vendor.name}
-            </Link>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <Link href={publicRoutePath.store(p.vendor.slug)} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary">
+                <Store className="size-4" /> {p.vendor.name}
+              </Link>
+              {p.ratingCount > 0 && <a href="#reviews" className="hover:underline"><RatingBadge average={p.ratingAverage} count={p.ratingCount} className="text-sm" /></a>}
+            </div>
           </div>
           <p className="text-3xl font-semibold tabular-nums">{variant ? formatCurrency(variant.price) : <PriceRange min={p.minPrice} max={p.maxPrice} />}</p>
 
@@ -86,9 +92,13 @@ export function ProductDetailView({ slug }: { slug: string }) {
               <QuantityStepper value={quantity} onChange={setQuantity} max={MAX_QUANTITY} />
               <Button size="lg" disabled={add.isPending} onClick={() => addToCart(false)}><ShoppingCart /> Add to cart</Button>
               <Button size="lg" variant="outline" disabled={add.isPending} onClick={() => addToCart(true)}>Buy now</Button>
+              <WishlistButton productId={p.id} />
             </div>
           ) : (
-            <p className="rounded-xl bg-muted px-4 py-3 text-sm">{p.variants.length > 1 ? "This option is out of stock. Try another." : "Out of stock right now."}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="rounded-xl bg-muted px-4 py-3 text-sm">{p.variants.length > 1 ? "This option is out of stock. Try another." : "Out of stock right now."}</p>
+              <WishlistButton productId={p.id} />
+            </div>
           )}
 
           <section className="space-y-2 border-t pt-5">
@@ -110,6 +120,7 @@ export function ProductDetailView({ slug }: { slug: string }) {
           )}
         </div>
       </div>
+      <ProductReviewsSection productId={p.id} productTitle={p.title} />
     </>
   );
 }

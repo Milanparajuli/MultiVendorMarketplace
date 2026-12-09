@@ -1,17 +1,4 @@
-export interface ProductCard {
-  id: string;
-  slug: string;
-  title: string;
-  minPrice: number;
-  maxPrice: number;
-  imageUrl: string | null;
-  inStock: boolean;
-  vendorId: string;
-  vendorSlug: string;
-  vendorName: string;
-  categoryId: string;
-  publishedAt: string;
-}
+export type { ProductCard } from "@/lib/catalog/product-card";
 
 export interface PublicProduct {
   id: string;
@@ -26,6 +13,8 @@ export interface PublicProduct {
   images: string[];
   specifications: { name: string; value: string }[];
   variants: { id: string; sku: string; name: string; price: number; inStock: boolean }[];
+  ratingCount: number;
+  ratingAverage: number | null;
 }
 
 export interface StoreCard {

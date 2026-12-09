@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ProductFilters } from "../_schema/shop.schema";
 import { useShopProducts } from "../_service/shop.query";
-import { ProductCard } from "./product-card";
+import { ProductCard } from "@/components/storefront/product-card";
 
 /** Products matching the filters, a page at a time. */
 export function ProductGrid({ filters, size = 24, showStore = true, more = true }: { filters: ProductFilters; size?: number; showStore?: boolean; more?: boolean }) {
