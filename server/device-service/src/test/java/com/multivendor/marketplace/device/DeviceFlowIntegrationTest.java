@@ -157,6 +157,14 @@ class DeviceFlowIntegrationTest {
                         .content("{\"token\":\"fcm-token-tablet-0123456789\"}").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk());
 
+        // Apps name themselves by X-Device-Id, without needing the device list (which is a plan feature).
+        mvc.perform(put("/api/v1/devices/current/push-token").header("X-Device-Id", "tablet-0003-abcd").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"fcm-token-tablet-0123456789\"}").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.current").value(true)).andExpect(jsonPath("$.data.pushEnabled").value(true));
+        mvc.perform(put("/api/v1/devices/current/push-token").header("X-Device-Id", "never-signed-in-01").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"fcm-token-tablet-0123456789\"}").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("DEVICE_NOT_FOUND"));
+
         String notifications = DeviceTestSupport.serviceToken("communication-service", "internal devices.push-tokens");
         mvc.perform(get("/internal/v1/devices/push-tokens").param("userId", user.toString())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + notifications))

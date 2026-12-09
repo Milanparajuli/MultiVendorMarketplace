@@ -72,6 +72,15 @@ public class DeviceService {
         return queries.device(userId, deviceRowId);
     }
 
+    /** The signed-in user's device with this X-Device-Id; it exists once the device has signed in. */
+    public UUID currentDevice(String deviceId) {
+        UUID userId = CurrentUser.require().id();
+        return jdbc.sql("select id from devices where user_id = :userId and device_id = :deviceId")
+                .param("userId", userId).param("deviceId", deviceId).query(UUID.class).optional()
+                .orElseThrow(() -> new com.multivendor.marketplace.shared.kernel.error.BusinessException(
+                        com.multivendor.marketplace.device.DeviceErrorCode.DEVICE_NOT_FOUND));
+    }
+
     public DeviceRow removePushToken(UUID deviceRowId) {
         UUID userId = CurrentUser.require().id();
         queries.device(userId, deviceRowId);

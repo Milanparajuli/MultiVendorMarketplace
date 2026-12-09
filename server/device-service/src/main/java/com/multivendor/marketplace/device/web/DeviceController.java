@@ -67,7 +67,25 @@ public class DeviceController {
         return ApiResponse.ok(DeviceResponse.from(devices.signOut(id), null), "Device signed out.");
     }
 
-    /** Register this device's notification token (FCM/APNs). The device must be signed in. */
+    /**
+     * Register the notification token (Firebase) of the device making the request, named by its X-Device-Id (the one
+     * it sent when signing in). The usual call for apps and browsers; works on every plan. The device must be signed in.
+     */
+    @PutMapping("/current/push-token")
+    public ApiResponse<DeviceResponse> registerCurrentPushToken(@RequestHeader("X-Device-Id") String deviceId,
+                                                                @Valid @RequestBody PushTokenRequest body) {
+        return ApiResponse.ok(DeviceResponse.from(devices.registerPushToken(devices.currentDevice(deviceId), body.token()), deviceId),
+                "Notifications enabled for this device.");
+    }
+
+    /** Stop notifications to the device making the request (by its X-Device-Id), for example on sign-out. */
+    @DeleteMapping("/current/push-token")
+    public ApiResponse<DeviceResponse> removeCurrentPushToken(@RequestHeader("X-Device-Id") String deviceId) {
+        return ApiResponse.ok(DeviceResponse.from(devices.removePushToken(devices.currentDevice(deviceId)), deviceId),
+                "Notifications disabled for this device.");
+    }
+
+    /** Register a device's notification token (Firebase) by its id in the device list. The device must be signed in. */
     @PutMapping("/{id}/push-token")
     public ApiResponse<DeviceResponse> registerPushToken(@PathVariable UUID id, @Valid @RequestBody PushTokenRequest body) {
         return ApiResponse.ok(DeviceResponse.from(devices.registerPushToken(id, body.token()), null), "Notifications enabled for this device.");
