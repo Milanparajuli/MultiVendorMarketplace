@@ -19,14 +19,14 @@ and version. Nothing builds them together.
 | `order-service`     | 8086 | Addresses, cart, checkout (coupon split, stock hold), one order split per store, vendor accept/reject/dispatch, delivery proof, payment and acceptance deadlines | `mvm_order` |
 | `payment-service`   | 8087 | eSewa and Khalti: starting payments, confirming them only through the provider's status API, background reconciliation, merchant keys per marketplace (encrypted); bank transfer, QR and cash on delivery verified by a second person; refunds with two-person approval | `mvm_payment` |
 | `scheduler-service` | 8090 | When each marketplace's background jobs run (schedule, pause, run now, history); the jobs themselves live in the services that own the data | `mvm_scheduler` |
+| `communication-service` | 8091 | Emails (SMTP; Mailpit locally), Firebase push, in-app notifications, one-time codes (password reset, email verification); listens to the other services' events | `mvm_communication` |
 | `tenant-service`    | 8089 | Marketplaces (tenants), plans, features and limits, per-marketplace overrides, status (suspend, overdue), custom domains, set-up progress | `mvm_tenant` |
 | `shared-kernel`      | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, API docs, tenancy (context, entitlements cache, feature gates) | — |
 | `shared-persistence` | —    | **Library**: outbox/inbox, audit trail, schema per marketplace, quotas, cursors, field encryption, background jobs | — |
 | `shared-test`        | —    | **Library, test scope**: a test marketplace, its schema and a configurable plan for the services' tests | — |
-| `infra/`            | —    | Local Docker Compose stack and Postgres init | — |
+| `infra/`            | —    | Local Docker Compose stack, Postgres init and Mailpit (local inbox at http://localhost:8025) | — |
 
-Planned next, following the same template: `finance-service` (commission, earnings, settlement, ledger),
-`media-service`, `notification-service`.
+Planned next, following the same template: `finance-service` (earnings, settlement, ledger) and `media-service`.
 
 ## Marketplaces (multi-tenancy)
 
@@ -354,11 +354,11 @@ workflow, `scripts/new-service.sh <name> <port> "<description>"` generates a cor
 
 ## Not built yet (known gaps)
 
-* Commission/earnings, settlement, accounting, media and notification services. Payment proofs are links for now
-  (no upload until media-service).
+* Earnings, settlement, accounting and media services. Payment proofs are links for now (no upload until
+  media-service).
 * Refunds are made in the provider's merchant portal and recorded here; no provider refund API is called.
 * Vendor document uploads (needs object storage such as MinIO with pre-signed uploads).
-* Phone/email verification (OTP) and password reset (needs an SMS/email provider).
+* Phone verification by SMS (email codes are done; SMS needs a provider).
 * Gateway rate limiting is per instance; move counters to Redis before running more than one gateway.
 * Role grants/revokes between services are still synchronous and idempotent calls; move them to events.
 * Events are delivered over HTTP from each service's outbox; add a broker (e.g. Kafka) if fan-out grows.

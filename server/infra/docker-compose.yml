@@ -22,6 +22,7 @@ x-common-env: &common-env
   PAYMENT_URL: http://payment-service:8087
   SCHEDULER_URL: http://scheduler-service:8090
   TENANT_URL: http://tenant-service:8089
+  COMMUNICATION_URL: http://communication-service:8091
 
 services:
   postgres:
@@ -37,6 +38,7 @@ services:
       DEVICE_DB_PASSWORD: ${DEVICE_DB_PASSWORD:?set in .env}
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?set in .env}
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?set in .env}
+      COMMUNICATION_DB_PASSWORD: ${COMMUNICATION_DB_PASSWORD:?set in .env}
       SCHEDULER_DB_PASSWORD: ${SCHEDULER_DB_PASSWORD:?set in .env}
       TENANT_DB_PASSWORD: ${TENANT_DB_PASSWORD:?set in .env}
     ports:
@@ -71,6 +73,7 @@ services:
       DEVICE_SERVICE_CLIENT_SECRET: ${DEVICE_SERVICE_CLIENT_SECRET:?set in .env}
       ORDER_SERVICE_CLIENT_SECRET: ${ORDER_SERVICE_CLIENT_SECRET:?set in .env}
       PAYMENT_SERVICE_CLIENT_SECRET: ${PAYMENT_SERVICE_CLIENT_SECRET:?set in .env}
+      COMMUNICATION_SERVICE_CLIENT_SECRET: ${COMMUNICATION_SERVICE_CLIENT_SECRET:?set in .env}
       SCHEDULER_SERVICE_CLIENT_SECRET: ${SCHEDULER_SERVICE_CLIENT_SECRET:?set in .env}
       TENANT_SERVICE_CLIENT_SECRET: ${TENANT_SERVICE_CLIENT_SECRET:?set in .env}
       GATEWAY_SERVICE_CLIENT_SECRET: ${GATEWAY_SERVICE_CLIENT_SECRET:?set in .env}
@@ -215,6 +218,46 @@ services:
       TENANT_DB_PASSWORD: ${TENANT_DB_PASSWORD}
       TENANT_SERVICE_CLIENT_SECRET: ${TENANT_SERVICE_CLIENT_SECRET}
 
+  # Catches every email sent locally (nothing leaves the machine). Read them at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    networks: [backend]
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  # Emails, Firebase push and in-app notifications, and one-time codes (password reset, email verification).
+  communication-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: communication-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    environment:
+      <<: *common-env
+      COMMUNICATION_DB_URL: jdbc:postgresql://postgres:5432/mvm_communication
+      COMMUNICATION_DB_PASSWORD: ${COMMUNICATION_DB_PASSWORD}
+      COMMUNICATION_SERVICE_CLIENT_SECRET: ${COMMUNICATION_SERVICE_CLIENT_SECRET}
+      COMMUNICATION_CODE_SECRET: ${COMMUNICATION_CODE_SECRET:?set in .env}
+      # Each marketplace's web address in links; {slug} becomes the marketplace (admin for the platform).
+      APP_URL: ${APP_URL:-http://{slug}.localhost:3000}
+      PLATFORM_NAME: ${PLATFORM_NAME:-Marketplace}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@marketplace.local}
+      # Path inside the container to a Firebase service-account JSON; empty turns push off.
+      FIREBASE_CREDENTIALS_FILE: ${FIREBASE_CREDENTIALS_FILE:-}
+
   gateway-service:
     <<: *service
     build:
@@ -230,6 +273,7 @@ services:
       - payment-service
       - scheduler-service
       - tenant-service
+      - communication-service
     environment:
       <<: *common-env
       GATEWAY_SERVICE_CLIENT_SECRET: ${GATEWAY_SERVICE_CLIENT_SECRET}
