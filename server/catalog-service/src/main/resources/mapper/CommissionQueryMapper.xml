@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.multivendor.marketplace.catalog.query.CommissionQueryMapper">
+
+    <sql id="scope">
+        case when r.vendor_id is not null and r.category_id is not null then 'STORE_CATEGORY'
+             when r.vendor_id is not null then 'STORE'
+             when r.category_id is not null then 'CATEGORY'
+             else 'MARKETPLACE' end
+    </sql>
+
+    <sql id="ruleFilters">
+        <where>
+            <if test="f.vendorId != null">r.vendor_id = #{f.vendorId}</if>
+            <if test="f.categoryId != null">and r.category_id = #{f.categoryId}</if>
+            <if test="f.state == 'ACTIVE'">and r.starts_at &lt;= #{f.now} and (r.ends_at is null or r.ends_at &gt; #{f.now})</if>
+            <if test="f.state == 'UPCOMING'">and r.starts_at &gt; #{f.now}</if>
+            <if test="f.state == 'ENDED'">and r.ends_at &lt;= #{f.now}</if>
+        </where>
+    </sql>
+
+    <select id="findRules" resultType="com.multivendor.marketplace.catalog.query.CommissionQueryMapper$RuleRow">
+        select r.id, <include refid="scope"/> as scope, r.vendor_id, vs.display_name as vendor_name, r.category_id,
+               c.path as category_path, r.rate_bps, r.starts_at, r.ends_at,
+               case when r.starts_at &gt; #{f.now} then 'UPCOMING'
+                    when r.ends_at is not null and r.ends_at &lt;= #{f.now} then 'ENDED'
+                    else 'ACTIVE' end as state,
+               r.note, r.created_at
+        from commission_rules r
+        left join vendor_states vs on vs.vendor_id = r.vendor_id
+        left join categories c on c.id = r.category_id
+        <include refid="ruleFilters"/>
+        order by r.starts_at desc, r.id desc
+        limit #{page.limit} offset #{page.offset}
+    </select>
+
+    <select id="countRules" resultType="long">
+        select count(*) from commission_rules r
+        <include refid="ruleFilters"/>
+    </select>
+
+    <!-- The same choice as checkout (ProductQueryMapper.findVariantSnapshots): the most specific rule in force. -->
+    <select id="findStoreRates" resultType="com.multivendor.marketplace.catalog.query.CommissionQueryMapper$StoreRateRow">
+        select c.id as category_id, c.path as category_path, coalesce(r.rate_bps, c.commission_rate_bps) as rate_bps,
+               coalesce(r.scope, 'CATEGORY_RATE') as source, r.id as rule_id, r.ends_at as until
+        from categories c
+        left join lateral (
+            select r.id, r.rate_bps, r.ends_at, <include refid="scope"/> as scope
+            from commission_rules r
+            where r.starts_at &lt;= #{now} and (r.ends_at is null or r.ends_at &gt; #{now})
+              and (r.vendor_id = #{vendorId} or r.vendor_id is null)
+              and (r.category_id = c.id or r.category_id is null)
+            order by (r.vendor_id is not null) desc, (r.category_id is not null) desc, r.starts_at desc
+            limit 1
+        ) r on true
+        where c.active
+        order by c.path
+    </select>
+</mapper>

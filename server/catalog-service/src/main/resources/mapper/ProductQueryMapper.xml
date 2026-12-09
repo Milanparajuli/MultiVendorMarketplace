@@ -112,13 +112,24 @@
     <select id="findVariantSnapshots" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$VariantSnapshotRow">
         select v.id as variant_id, v.product_id, v.vendor_id, vs.display_name as vendor_name, v.sku, p.title as product_title,
                v.name as variant_name,
-               v.price, <include refid="firstImage"/> as image_url, p.category_id, c.commission_rate_bps,
+               v.price, <include refid="firstImage"/> as image_url, p.category_id,
+               coalesce(r.rate_bps, c.commission_rate_bps) as commission_rate_bps,
                c.return_window_days,
                (p.status = 'ACTIVE' and v.active and coalesce(vs.status = 'ACTIVE', false)) as sellable
         from product_variants v
         join products p on p.id = v.product_id
         join categories c on c.id = p.category_id
         left join vendor_states vs on vs.vendor_id = p.vendor_id
+        <!-- Commission: the most specific rule in force (store and category, store, category, marketplace), else the
+             category's rate. CommissionQueryMapper.findStoreRates shows stores the same choice. -->
+        left join lateral (
+            select r.rate_bps from commission_rules r
+            where r.starts_at &lt;= #{now} and (r.ends_at is null or r.ends_at &gt; #{now})
+              and (r.vendor_id = p.vendor_id or r.vendor_id is null)
+              and (r.category_id = p.category_id or r.category_id is null)
+            order by (r.vendor_id is not null) desc, (r.category_id is not null) desc, r.starts_at desc
+            limit 1
+        ) r on true
         where v.id in
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>

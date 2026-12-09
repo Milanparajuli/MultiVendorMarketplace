@@ -31,7 +31,7 @@ public interface ProductQueryMapper {
 
     long countProducts(@Param("f") BackOfficeFilter filter);
 
-    List<CatalogRows.VariantSnapshotRow> findVariantSnapshots(@Param("ids") Collection<UUID> ids);
+    List<CatalogRows.VariantSnapshotRow> findVariantSnapshots(@Param("ids") Collection<UUID> ids, @Param("now") java.time.Instant now);
 
     /**
      * @param pattern     escaped LIKE pattern for the title, or null

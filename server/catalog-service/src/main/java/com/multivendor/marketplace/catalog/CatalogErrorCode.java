@@ -19,7 +19,11 @@ public enum CatalogErrorCode implements ErrorCode {
     LAST_ACTIVE_VARIANT(HttpStatus.UNPROCESSABLE_CONTENT, "A listed product needs at least one active variant. Hide the product instead."),
     TOO_MANY_VARIANTS(HttpStatus.UNPROCESSABLE_CONTENT, "A product can have at most 50 variants."),
     TERM_ALREADY_EXISTS(HttpStatus.CONFLICT, "This term is already on the prohibited list."),
-    TERM_NOT_FOUND(HttpStatus.NOT_FOUND, "Prohibited term not found.");
+    TERM_NOT_FOUND(HttpStatus.NOT_FOUND, "Prohibited term not found."),
+    COMMISSION_OUT_OF_BOUNDS(HttpStatus.UNPROCESSABLE_CONTENT, "This commission rate is outside the range the platform allows this marketplace."),
+    COMMISSION_RULE_OVERLAPS(HttpStatus.CONFLICT, "Another rule already covers this store and category for part of that period. End it first."),
+    COMMISSION_RULE_NOT_FOUND(HttpStatus.NOT_FOUND, "Commission rule not found."),
+    COMMISSION_RULE_ENDED(HttpStatus.CONFLICT, "This commission rule has already ended.");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

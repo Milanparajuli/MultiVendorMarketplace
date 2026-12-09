@@ -295,6 +295,89 @@ class CatalogFlowIntegrationTest {
                 .andExpect(status().isCreated());
     }
 
+    @Test
+    void commissionComesFromTheMostSpecificRuleInForceWithinThePlatformsRange() throws Exception {
+        jdbc.sql("delete from commission_rules where vendor_id is null and category_id is null").update();   // marketplace-wide leftovers
+        String financeToken = CatalogTestSupport.userToken(UUID.randomUUID(), Role.FINANCE);
+        String rules = "/api/v1/admin/catalog/commission-rules";
+        UUID tea = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
+                Map.of("name", "Tea " + suffix(), "commissionRateBps", 1000, "returnWindowDays", 7)));
+        vendorEvent("ACTIVE", Instant.now());
+        UUID variant = UUID.fromString(body(call(post(products()), gitaToken, bowl(tea, "Ilam first flush tea",
+                List.of(variant("tea-" + suffix(), "250 g", "900.00")))).andExpect(status().isCreated()))
+                .get("data").get("variants").get(0).get("id").asString());
+        assertThat(checkoutRate(variant)).isEqualTo(1000);   // the category's own rate
+
+        try {
+            UUID everywhere = id(call(post(rules), adminToken, Map.of("rateBps", 700, "note", "Dashain festival")).andExpect(status().isCreated()));
+            assertThat(checkoutRate(variant)).isEqualTo(700);
+            id(call(post(rules), adminToken, Map.of("categoryId", tea, "rateBps", 600)));
+            assertThat(checkoutRate(variant)).isEqualTo(600);
+            UUID store = id(call(post(rules), adminToken, Map.of("vendorId", vendor, "rateBps", 500)));
+            assertThat(checkoutRate(variant)).isEqualTo(500);
+            UUID storeInTea = id(call(post(rules), adminToken, Map.of("vendorId", vendor, "categoryId", tea, "rateBps", 300,
+                    "endsAt", Instant.now().plusSeconds(86_400).toString())));
+            assertThat(checkoutRate(variant)).isEqualTo(300);
+
+            // Exactly the same store and category cannot have two rules at once, even one starting later.
+            call(post(rules), adminToken, Map.of("vendorId", vendor, "categoryId", tea, "rateBps", 200,
+                    "startsAt", Instant.now().plusSeconds(3600).toString()))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("COMMISSION_RULE_OVERLAPS"));
+            UUID later = id(call(post(rules), adminToken, Map.of("vendorId", vendor, "categoryId", tea, "rateBps", 200,
+                    "startsAt", Instant.now().plusSeconds(2 * 86_400).toString())));
+            call(get(rules + "?vendorId=" + vendor + "&state=UPCOMING"), financeToken, null)
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.content", hasSize(1)))
+                    .andExpect(jsonPath("$.data.content[0].scope").value("STORE_CATEGORY"));
+
+            // The store sees what it pays and why.
+            JsonNode rates = body(call(get("/api/v1/catalog/vendors/" + vendor + "/commission-rates"), gitaToken, null)
+                    .andExpect(status().isOk())).get("data");
+            JsonNode teaRate = null;
+            for (JsonNode r : rates) {
+                if (r.get("categoryId").asString().equals(tea.toString())) {
+                    teaRate = r;
+                }
+            }
+            assertThat(teaRate).isNotNull();
+            assertThat(teaRate.get("rateBps").asInt()).isEqualTo(300);
+            assertThat(teaRate.get("source").asString()).isEqualTo("STORE_CATEGORY");
+
+            // Ending the store-and-category rule falls back to the store rule; a rule not yet started is withdrawn.
+            call(post(rules + "/" + storeInTea + "/end"), adminToken, null).andExpect(jsonPath("$.message").value("Commission rule ended."));
+            call(post(rules + "/" + storeInTea + "/end"), adminToken, null)
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("COMMISSION_RULE_ENDED"));
+            assertThat(checkoutRate(variant)).isEqualTo(500);
+            call(post(rules + "/" + later + "/end"), adminToken, null)
+                    .andExpect(jsonPath("$.message").value("Commission rule withdrawn before it started."));
+
+            // The super-admin narrows the range: new rates outside it are refused, and checkout keeps older ones inside it.
+            testTenant.setting(com.multivendor.marketplace.shared.kernel.tenant.Setting.COMMISSION_MAX_BPS, "400");
+            call(get(rules + "/range"), adminToken, null).andExpect(jsonPath("$.data.minBps").value(0)).andExpect(jsonPath("$.data.maxBps").value(400));
+            call(post(rules), adminToken, Map.of("vendorId", UUID.randomUUID(), "rateBps", 450))
+                    .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("COMMISSION_OUT_OF_BOUNDS"))
+                    .andExpect(jsonPath("$.message").value("Commission must be between 0% and 4% in this marketplace."));
+            call(put("/api/v1/admin/catalog/categories/" + tea), adminToken,
+                    Map.of("name", "Tea renamed " + suffix(), "commissionRateBps", 900, "returnWindowDays", 7, "active", true))
+                    .andExpect(jsonPath("$.code").value("COMMISSION_OUT_OF_BOUNDS"));
+            assertThat(checkoutRate(variant)).isEqualTo(400);
+
+            // Who may do what: finance reads, only administrators change, moderators see nothing.
+            call(post(rules), financeToken, Map.of("rateBps", 100)).andExpect(status().isForbidden());
+            call(get(rules), mayaToken, null).andExpect(status().isForbidden());
+            call(post(rules + "/" + store + "/end"), adminToken, null).andExpect(status().isOk());
+            call(post(rules + "/" + everywhere + "/end"), adminToken, null).andExpect(status().isOk());
+        } finally {
+            testTenant.reset();
+            jdbc.sql("delete from commission_rules where vendor_id is null and category_id is null").update();
+        }
+    }
+
+    private int checkoutRate(UUID variant) throws Exception {
+        return body(mvc.perform(get("/internal/v1/variants").param("ids", variant.toString())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + CatalogTestSupport.serviceToken("order-service", "internal catalog.read")))
+                .andExpect(status().isOk())).get("data").get(0).get("commissionRateBps").asInt();
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private String products() {

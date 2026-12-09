@@ -21,9 +21,11 @@ public class CategoryService {
 
     private final CategoryRepository categories;
     private final AuditTrail audit;
+    private final com.multivendor.marketplace.catalog.commission.CommissionBounds commissionBounds;
 
     @Transactional
     public Category create(UUID parentId, String name, int commissionRateBps, int returnWindowDays) {
+        commissionBounds.require(commissionRateBps);
         Category parent = parentId == null ? null : find(parentId);
         if (parent != null && parent.getDepth() >= Category.MAX_DEPTH) {
             throw new BusinessException(CatalogErrorCode.CATEGORY_TOO_DEEP);
@@ -46,6 +48,9 @@ public class CategoryService {
     @Transactional
     public Category update(UUID id, String name, int commissionRateBps, int returnWindowDays, boolean active) {
         Category category = find(id);
+        if (commissionRateBps != category.getCommissionRateBps()) {   // an unchanged rate stays even if the range narrowed
+            commissionBounds.require(commissionRateBps);
+        }
         String cleanName = name.strip();
         if (categories.siblingNameTaken(category.getParentId(), cleanName, id)) {
             throw new BusinessException(CatalogErrorCode.CATEGORY_NAME_TAKEN);
