@@ -51,8 +51,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SchedulerFlowIntegrationTest {
 
     static final ServicesStub STUB = new ServicesStub();
-    static final List<String> JOBS = List.of("inventory.expire-holds", "order.acceptance-deadlines", "order.payment-deadlines",
-            "payment.idempotency-cleanup", "payment.reconcile");
+    static final List<String> JOBS = List.of("communication.cleanup", "inventory.expire-holds", "order.acceptance-deadlines",
+            "order.payment-deadlines", "payment.idempotency-cleanup", "payment.reconcile");
 
     @DynamicPropertySource
     static void services(DynamicPropertyRegistry registry) {
@@ -61,6 +61,7 @@ class SchedulerFlowIntegrationTest {
         registry.add("mvm.scheduler.services.order-service", STUB::url);
         registry.add("mvm.scheduler.services.inventory-service", STUB::url);
         registry.add("mvm.scheduler.services.payment-service", STUB::url);
+        registry.add("mvm.scheduler.services.communication-service", STUB::url);
     }
 
     @AfterAll
@@ -105,18 +106,18 @@ class SchedulerFlowIntegrationTest {
         // tenant-service unreachable: nothing changes, jobs carry on.
         STUB.marketplaces = new ServicesStub.Reply(503, "{}", 0);
         sync.sync();
-        assertThat(dueCount(shop)).isEqualTo(5);
+        assertThat(dueCount(shop)).isEqualTo(JOBS.size());
         // Set up later: its jobs start; closed later: they stop.
         marketplaces(Map.of(shop, "ACTIVE", provisioning, "ACTIVE"));
         sync.sync();
-        assertThat(dueCount(provisioning)).isEqualTo(5);
+        assertThat(dueCount(provisioning)).isEqualTo(JOBS.size());
         marketplaces(Map.of(shop, "TERMINATED", provisioning, "ACTIVE"));
         sync.sync();
         assertThat(dueCount(shop)).isZero();
         marketplaces(Map.of(shop, "SUSPENDED", provisioning, "ACTIVE"));
         sync.sync();
         // A suspended marketplace keeps its jobs: held stock and payments in flight still need them.
-        assertThat(dueCount(shop)).isEqualTo(5);
+        assertThat(dueCount(shop)).isEqualTo(JOBS.size());
     }
 
     @Test

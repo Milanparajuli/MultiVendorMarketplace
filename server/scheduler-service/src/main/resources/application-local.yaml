@@ -9,6 +9,7 @@ TENANT_URL: http://localhost:8089
 ORDER_URL: http://localhost:8086
 INVENTORY_URL: http://localhost:8084
 PAYMENT_URL: http://localhost:8087
+COMMUNICATION_URL: http://localhost:8091
 
 management:
   endpoint:

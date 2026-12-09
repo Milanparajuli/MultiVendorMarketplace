@@ -68,6 +68,7 @@ mvm:
       order-service: ${ORDER_URL}
       inventory-service: ${INVENTORY_URL}
       payment-service: ${PAYMENT_URL}
+      communication-service: ${COMMUNICATION_URL}
     # The jobs and their defaults (keys in [brackets]: they contain a dot). A marketplace's schedule may be changed by the super-admin, never faster
     # than min-every. A cron runs in the marketplace's TIME_ZONE (Spring format: sec min hour day month weekday).
     jobs:
@@ -103,6 +104,13 @@ mvm:
         service: payment-service
         description: Deletes Idempotency-Keys past their 24 hours.
         cron: "0 30 3 * * *"
+        min-every: 1h
+        timeout: 2m
+        max-items: 100000
+      "[communication.cleanup]":
+        service: communication-service
+        description: Deletes used and expired one-time codes after a day, and notifications after 180 days.
+        cron: "0 45 3 * * *"
         min-every: 1h
         timeout: 2m
         max-items: 100000
