@@ -59,13 +59,13 @@ mvm:
     max-age: 0s
   tenant:
     # Services that hold per-marketplace data. A new marketplace opens when all of them have prepared it.
-    services: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service ]
+    services: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service ]
     reserved-slugs: [ www, admin, api, app, platform, docs, mail, static, cdn, gateway, auth, status, help, support, blog ]
   outbox:
     source: tenant-service
     subscribers:
-      tenant.created: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service ]
-      tenant.entitlements-changed: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service ]
+      tenant.created: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service ]
+      tenant.entitlements-changed: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service ]
     endpoints:
       auth-service: ${AUTH_URL}
       vendor-service: ${VENDOR_URL}
@@ -73,6 +73,7 @@ mvm:
       inventory-service: ${INVENTORY_URL}
       device-service: ${DEVICE_URL}
       order-service: ${ORDER_URL}
+      payment-service: ${PAYMENT_URL}
 
 management:
   endpoints:

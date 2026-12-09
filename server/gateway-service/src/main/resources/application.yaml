@@ -49,6 +49,10 @@ spring:
               uri: ${ORDER_URL}
               predicates:
                 - Path=/api/v1/addresses/**,/api/v1/cart/**,/api/v1/checkout/**,/api/v1/orders/**,/api/v1/sales/**,/api/v1/admin/orders/**,/api/v1/admin/coupons/**
+            - id: payment
+              uri: ${PAYMENT_URL}
+              predicates:
+                - Path=/api/v1/payments/**,/api/v1/admin/payments/**
             # Only the public API description is reachable; the internal one stays on the service network.
             - id: auth-service-docs
               uri: ${AUTH_URL}
@@ -99,6 +103,13 @@ spring:
                 - Method=GET
               filters:
                 - StripPrefix=2
+            - id: payment-service-docs
+              uri: ${PAYMENT_URL}
+              predicates:
+                - Path=/docs/payment-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
   http:
     clients:
       connect-timeout: 2s
@@ -142,6 +153,8 @@ springdoc:
         url: /docs/device-service/v3/api-docs/public
       - name: order-service
         url: /docs/order-service/v3/api-docs/public
+      - name: payment-service
+        url: /docs/payment-service/v3/api-docs/public
       - name: tenant-service
         url: /docs/tenant-service/v3/api-docs/public
     try-it-out-enabled: true

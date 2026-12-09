@@ -10,6 +10,7 @@ CATALOG_URL: http://localhost:8083
 INVENTORY_URL: http://localhost:8084
 DEVICE_URL: http://localhost:8085
 ORDER_URL: http://localhost:8086
+PAYMENT_URL: http://localhost:8087
 
 management:
   endpoint:

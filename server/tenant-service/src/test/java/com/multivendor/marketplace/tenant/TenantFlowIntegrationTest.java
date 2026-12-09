@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TenantFlowIntegrationTest {
 
     static final List<String> SERVICES = List.of("auth-service", "vendor-service", "catalog-service", "inventory-service",
-            "device-service", "order-service");
+            "device-service", "order-service", "payment-service");
 
     @Autowired
     MockMvc mvc;
@@ -61,7 +61,7 @@ class TenantFlowIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.status").value("PROVISIONING"))
                 .andExpect(jsonPath("$.data.plan.code").value("GROWTH"))
-                .andExpect(jsonPath("$.data.pendingServices.length()").value(6))
+                .andExpect(jsonPath("$.data.pendingServices.length()").value(SERVICES.size()))
                 .andExpect(jsonPath("$.data.entitlements.features", hasItem("PAYMENT_ESEWA")))
                 .andExpect(jsonPath("$.data.entitlements.limits.MAX_VENDORS").value(50)));
         UUID id = UUID.fromString(created.get("data").get("id").asString());
@@ -75,7 +75,7 @@ class TenantFlowIntegrationTest {
         assertThat(jdbc.sql("""
                         select count(*) from outbox_deliveries d join outbox_events e on e.id = d.event_id
                         where e.event_type = 'tenant.created' and e.aggregate_id = :id
-                        """).param("id", id.toString()).query(Long.class).single()).isEqualTo(6);
+                        """).param("id", id.toString()).query(Long.class).single()).isEqualTo((long) SERVICES.size());
 
         // The marketplace is not usable while services prepare it.
         mvc.perform(get("/api/v1/tenant").header("X-Tenant-Id", id.toString()))

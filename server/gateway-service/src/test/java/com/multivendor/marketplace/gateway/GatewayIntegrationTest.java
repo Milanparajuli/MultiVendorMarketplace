@@ -74,7 +74,7 @@ class GatewayIntegrationTest {
         assertThat(config.body()).contains("/docs/auth-service/v3/api-docs/public", "/docs/catalog-service/v3/api-docs/public",
                 "/docs/vendor-service/v3/api-docs/public", "/docs/inventory-service/v3/api-docs/public",
                 "/docs/device-service/v3/api-docs/public", "/docs/order-service/v3/api-docs/public",
-                "/docs/tenant-service/v3/api-docs/public");
+                "/docs/payment-service/v3/api-docs/public", "/docs/tenant-service/v3/api-docs/public");
         HttpResponse<String> ui = send(HttpRequest.newBuilder(uri("/swagger-ui/index.html")).GET());
         assertThat(ui.statusCode()).isEqualTo(200);
         assertThat(ui.headers().firstValue("Content-Security-Policy")).hasValueSatisfying(csp -> assertThat(csp).contains("script-src 'self'"));
