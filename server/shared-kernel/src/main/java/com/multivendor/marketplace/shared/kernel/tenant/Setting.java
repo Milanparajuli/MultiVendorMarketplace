@@ -30,7 +30,12 @@ public enum Setting {
     ORDER_DELIVERY_CHARGE(Type.MONEY, "500", "0", "100000",
             "Delivery charge per order, in rupees."),
     PAYMENT_REVIEW_AFTER(Type.DURATION, "PT72H", "PT1H", "P30D",
-            "How long an online payment may stay unconfirmed before finance is asked to review it.");
+            "How long an online payment may stay unconfirmed before finance is asked to review it."),
+    COMMISSION_MIN_BPS(Type.INTEGER, "0", "0", "5000",
+            "Lowest commission the marketplace may charge, in basis points (100 = 1%). Category rates and commission "
+                    + "rules are set within COMMISSION_MIN_BPS and COMMISSION_MAX_BPS, and checkout keeps every rate inside them."),
+    COMMISSION_MAX_BPS(Type.INTEGER, "5000", "0", "5000",
+            "Highest commission the marketplace may charge, in basis points (5000 = 50%).");
 
     public enum Type { DURATION, MONEY, INTEGER, ZONE }
 

@@ -46,6 +46,20 @@ public record Entitlements(UUID tenantId, String slug, String name, TenantStatus
         return new BigDecimal(setting(setting)).setScale(2);
     }
 
+    public int integer(Setting setting) {
+        return Integer.parseInt(setting(setting));
+    }
+
+    /**
+     * The commission range the super-admin allows this marketplace, in basis points. Each bound is a separate
+     * setting, so a minimum above the maximum is read with the two swapped rather than refused.
+     */
+    public int[] commissionBounds() {
+        int a = integer(Setting.COMMISSION_MIN_BPS);
+        int b = integer(Setting.COMMISSION_MAX_BPS);
+        return new int[] {Math.min(a, b), Math.max(a, b)};
+    }
+
     public ZoneId zone() {
         return ZoneId.of(setting(Setting.TIME_ZONE));
     }
