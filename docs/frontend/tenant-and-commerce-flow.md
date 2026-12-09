@@ -390,6 +390,17 @@ Needs `MULTI_VENDOR` for outside sellers.
 - Register with `POST /api/v1/auth/register`, then sign in (section 1.2). Accounts belong to **this
   marketplace only**: the same email at another marketplace is a different account.
 - Profile: `GET/PATCH /api/v1/users/me`, password: `POST /api/v1/users/me/password`.
+- **Email verification.** Registration emails a 6-digit code (valid 10 minutes) and the user shows
+  `emailVerified: false`. Confirm with `POST /api/v1/auth/email-verification/confirm` `{ "code" }` (signed in);
+  "Send again" is `POST /api/v1/auth/email-verification/send`, whose `data.resendAfter` says when the button may be
+  enabled again (one a minute, five an hour; too soon is 429 `CODE_RECENTLY_SENT` or `CODE_SEND_LIMIT`).
+- **Forgotten password** (no sign-in):
+  1. `POST /api/v1/auth/password/forgot` `{ "email" }`. The answer is always the same, whether or not the
+     address has an account: show its `message` and move to the code screen.
+  2. `POST /api/v1/auth/password/reset` `{ "email", "code", "newPassword" }`. Every device is signed out, so send
+     the user to sign-in. Errors: 422 `CODE_INVALID` (wrong, expired or unknown email) and 422
+     `CODE_ATTEMPTS_EXCEEDED` (five wrong tries: request a new code).
+  A reset also counts as confirming the email address.
 - Devices (needs `DEVICE_MANAGEMENT`): `GET /api/v1/devices`, sign one out with `POST /api/v1/devices/{id}/sign-out`.
 - Addresses: `GET/POST /api/v1/addresses`, `PUT/DELETE /api/v1/addresses/{id}`.
 
@@ -493,6 +504,27 @@ Nothing to do online. The order has no payment deadline. Staff record the cash a
 `paymentStatus` is one of `UNPAID`, `PARTIALLY_PAID`, `PAID` or `OVERPAID`. `OVERPAID` comes with
 `refundDue`, which finance returns.
 
+### 6.6 Notifications (everyone: customers, store teams, staff)
+
+Each order step, payment decision, product review, store decision, low-stock warning and password change becomes
+an in-app notification for the people concerned, usually with an email too (and a push to phones once Firebase is
+configured). Nobody is told about their own action. Store notifications go to the store members whose permission
+covers it (orders to `MANAGE_ORDERS`, products to `MANAGE_PRODUCTS`, stock to `MANAGE_INVENTORY`).
+
+| What | Call |
+|---|---|
+| Bell badge | `GET /api/v1/notifications/unread-count` → `{ "unread" }` (poll every 30-60 s, or on focus) |
+| List | `GET /api/v1/notifications?unreadOnly=&cursor=&size=` (cursor paging, newest first) |
+| Open one | `POST /api/v1/notifications/{id}/read`, then go to its `link` |
+| Mark all read | `POST /api/v1/notifications/read-all` |
+
+Each item has `kind`, `title`, `body`, `link` (a path in this marketplace's frontend, such as
+`/account/orders/{orderId}` or `/seller/{vendorId}/orders/{vendorOrderId}`), `createdAt` and `readAt`. Emails
+link to the same paths, so the frontend needs those routes. Phones register their push token with
+`PUT /api/v1/devices/{deviceId}/push-token` `{ "token" }` (device-service; the device ID the app sent as `X-Device-Id` when signing in) and remove it with `DELETE` on the same path.
+
+Locally every email lands in Mailpit at http://localhost:8025.
+
 ---
 
 ## 7. The whole flow at a glance
@@ -544,6 +576,7 @@ sequenceDiagram
 | 409 | `REQUEST_IN_PROGRESS` | The same request is still running; wait and retry with the same key |
 | 422 | `IDEMPOTENCY_KEY_REUSED` | A bug: a new action needs a new key |
 | 429 | `TOO_MANY_REQUESTS` | Back off (sign-in has a rate limit) |
+| 429 | `CODE_RECENTLY_SENT`, `CODE_SEND_LIMIT` | Disable "send again" until `resendAfter` or for an hour |
 | 503 | `SERVICE_UNAVAILABLE` | Retry later; show `traceId` |
 
 The full list of each endpoint's codes is in Swagger, under each operation's responses.

@@ -25,6 +25,7 @@ listed at the end of its section.
 - [Cart, checkout and orders (order-service)](#cart-checkout-and-orders-order-service)
 - [Payments and refunds (payment-service)](#payments-and-refunds-payment-service)
 - [Devices and sign-in history (device-service)](#devices-and-sign-in-history-device-service)
+- [Notifications (communication-service)](#notifications-communication-service)
 - [Background jobs (scheduler-service)](#background-jobs-scheduler-service)
 
 ## Marketplaces and plans (tenant-service)
@@ -1422,6 +1423,65 @@ switch on `code`, and show `message` (it is written for the user).
 
 ## Accounts and sign-in (auth-service)
 
+### `POST /api/v1/auth/email-verification/confirm`
+
+**Confirm the email address with the code; the account then shows emailVerified = true.**
+
+Signed-in user.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`VerifyEmailRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `code` | string | **required**; min length 1; pattern `^[0-9]{6}$` |  |
+
+```json
+{
+  "code": "CODE1"
+}
+```
+
+**Response** 200: `data` is `UserResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `email` | string |  |
+| `phone` | string |  |
+| `fullName` | string |  |
+| `status` | enum |  |
+| `roles` | enum[] |  |
+| `lastLoginAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `emailVerified` | boolean |  |
+
+</details>
+
+### `POST /api/v1/auth/email-verification/send`
+
+**Email a 6-digit code to the signed-in account's address (one a minute, five an hour).**
+
+One is sent automatically on registration. 409 EMAIL_ALREADY_VERIFIED. Signed-in user.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Issued`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `expiresAt` | string (date-time) |  |
+| `resendAfter` | string (date-time) |  |
+
+</details>
+
 ### `POST /api/v1/auth/login`
 
 **Sign in with email and password.**
@@ -1465,6 +1525,7 @@ Five wrong passwords lock the account for 15 minutes; the gateway also rate-limi
 | `user.roles` | enum[] |  |
 | `user.lastLoginAt` | string (date-time) |  |
 | `user.createdAt` | string (date-time) |  |
+| `user.emailVerified` | boolean |  |
 
 </details>
 
@@ -1486,6 +1547,56 @@ Succeeds even if the token is already invalid. Public.
 ```json
 {
   "refreshToken": "text"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/auth/password/forgot`
+
+**Email a 6-digit code to reset the password (valid 10 minutes).**
+
+The answer is the same whether or not an account uses this address. Public.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`, `Content-Type: application/json`
+
+**Request body** (`ForgotPasswordRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `email` | string (email) | **required**; max length 254 |  |
+
+```json
+{
+  "email": "someone@example.com"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/auth/password/reset`
+
+**Set a new password with the emailed code.**
+
+Every device is signed out; sign in again with the new password. 422 CODE_INVALID (wrong, expired or unknown email), 422 CODE_ATTEMPTS_EXCEEDED (5 wrong codes: request a new one). Public.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`, `Content-Type: application/json`
+
+**Request body** (`ResetPasswordRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `email` | string (email) | **required**; max length 254 |  |
+| `code` | string | **required**; min length 1; pattern `^[0-9]{6}$` |  |
+| `newPassword` | string |  |  |
+
+```json
+{
+  "email": "someone@example.com",
+  "code": "CODE1",
+  "newPassword": "a-strong-password-1"
 }
 ```
 
@@ -1532,6 +1643,7 @@ Each refresh token works once; reusing an old one signs out the whole session. P
 | `user.roles` | enum[] |  |
 | `user.lastLoginAt` | string (date-time) |  |
 | `user.createdAt` | string (date-time) |  |
+| `user.emailVerified` | boolean |  |
 
 </details>
 
@@ -1539,7 +1651,7 @@ Each refresh token works once; reusing an old one signs out the whole session. P
 
 **Create a customer account and sign in.**
 
-Returns an access token (15 minutes) and a refresh token. Public.
+Returns an access token (15 minutes) and a refresh token. A code to confirm the email address is sent to it (see /email-verification/confirm). Public.
 
 - **Who:** Public: no sign-in needed.
 - **Headers:** `X-Tenant`, `Content-Type: application/json`
@@ -1582,6 +1694,7 @@ Returns an access token (15 minutes) and a refresh token. Public.
 | `user.roles` | enum[] |  |
 | `user.lastLoginAt` | string (date-time) |  |
 | `user.createdAt` | string (date-time) |  |
+| `user.emailVerified` | boolean |  |
 
 </details>
 
@@ -1606,6 +1719,7 @@ Returns an access token (15 minutes) and a refresh token. Public.
 | `roles` | enum[] |  |
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
+| `emailVerified` | boolean |  |
 
 </details>
 
@@ -1644,6 +1758,7 @@ Returns an access token (15 minutes) and a refresh token. Public.
 | `roles` | enum[] |  |
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
+| `emailVerified` | boolean |  |
 
 </details>
 
@@ -1705,6 +1820,7 @@ Paged; sort by createdAt, email or fullName. ADMIN only.
 | `content[][].roles` | enum[] |  |
 | `content[][].lastLoginAt` | string (date-time) |  |
 | `content[][].createdAt` | string (date-time) |  |
+| `content[][].emailVerified` | boolean |  |
 | `page` | integer |  |
 | `size` | integer |  |
 | `totalElements` | integer |  |
@@ -1759,6 +1875,7 @@ ADMIN only.
 | `roles` | enum[] |  |
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
+| `emailVerified` | boolean |  |
 
 </details>
 
@@ -1789,6 +1906,7 @@ ADMIN only.
 | `roles` | enum[] |  |
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
+| `emailVerified` | boolean |  |
 
 </details>
 
@@ -1835,6 +1953,7 @@ Admins cannot change their own roles. ADMIN only.
 | `roles` | enum[] |  |
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
+| `emailVerified` | boolean |  |
 
 </details>
 
@@ -1879,6 +1998,7 @@ Admins cannot change their own status. ADMIN only.
 | `roles` | enum[] |  |
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
+| `emailVerified` | boolean |  |
 
 </details>
 
@@ -1898,14 +2018,19 @@ switch on `code`, and show `message` (it is written for the user).
 | 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
 | 409 | `EMAIL_ALREADY_REGISTERED` | An account with this email already exists. |
+| 409 | `EMAIL_ALREADY_VERIFIED` | Your email address is already verified. |
 | 409 | `PHONE_ALREADY_REGISTERED` | An account with this phone number already exists. |
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
+| 422 | `CODE_ATTEMPTS_EXCEEDED` | Too many wrong codes. Please request a new code. |
+| 422 | `CODE_INVALID` | The code is wrong or has expired. |
 | 422 | `CURRENT_PASSWORD_INCORRECT` | The current password is incorrect. |
 | 422 | `PASSWORD_UNCHANGED` | The new password must be different from the current one. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `ROLE_NOT_ASSIGNABLE` | This role cannot be assigned here. |
 | 422 | `SELF_MODIFICATION_FORBIDDEN` | You cannot change your own status or roles. |
 | 429 | `ACCOUNT_TEMPORARILY_LOCKED` | Too many failed sign-in attempts; try again later. |
+| 429 | `CODE_RECENTLY_SENT` | A code was sent less than a minute ago. Please check your email or wait a moment. |
+| 429 | `CODE_SEND_LIMIT` | Too many codes were requested. Please try again in an hour. |
 
 ## Vendors and stores (vendor-service)
 
@@ -7507,7 +7632,7 @@ Cursor-paginated. **Plan feature:** `DEVICE_MANAGEMENT` (Users can see their dev
 
 **Register this device's notification token (FCM/APNs).**
 
-The device must be signed in. **Plan feature:** `DEVICE_MANAGEMENT` (Users can see their devices and sign them out.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+The device must be signed in.
 
 - **Who:** Signed in, any role (a customer account is enough).
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
@@ -7551,8 +7676,6 @@ The device must be signed in. **Plan feature:** `DEVICE_MANAGEMENT` (Users can s
 ### `DELETE /api/v1/devices/{id}/push-token`
 
 **Stop notifications to this device.**
-
-**Plan feature:** `DEVICE_MANAGEMENT` (Users can see their devices and sign them out.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
 
 - **Who:** Signed in, any role (a customer account is enough).
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
@@ -7705,6 +7828,91 @@ switch on `code`, and show `message` (it is written for the user).
 | 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
+| 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
+
+## Notifications (communication-service)
+
+### `GET /api/v1/notifications`
+
+**Your notifications, newest first, cursor-paginated.**
+
+<code>unreadOnly</code> keeps unread ones. Text is plain: show it as text, never as HTML. <code>link</code> is a path in the web app to open on click.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `unreadOnly` | query | boolean | default `false` |  |
+| `cursor` | query | string | max length 200 |  |
+| `size` | query | integer | min 1; max 100; default `20` |  |
+
+**Response** 200: `data` is `CursorPageNotificationRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].kind` | string |  |
+| `content[][].title` | string |  |
+| `content[][].body` | string |  |
+| `content[][].link` | string |  |
+| `content[][].createdAt` | string (date-time) |  |
+| `content[][].readAt` | string (date-time) |  |
+| `nextCursor` | string |  |
+| `hasMore` | boolean |  |
+
+</details>
+
+### `POST /api/v1/notifications/read-all`
+
+**Mark all your notifications read.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `map of integer`.
+
+### `GET /api/v1/notifications/unread-count`
+
+**How many of your notifications are unread, for the badge on the bell.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `map of integer`.
+
+### `POST /api/v1/notifications/{id}/read`
+
+**Mark one of your notifications read.**
+
+Marking it again changes nothing.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `id` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### Error codes of communication-service
+
+Besides the common ones in the README. Each endpoint's description names the codes it is known for;
+switch on `code`, and show `message` (it is written for the user).
+
+| HTTP | `code` | Message |
+|---|---|---|
+| 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
+| 404 | `NOTIFICATION_NOT_FOUND` | Notification not found. |
+| 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
+| 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
+| 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
+| 422 | `CODE_ATTEMPTS_EXCEEDED` | Too many wrong codes. Please request a new code. |
+| 422 | `CODE_INVALID` | The code is wrong or has expired. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 
 ## Background jobs (scheduler-service)
