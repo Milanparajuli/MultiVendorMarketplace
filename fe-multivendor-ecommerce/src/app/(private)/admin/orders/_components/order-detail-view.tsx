@@ -20,6 +20,7 @@ import { formatDateTime } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-context";
 import { orderAPI } from "../_service/order.api";
 import { useAdminOrder, useOrderAction } from "../_service/order.query";
+import { OrderPaymentsCard } from "../../_components/payments/order-payments-card";
 import { DeliveryDialog } from "./delivery-dialog";
 
 type CancelVars = { reason: string; vendorOrderId?: string };
@@ -27,6 +28,7 @@ type CancelVars = { reason: string; vendorOrderId?: string };
 export function OrderDetailView({ orderId }: { orderId: string }) {
   const { user } = useAuth();
   const operates = hasAnyRole(user, "ADMIN", "MODERATOR");
+  const finance = hasAnyRole(user, "ADMIN", "FINANCE");
   const order = useAdminOrder(orderId);
   const cancel = useOrderAction(orderId, orderAPI.cancel, (v: CancelVars) => ({ body: { reason: v.reason, vendorOrderId: v.vendorOrderId ?? null } }));
   const reattempt = useOrderAction(orderId, orderAPI.reattempt, (vendorOrderId: string) => ({ pathParams: { vendorOrderId } }));
@@ -92,6 +94,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
             <OrderMoney order={o} />
             {o.paymentDueAt && o.balanceDue > 0 && <p className="mt-2 text-xs text-muted-foreground">Payment due by {formatDateTime(o.paymentDueAt)}</p>}
           </section>
+          {finance && <OrderPaymentsCard order={o} />}
           <section className="rounded-2xl border bg-card p-5 shadow-sm">
             <h2 className="mb-2 text-sm font-medium text-muted-foreground">Deliver to</h2>
             <ShippingAddressBlock address={o.shippingAddress} />
