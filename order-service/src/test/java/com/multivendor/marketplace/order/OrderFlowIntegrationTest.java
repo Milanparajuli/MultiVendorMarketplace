@@ -343,6 +343,30 @@ class OrderFlowIntegrationTest {
         call(get("/api/v1/orders/returns").param("orderId", orderId.toString()), ramToken, null)
                 .andExpect(jsonPath("$.data", org.hamcrest.Matchers.hasSize(2)));
 
+        // Finance and accounting get the money split: the delivered line with its commission, then each return's share.
+        BigDecimal lineCommission = jdbc.sql("""
+                select (payload -> 'lines' -> 0 ->> 'commission')::numeric from outbox_events
+                where event_type = 'order.vendor-order-delivered' and aggregate_id = :id""").param("id", part.toString()).query(BigDecimal.class).single();
+        int rate = jdbc.sql("select commission_rate_bps from order_items where vendor_order_id = :id").param("id", part).query(Integer.class).single();
+        assertThat(lineCommission).isEqualByComparingTo(new BigDecimal("6000.00").multiply(BigDecimal.valueOf(rate))
+                .divide(BigDecimal.valueOf(10_000), 2, java.math.RoundingMode.HALF_UP));
+        JsonNode back = body(call(post("/api/v1/orders/returns"), ramToken,
+                Map.of("vendorOrderId", part, "variantId", novel, "quantity", 1, "reason", "WRONG_ITEM")).andExpect(status().isCreated()));
+        UUID last = uuid(back.get("data").get(0).get("id"));
+        call(post(store + last + "/approve"), vendorToken, null).andExpect(status().isOk());
+        call(post(store + last + "/received"), vendorToken, Map.of("resaleable", true)).andExpect(status().isOk());
+        var returned = jdbc.sql("""
+                select (payload ->> 'quantity')::int as units, (payload ->> 'goodsAmount')::numeric as goods,
+                       (payload ->> 'refundAmount')::numeric as refund, (payload ->> 'commissionAmount')::numeric as commission
+                from outbox_events where event_type = 'order.return-received' and payload ->> 'vendorOrderId' = :id order by occurred_at, id""")
+                .param("id", part.toString()).query((rs, n) -> new BigDecimal[]{rs.getBigDecimal("units"), rs.getBigDecimal("goods"),
+                        rs.getBigDecimal("refund"), rs.getBigDecimal("commission")}).list();
+        assertThat(returned).hasSize(2);
+        assertThat(returned.get(0)[1]).isEqualByComparingTo("4000.00");
+        assertThat(returned.get(0)[2]).isEqualByComparingTo("4000.00");
+        // Every unit back: the reversed commission adds up to the line's, to the paisa.
+        assertThat(returned.get(0)[3].add(returned.get(1)[3])).isEqualByComparingTo(lineCommission);
+
         // After the window closes, no new requests.
         jdbc.sql("update order_items set return_window_ends_at = now() - interval '1 minute' where vendor_order_id = :id").param("id", part).update();
         call(post("/api/v1/orders/returns"), ramToken, Map.of("vendorOrderId", part, "variantId", novel, "quantity", 1, "reason", "OTHER"))

@@ -9,6 +9,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -143,6 +144,30 @@ public class OrderItem extends BaseEntity {
 
     public Instant getReturnWindowEndsAt() {
         return returnWindowEndsAt;
+    }
+
+    /**
+     * The marketplace's commission on this line, excluding VAT: the frozen rate on the price before a
+     * marketplace-funded coupon (guide 10.3), rounded half-up to the paisa. Computed here only, and carried in
+     * events, so finance and accounting always agree.
+     */
+    public BigDecimal commission() {
+        return commission(lineTotal, commissionRateBps);
+    }
+
+    /**
+     * The commission on the first {@code units} units: proportional, with the full line's commission for all of
+     * them, so the commission reversed by returns adds up to exactly the line's commission.
+     */
+    public BigDecimal commissionForUnits(int units) {
+        if (units >= quantity) {
+            return commission();
+        }
+        return commission().multiply(BigDecimal.valueOf(units)).divide(BigDecimal.valueOf(quantity), 2, RoundingMode.HALF_UP);
+    }
+
+    public static BigDecimal commission(BigDecimal amount, int rateBps) {
+        return amount.multiply(BigDecimal.valueOf(rateBps)).divide(BigDecimal.valueOf(10_000), 2, RoundingMode.HALF_UP);
     }
 
     /** A priced line ready to be ordered. */

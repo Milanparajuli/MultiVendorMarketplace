@@ -10,6 +10,8 @@ VENDOR_URL: http://localhost:8082
 CATALOG_URL: http://localhost:8083
 COMMUNICATION_URL: http://localhost:8091
 INVENTORY_URL: http://localhost:8084
+FINANCE_URL: http://localhost:8093
+ACCOUNTING_URL: http://localhost:8094
 
 management:
   endpoint:

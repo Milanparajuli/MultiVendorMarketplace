@@ -2,6 +2,7 @@ package com.multivendor.marketplace.order.event;
 
 import com.multivendor.marketplace.shared.persistence.event.OutboxPublisher;
 import com.multivendor.marketplace.order.orders.CustomerOrder;
+import com.multivendor.marketplace.order.orders.OrderItem;
 import com.multivendor.marketplace.order.orders.VendorOrder;
 import org.springframework.stereotype.Component;
 
@@ -24,6 +25,8 @@ public class OrderEvents {
     public static final String STOCK_RELEASED = "order.stock-released";
     public static final String VENDOR_ORDER_DISPATCHED = "order.vendor-order-dispatched";
     public static final String VENDOR_ORDER_DELIVERED = "order.vendor-order-delivered";
+    /** For finance and accounting: returned units arrived back, with the money each party gives back. */
+    public static final String RETURN_RECEIVED = "order.return-received";
     /** For communication-service: every change of a store's part the customer or the store should hear about. */
     public static final String VENDOR_ORDER_STATUS_CHANGED = "order.vendor-order-status-changed";
 
@@ -36,7 +39,8 @@ public class OrderEvents {
     public void placed(CustomerOrder order) {
         outbox.publish(PLACED, order.getId(), new OrderPlaced(order.getId(), order.getOrderNumber(), order.getCustomerId(),
                 order.getTotalPayable(), order.getPaymentMethod().name(), order.getPlacedAt(),
-                order.getVendorOrders().stream().map(p -> new StorePart(p.getId(), p.getVendorId(), p.getVendorName())).toList()));
+                order.getVendorOrders().stream().map(p -> new StorePart(p.getId(), p.getVendorId(), p.getVendorName(),
+                        p.getOrderNumber(), p.getGoodsSubtotal(), commission(p))).toList()));
     }
 
     /**
@@ -69,13 +73,39 @@ public class OrderEvents {
                 new StockReference(vendorOrder.getCustomerOrder().getOrderNumber(), List.copyOf(vendorOrder.variantIds())));
     }
 
-    /** Starts the return window; finance will count earnings from here (guide 10.6). */
+    /**
+     * Starts the return window; finance counts the store's earnings from here and accounting books the sale's
+     * split (guide 10.6, 13.3). {@code deliveryCharge} is the whole order's: accounting books it once per order.
+     */
     public void delivered(VendorOrder vendorOrder) {
         CustomerOrder order = vendorOrder.getCustomerOrder();
         outbox.publish(VENDOR_ORDER_DELIVERED, vendorOrder.getId(), new VendorOrderDelivered(vendorOrder.getId(),
                 vendorOrder.getOrderNumber(), vendorOrder.getVendorId(), vendorOrder.getDeliveredAt(), order.getCustomerId(),
                 reviewerName(order.getShipRecipient()),
-                vendorOrder.getItems().stream().map(com.multivendor.marketplace.order.orders.OrderItem::getProductId).distinct().toList()));
+                vendorOrder.getItems().stream().map(OrderItem::getProductId).distinct().toList(),
+                order.getId(), order.getOrderNumber(), vendorOrder.getVendorName(), order.getPaymentMethod().name(),
+                order.getDeliveryCharge(), order.getShipRecipient(), shipAddress(order),
+                vendorOrder.getItems().stream().map(i -> new MoneyLine(i.getId(), i.getVariantId(), i.getSku(),
+                        i.getProductTitle() + " (" + i.getVariantName() + ")", i.getQuantity(), i.getUnitPrice(), i.getLineTotal(),
+                        i.getDiscountShare(), i.getNetAmount(), i.getCommissionRateBps(), i.commission(), i.getReturnWindowEndsAt())).toList()));
+    }
+
+    /**
+     * Returned units arrived back. {@code goodsAmount} is their price, {@code refundAmount} what the customer paid
+     * for them (the difference is the marketplace's coupon share), {@code commissionAmount} the commission to
+     * reverse; all add up exactly to the line's amounts once every unit is back.
+     */
+    public void returnReceived(ReturnReceived event) {
+        outbox.publish(RETURN_RECEIVED, event.returnId(), event);
+    }
+
+    private static BigDecimal commission(VendorOrder part) {
+        return part.getItems().stream().map(OrderItem::commission).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static String shipAddress(CustomerOrder o) {
+        return java.util.stream.Stream.of(o.getShipArea(), o.getShipCity(), o.getShipDistrict(), o.getShipProvince())
+                .filter(s -> s != null && !s.isBlank()).collect(java.util.stream.Collectors.joining(", "));
     }
 
     /** "Sita Kumari Sharma" becomes "Sita S.": enough to sign a review without publishing a full name. */
@@ -92,7 +122,9 @@ public class OrderEvents {
                               Instant placedAt, List<StorePart> vendorOrders) {
     }
 
-    public record StorePart(UUID vendorOrderId, UUID vendorId, String vendorName) {
+    /** goodsSubtotal and commission: what finance shows the store as pending until delivery. */
+    public record StorePart(UUID vendorOrderId, UUID vendorId, String vendorName, String vendorOrderNumber, BigDecimal goodsSubtotal,
+                            BigDecimal commission) {
     }
 
     public record VendorOrderStatusChanged(UUID orderId, String orderNumber, UUID customerId, UUID vendorOrderId, UUID vendorId,
@@ -108,6 +140,23 @@ public class OrderEvents {
 
     /** customerId, reviewerName and productIds: for catalog-service, which lets the customer review those products. */
     public record VendorOrderDelivered(UUID vendorOrderId, String orderNumber, UUID vendorId, Instant deliveredAt, UUID customerId,
-                                       String reviewerName, List<UUID> productIds) {
+                                       String reviewerName, List<UUID> productIds, UUID customerOrderId, String customerOrderNumber,
+                                       String vendorName, String paymentMethod, BigDecimal deliveryCharge, String buyerName,
+                                       String buyerAddress, List<MoneyLine> lines) {
+    }
+
+    /**
+     * One delivered line: lineTotal = unitPrice × quantity; netAmount = lineTotal − discountShare (what the customer
+     * paid); commission = lineTotal × rate, excluding VAT.
+     */
+    public record MoneyLine(UUID orderItemId, UUID variantId, String sku, String description, int quantity, BigDecimal unitPrice,
+                            BigDecimal lineTotal, BigDecimal discountShare, BigDecimal netAmount, int commissionRateBps,
+                            BigDecimal commission, Instant returnWindowEndsAt) {
+    }
+
+    public record ReturnReceived(UUID returnId, UUID customerOrderId, String customerOrderNumber, UUID vendorOrderId,
+                                 String vendorOrderNumber, UUID vendorId, UUID orderItemId, UUID variantId, String sku, int quantity,
+                                 BigDecimal goodsAmount, BigDecimal refundAmount, BigDecimal commissionAmount, int commissionRateBps,
+                                 String reason, boolean resaleable, Instant receivedAt) {
     }
 }

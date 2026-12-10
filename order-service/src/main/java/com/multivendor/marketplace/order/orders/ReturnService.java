@@ -2,6 +2,7 @@ package com.multivendor.marketplace.order.orders;
 
 import com.multivendor.marketplace.order.OrderErrorCode;
 import com.multivendor.marketplace.order.client.InventoryClient;
+import com.multivendor.marketplace.order.event.OrderEvents;
 import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.shared.kernel.vendor.VendorAccess;
@@ -34,10 +35,12 @@ public class ReturnService {
     private final JdbcClient jdbc;
     private final AuditTrail audit;
     private final Clock clock;
+    private final OrderEvents events;
     private final TransactionTemplate tx;
 
     public ReturnService(CustomerOrderRepository orders, InventoryClient inventory, VendorAccess access, JdbcClient jdbc,
-                         AuditTrail audit, Clock clock, PlatformTransactionManager transactionManager) {
+                         AuditTrail audit, Clock clock, PlatformTransactionManager transactionManager, OrderEvents events) {
+        this.events = events;
         this.orders = orders;
         this.inventory = inventory;
         this.access = access;
@@ -126,8 +129,20 @@ public class ReturnService {
             Instant now = clock.instant();
             move(r, "APPROVED", "RECEIVED", Map.of("resaleable", resaleable, "received_by", actor, "received_at", Timestamp.from(now)));
             CustomerOrder order = orders.findById(r.customerOrderId()).orElseThrow();
-            order.vendorOrder(r.vendorOrderId()).orElseThrow().addReturned(r.refundAmount());
+            VendorOrder part = order.vendorOrder(r.vendorOrderId()).orElseThrow();
+            part.addReturned(r.refundAmount());
             order.recompute(now);
+            OrderItem item = part.getItems().stream().filter(i -> i.getVariantId().equals(r.variantId())).findFirst().orElseThrow();
+            // Units of this line already back: the commission reversed so far is the commission on them.
+            int before = jdbc.sql("""
+                            select coalesce(sum(quantity), 0) from return_requests
+                            where vendor_order_id = :part and variant_id = :variant and status = 'RECEIVED' and id <> :id""")
+                    .param("part", r.vendorOrderId()).param("variant", r.variantId()).param("id", returnId).query(Integer.class).single();
+            BigDecimal commission = item.commissionForUnits(before + r.quantity()).subtract(item.commissionForUnits(before));
+            events.returnReceived(new OrderEvents.ReturnReceived(returnId, order.getId(), order.getOrderNumber(), part.getId(),
+                    part.getOrderNumber(), part.getVendorId(), item.getId(), item.getVariantId(), item.getSku(), r.quantity(),
+                    item.getUnitPrice().multiply(BigDecimal.valueOf(r.quantity())), r.refundAmount(), commission, item.getCommissionRateBps(),
+                    r.reason(), resaleable, now));
             try {
                 inventory.recordReturn(new InventoryClient.ReturnRequest("RET-" + returnId, r.variantId(), r.quantity(), resaleable));
             } catch (BusinessException ex) {
@@ -150,7 +165,8 @@ public class ReturnService {
 
     private Row lock(UUID returnId) {
         return jdbc.sql("""
-                        select id, customer_order_id, vendor_order_id, vendor_id, customer_id, variant_id, quantity, refund_amount, status
+                        select id, customer_order_id, vendor_order_id, vendor_id, customer_id, variant_id, quantity, refund_amount, status,
+                               reason
                         from return_requests where id = :id for update
                         """)
                 .param("id", returnId).query(Row.class).optional()
@@ -173,6 +189,6 @@ public class ReturnService {
     }
 
     record Row(UUID id, UUID customerOrderId, UUID vendorOrderId, UUID vendorId, UUID customerId, UUID variantId, int quantity,
-               BigDecimal refundAmount, String status) {
+               BigDecimal refundAmount, String status, String reason) {
     }
 }
