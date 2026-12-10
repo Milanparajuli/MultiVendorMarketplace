@@ -21,6 +21,9 @@ public interface ProductQueryMapper {
 
     CatalogRows.PublicProductRow findPublicProduct(@Param("slug") String slug);
 
+    /** Cards of the given products still in the shop window, in no particular order. */
+    List<CatalogRows.ProductCardRow> cardsByIds(@Param("ids") Collection<UUID> ids);
+
     List<CatalogRows.ProductCardRow> wishlist(@Param("customerId") UUID customerId);
 
     List<CatalogRows.PublicVariantRow> findPublicVariants(@Param("productId") UUID productId);

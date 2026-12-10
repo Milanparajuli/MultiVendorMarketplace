@@ -17,6 +17,9 @@ public enum NotificationKind {
     RETURN_APPROVED(true, "View order"),
     RETURN_REJECTED(true, "View order"),
     REFUND_SENT(true, "View order"),
+    BACK_IN_STOCK(true, "Buy now"),
+    QUESTION_ANSWERED(false, "See the answer"),
+    CART_REMINDER(true, "Go to cart"),
     // store teams
     NEW_STORE_ORDER(true, "Open order"),
     STORE_ORDER_CANCELLED(true, "Open order"),
@@ -24,6 +27,7 @@ public enum NotificationKind {
     PRODUCT_REJECTED(true, "Edit product"),
     PRODUCT_REMOVED(true, "View product"),
     LOW_STOCK(false, "Open stock"),
+    QUESTION_ASKED(false, "Answer"),
     STATEMENT_APPROVED(true, "Open statement"),
     PAYOUT_SENT(true, "Open statement"),
     PAYOUT_FAILED(true, "Open earnings"),

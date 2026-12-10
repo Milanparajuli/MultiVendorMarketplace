@@ -91,6 +91,18 @@
         order by w.added_at desc, p.id
     </select>
 
+    <!-- Product cards by id, for recommendations, sponsored slots and recently viewed (the caller keeps the order). -->
+    <select id="cardsByIds" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$ProductCardRow">
+        select p.id, p.slug, p.title, p.min_price, p.max_price, <include refid="firstImage"/> as image_url,
+               <include refid="inStock"/> as in_stock,
+               p.vendor_id, vs.slug as vendor_slug, vs.display_name as vendor_name, p.category_id, p.published_at,
+               <include refid="rating"/>
+        from products p
+        join vendor_states vs on vs.vendor_id = p.vendor_id
+        where <include refid="publicVisible"/>
+          and p.id in <foreach item="id" collection="ids" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
     <select id="findPublicVariants" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$PublicVariantRow">
         select v.id, v.sku, v.name, v.price, v.in_stock
         from product_variants v

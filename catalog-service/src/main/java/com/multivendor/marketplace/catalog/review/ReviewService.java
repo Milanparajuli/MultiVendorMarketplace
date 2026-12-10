@@ -259,4 +259,30 @@ public class ReviewService {
 
     public record Mine(boolean canReview, ReviewView review) {
     }
+
+    /** A delivered product the customer has not reviewed yet. */
+    public record ToReview(UUID productId, String productSlug, String productTitle, String imageUrl, Instant deliveredAt) {
+    }
+
+    /** The signed-in customer's own reviews (hidden ones too, with the reason), newest first. */
+    @Transactional(readOnly = true)
+    public List<ReviewView> written(UUID customerId) {
+        return jdbc.sql("select " + COLUMNS + " from product_reviews r join products p on p.id = r.product_id"
+                        + " where r.customer_id = :c order by r.created_at desc, r.id desc limit 200")
+                .param("c", customerId).query(ReviewView.class).list();
+    }
+
+    /** Products delivered to the customer, still on sale and not reviewed yet, latest delivery first. */
+    @Transactional(readOnly = true)
+    public List<ToReview> toReview(UUID customerId) {
+        return jdbc.sql("""
+                        select p.id as product_id, p.slug as product_slug, p.title as product_title,
+                               (select i.url from product_images i where i.product_id = p.id order by i.position limit 1) as image_url,
+                               max(b.delivered_at) as delivered_at
+                        from purchases b join products p on p.id = b.product_id and p.status = 'ACTIVE'
+                        where b.customer_id = :c
+                          and not exists (select 1 from product_reviews r where r.product_id = p.id and r.customer_id = :c)
+                        group by p.id, p.slug, p.title order by max(b.delivered_at) desc limit 100""")
+                .param("c", customerId).query(ToReview.class).list();
+    }
 }

@@ -58,10 +58,14 @@ public class SettlementPostings {
     }
 
     /** A penalty earns other income; a correction in the store's favour is an expense. */
+    /** Sponsored-listing fees charged to stores (VAT on them is booked with the statement, like commission VAT). */
+    static final String ADVERTISING_INCOME = "4130";
+
     public void adjustment(UUID adjustmentId, UUID vendorId, String vendorName, String kind, BigDecimal earning, String description, Instant at) {
         BigDecimal amount = earning.abs();
         List<Line> lines = earning.signum() < 0
-                ? List.of(Line.debit(STORE_PAYABLES, amount).party(VENDOR, vendorId, vendorName), Line.credit("4190", amount))
+                ? List.of(Line.debit(STORE_PAYABLES, amount).party(VENDOR, vendorId, vendorName),
+                        Line.credit("ADVERTISING".equals(kind) ? ADVERTISING_INCOME : "4190", amount))
                 : List.of(Line.debit("5290", amount), Line.credit(STORE_PAYABLES, amount).party(VENDOR, vendorId, vendorName));
         journal.post(Entry.auto(BsCalendar.nepalDate(at), "finance.adjustment-recorded", adjustmentId, kind, description, lines));
     }

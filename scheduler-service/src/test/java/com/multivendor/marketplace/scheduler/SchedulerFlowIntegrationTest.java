@@ -51,9 +51,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SchedulerFlowIntegrationTest {
 
     static final ServicesStub STUB = new ServicesStub();
-    static final List<String> JOBS = List.of("communication.cleanup", "inventory.expire-holds", "order.acceptance-deadlines",
-            "order.payment-deadlines", "payment.idempotency-cleanup", "payment.reconcile",
-            "payment.verification-reminders");
+    static final List<String> JOBS = List.of("catalog.recommendations", "communication.cleanup", "inventory.expire-holds",
+            "order.acceptance-deadlines", "order.cart-reminders", "order.payment-deadlines", "payment.idempotency-cleanup",
+            "payment.reconcile", "payment.verification-reminders");
 
     @DynamicPropertySource
     static void services(DynamicPropertyRegistry registry) {
@@ -63,6 +63,7 @@ class SchedulerFlowIntegrationTest {
         registry.add("mvm.scheduler.services.inventory-service", STUB::url);
         registry.add("mvm.scheduler.services.payment-service", STUB::url);
         registry.add("mvm.scheduler.services.communication-service", STUB::url);
+        registry.add("mvm.scheduler.services.catalog-service", STUB::url);
     }
 
     @AfterAll

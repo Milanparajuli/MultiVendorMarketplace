@@ -70,6 +70,8 @@ class OrderFlowIntegrationTest {
     OrderService orderService;
     @Autowired
     OrderDeadlines deadlines;
+    @Autowired
+    com.multivendor.marketplace.order.cart.CartReminders cartReminders;
     @MockitoBean
     CatalogClient catalog;
     @MockitoBean
@@ -260,6 +262,51 @@ class OrderFlowIntegrationTest {
         // History cannot be rewritten, even by the service's own database user.
         assertThatThrownBy(() -> jdbc.sql("update order_status_history set reason = 'edited'").update()).hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbc.sql("delete from delivery_events").update()).hasMessageContaining("append-only");
+    }
+
+    @Test
+    void leftCartsAreRemindedOncePerChangeUnlessTheCustomerOrderedSince() throws Exception {
+        UUID hari = UUID.randomUUID();
+        UUID gita = UUID.randomUUID();
+        UUID fresh = UUID.randomUUID();
+        String hariToken = OrderTestSupport.userToken(hari, Role.CUSTOMER);
+        String gitaToken = OrderTestSupport.userToken(gita, Role.CUSTOMER);
+        call(post("/api/v1/cart/items"), hariToken, Map.of("variantId", novel, "quantity", 2)).andExpect(status().isOk());
+        call(post("/api/v1/cart/items"), OrderTestSupport.userToken(fresh, Role.CUSTOMER), Map.of("variantId", novel, "quantity", 1))
+                .andExpect(status().isOk());
+        // Gita orders now, then puts something back in her cart: that cart is older than her order.
+        UUID address = address(gitaToken);
+        call(post("/api/v1/cart/items"), gitaToken, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
+        call(post("/api/v1/orders"), gitaToken, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "2500.00")).andExpect(status().isCreated());
+        call(post("/api/v1/cart/items"), gitaToken, Map.of("variantId", teaBox, "quantity", 1)).andExpect(status().isOk());
+        backdateCart(hari, 4);
+        backdateCart(gita, 4);
+
+        cartReminders.batch();
+        cartReminders.batch();
+        assertThat(cartReminders(hari)).isEqualTo(1);
+        assertThat(cartReminders(gita)).isZero();
+        assertThat(cartReminders(fresh)).isZero();
+        JsonNode payload = json.readTree(jdbc.sql("select payload::text from outbox_events where event_type = 'order.cart-abandoned' and payload ->> 'customerId' = :c")
+                .param("c", hari.toString()).query(String.class).single());
+        assertThat(payload.get("items").asInt()).isEqualTo(2);
+        assertThat(payload.get("subtotal").decimalValue()).isEqualByComparingTo("4000.00");
+
+        // Hari changes his cart and leaves again: a new reminder.
+        call(post("/api/v1/cart/items"), hariToken, Map.of("variantId", teaBox, "quantity", 1)).andExpect(status().isOk());
+        backdateCart(hari, 3.5);
+        cartReminders.batch();
+        assertThat(cartReminders(hari)).isEqualTo(2);
+    }
+
+    private void backdateCart(UUID customer, double hours) {
+        jdbc.sql("update cart_items set updated_at = now() - make_interval(secs => :s), added_at = now() - make_interval(secs => :s) where customer_id = :c")
+                .param("s", hours * 3600).param("c", customer).update();
+    }
+
+    private long cartReminders(UUID customer) {
+        return jdbc.sql("select count(*) from outbox_events where event_type = 'order.cart-abandoned' and payload ->> 'customerId' = :c")
+                .param("c", customer.toString()).query(Long.class).single();
     }
 
     @Test

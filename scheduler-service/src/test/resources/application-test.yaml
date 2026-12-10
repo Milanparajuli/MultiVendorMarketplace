@@ -7,6 +7,7 @@ ORDER_URL: http://localhost:1
 INVENTORY_URL: http://localhost:1
 PAYMENT_URL: http://localhost:1
 COMMUNICATION_URL: http://localhost:1
+CATALOG_URL: http://localhost:1
 mvm:
   internal-client:
     client-secret: test-scheduler-service-secret-0123456789abcdef

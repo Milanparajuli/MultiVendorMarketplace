@@ -6,6 +6,7 @@ TENANT_URL: http://localhost:1
 VENDOR_URL: http://localhost:1
 COMMUNICATION_URL: http://localhost:1
 INVENTORY_URL: http://localhost:1
+FINANCE_URL: http://localhost:1
 mvm:
   internal-client:
     client-secret: test-catalog-service-secret-0123456789abcdef

@@ -69,6 +69,7 @@ mvm:
       inventory-service: ${INVENTORY_URL}
       payment-service: ${PAYMENT_URL}
       communication-service: ${COMMUNICATION_URL}
+      catalog-service: ${CATALOG_URL}
     # The jobs and their defaults (keys in [brackets]: they contain a dot). A marketplace's schedule may be changed by the super-admin, never faster
     # than min-every. A cron runs in the marketplace's TIME_ZONE (Spring format: sec min hour day month weekday).
     jobs:
@@ -84,6 +85,20 @@ mvm:
         description: Cancels store parts of orders not accepted by their deadline.
         every: 1m
         min-every: 30s
+        timeout: 50s
+        max-items: 500
+      "[catalog.recommendations]":
+        service: catalog-service
+        description: Rebuilds product recommendations (bought together, viewed together, trending).
+        every: 30m
+        min-every: 5m
+        timeout: 120s
+        max-items: 1
+      "[order.cart-reminders]":
+        service: order-service
+        description: Reminds customers of carts left for a few hours (once per cart change).
+        every: 15m
+        min-every: 5m
         timeout: 50s
         max-items: 500
       "[inventory.expire-holds]":

@@ -46,7 +46,7 @@ mvm:
     schema-per-tenant: true
     tenant-url: ${TENANT_URL}
   http:
-    max-request-size: 256KB
+    max-request-size: 1MB   # bulk product imports (CSV up to 900 KB)
   support:
     contact-email: ${SUPPORT_EMAIL}
   security:
@@ -69,9 +69,15 @@ mvm:
     subscribers:
       catalog.variant-created: [ inventory-service ]
       catalog.product-reviewed: [ communication-service ]
+      catalog.back-in-stock: [ communication-service ]
+      catalog.question-asked: [ communication-service ]
+      catalog.question-answered: [ communication-service ]
+      catalog.sponsorship-approved: [ finance-service ]
+      catalog.stock-imported: [ inventory-service ]
     endpoints:
       inventory-service: ${INVENTORY_URL}
       communication-service: ${COMMUNICATION_URL}
+      finance-service: ${FINANCE_URL}
 
 management:
   endpoints:

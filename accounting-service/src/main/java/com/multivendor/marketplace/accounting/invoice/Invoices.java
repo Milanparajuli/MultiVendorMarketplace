@@ -74,7 +74,7 @@ public class Invoices {
             return;
         }
         Buyer buyer = new Buyer(VENDOR, vendorId, vendorName, pan, address);
-        String description = "Marketplace commission, settlement " + settlementNumber;
+        String description = "Marketplace commission and fees, settlement " + settlementNumber;
         if (commission.signum() > 0) {
             issue(null, buyer, "finance.statement-approved", statementId.toString(), List.of(line(description, commission)), commission,
                     vat, null, null, "system", at);
