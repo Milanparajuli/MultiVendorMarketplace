@@ -37,16 +37,18 @@ public class Bookkeeping {
 
     private final JdbcClient jdbc;
     private final Journal journal;
+    private final CashRules cash;
     private final FiscalCalendar calendar;
     private final AuditTrail audit;
     private final JsonMapper json;
     private final Clock clock;
     private final TransactionTemplate tx;
 
-    public Bookkeeping(JdbcClient jdbc, Journal journal, FiscalCalendar calendar, AuditTrail audit, JsonMapper json, Clock clock,
+    public Bookkeeping(JdbcClient jdbc, Journal journal, CashRules cash, FiscalCalendar calendar, AuditTrail audit, JsonMapper json, Clock clock,
                        PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.journal = journal;
+        this.cash = cash;
         this.calendar = calendar;
         this.audit = audit;
         this.json = json;
@@ -57,12 +59,28 @@ public class Bookkeeping {
     public record VoucherLine(String accountCode, BigDecimal debit, BigDecimal credit, String memo) {
     }
 
-    /** A manual voucher waits for a second person; nothing reaches the journal until then (guide 15.2). */
-    public UUID prepareVoucher(LocalDate date, String reference, String description, List<VoucherLine> lines) {
+    /** What a person writes on a voucher besides its lines. counterparty and instrumentNo: see {@link Journal.Details}. */
+    public record VoucherHeader(Journal.VoucherType type, LocalDate date, String reference, String description, String counterparty,
+                                String instrumentNo) {
+    }
+
+    /**
+     * A manual voucher waits for a second person; nothing reaches the journal until then (guide 15.2). Its type must
+     * match its lines, payment and receipt vouchers name the other party, and cash stays within Nepal's limits.
+     */
+    public UUID prepareVoucher(VoucherHeader h, List<VoucherLine> lines) {
         String actor = CurrentUser.require().id().toString();
         List<Line> journalLines = lines.stream().map(l -> new Line(l.accountCode(), l.debit(), l.credit(), null, null, null, l.memo())).toList();
         Journal.requireBalanced(journalLines);
+        if (Journal.typeOf(journalLines) != h.type()) {
+            throw new BusinessException(AccountingErrorCode.VOUCHER_TYPE_MISMATCH);
+        }
+        if ((h.type() == Journal.VoucherType.PV || h.type() == Journal.VoucherType.RV) && (h.counterparty() == null || h.counterparty().isBlank())) {
+            throw new BusinessException(AccountingErrorCode.COUNTERPARTY_REQUIRED);
+        }
+        LocalDate date = h.date();
         return tx.execute(s -> {
+            cash.requireWithinCap(journalLines);
             calendar.requireOpen(date);
             for (VoucherLine l : lines) {
                 var account = jdbc.sql("select system, active from accounts where code = :c").param("c", l.accountCode())
@@ -78,11 +96,16 @@ public class Bookkeeping {
             UUID id = UuidV7.generate();
             Timestamp now = Timestamp.from(clock.instant());
             jdbc.sql("""
-                            insert into journal_drafts (id, entry_date, reference, description, lines, status, prepared_by, created_at, updated_at)
-                            values (:id, :date, :reference, :description, cast(:lines as jsonb), 'PENDING', :actor, :now, :now)""")
-                    .param("id", id).param("date", date).param("reference", reference).param("description", description)
-                    .param("lines", json.writeValueAsString(lines)).param("actor", actor).param("now", now).update();
-            audit.record("VOUCHER_PREPARED", "JOURNAL_VOUCHER", id, Map.of("date", date.toString(), "description", description));
+                            insert into journal_drafts (id, entry_date, reference, description, lines, status, prepared_by, created_at, updated_at,
+                                                        voucher_type, counterparty, instrument_no, cash_over_limit)
+                            values (:id, :date, :reference, :description, cast(:lines as jsonb), 'PENDING', :actor, :now, :now,
+                                    :type, :counterparty, :instrument, :overLimit)""")
+                    .param("id", id).param("date", date).param("reference", h.reference()).param("description", h.description())
+                    .param("lines", json.writeValueAsString(lines)).param("actor", actor).param("now", now)
+                    .param("type", h.type().name()).param("counterparty", blankToNull(h.counterparty()))
+                    .param("instrument", blankToNull(h.instrumentNo())).param("overLimit", cash.overExpenseLimit(h.type(), journalLines)).update();
+            audit.record("VOUCHER_PREPARED", "JOURNAL_VOUCHER", id, Map.of("type", h.type().name(), "date", date.toString(),
+                    "description", h.description()));
             return id;
         });
     }
@@ -92,10 +115,11 @@ public class Bookkeeping {
         String actor = CurrentUser.require().id().toString();
         return tx.execute(s -> {
             var draft = jdbc.sql("""
-                            select entry_date, reference, description, lines::text as lines, status, prepared_by
+                            select entry_date, reference, description, lines::text as lines, status, prepared_by, counterparty, instrument_no
                             from journal_drafts where id = :id for update""").param("id", draftId)
                     .query((rs, n) -> new Object[]{rs.getObject("entry_date", LocalDate.class), rs.getString("reference"),
-                            rs.getString("description"), rs.getString("lines"), rs.getString("status"), rs.getString("prepared_by")})
+                            rs.getString("description"), rs.getString("lines"), rs.getString("status"), rs.getString("prepared_by"),
+                            rs.getString("counterparty"), rs.getString("instrument_no")})
                     .optional().orElseThrow(() -> new BusinessException(AccountingErrorCode.DRAFT_NOT_FOUND));
             if (!"PENDING".equals(draft[4])) {
                 throw new BusinessException(AccountingErrorCode.DRAFT_ALREADY_DECIDED);
@@ -109,7 +133,7 @@ public class Bookkeeping {
                 });
                 entryId = journal.post(new Entry((LocalDate) draft[0], Kind.MANUAL, "voucher", draftId.toString(), (String) draft[1],
                         (String) draft[2], lines.stream().map(l -> new Line(l.accountCode(), l.debit(), l.credit(), null, null, null, l.memo())).toList(),
-                        (String) draft[5], actor, null)).id();
+                        (String) draft[5], actor, null, new Journal.Details((String) draft[6], (String) draft[7]))).id();
             }
             jdbc.sql("""
                             update journal_drafts set status = :status, decided_by = :actor, decided_at = :now, decision_note = :note,
@@ -262,7 +286,15 @@ public class Bookkeeping {
         });
     }
 
-    public record AccountChange(String code, String name, String type, String description) {
+    /**
+     * @param reportGroup the heading it is shown under in the profit and loss statement, e.g. "Office and administrative expenses"
+     * @param taxDeductible false for expenses the income tax return adds back (fines, most donations)
+     */
+    public record AccountChange(String code, String name, String type, String description, String reportGroup, boolean taxDeductible) {
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.strip();
     }
 
     /** Adds an account; codes are unique and never reused. Control accounts are seeded, never added by hand. */
@@ -272,9 +304,11 @@ public class Bookkeeping {
             Timestamp now = Timestamp.from(clock.instant());
             try {
                 jdbc.sql("""
-                                insert into accounts (id, code, name, type, system, active, description, created_at, updated_at)
-                                values (:id, :code, :name, :type, false, true, :description, :now, :now)""")
+                                insert into accounts (id, code, name, type, system, active, description, report_group, tax_deductible,
+                                                      created_at, updated_at)
+                                values (:id, :code, :name, :type, false, true, :description, :group, :deductible, :now, :now)""")
                         .param("id", id).param("code", a.code()).param("name", a.name()).param("type", a.type())
+                        .param("group", blankToNull(a.reportGroup())).param("deductible", a.taxDeductible())
                         .param("description", a.description()).param("now", now).update();
             } catch (DuplicateKeyException ex) {
                 throw new BusinessException(AccountingErrorCode.ACCOUNT_CODE_TAKEN);
@@ -285,7 +319,7 @@ public class Bookkeeping {
     }
 
     /** Renames, closes or reopens an account. Type and code never change once used; control accounts not at all. */
-    public void changeAccount(String code, String name, String description, boolean active) {
+    public void changeAccount(String code, String name, String description, boolean active, String reportGroup, boolean taxDeductible) {
         tx.executeWithoutResult(s -> {
             var account = jdbc.sql("select id, system from accounts where code = :c for update").param("c", code)
                     .query((rs, n) -> new Object[]{rs.getObject("id", UUID.class), rs.getBoolean("system")}).optional()
@@ -298,11 +332,12 @@ public class Bookkeeping {
                 throw new BusinessException(AccountingErrorCode.ACCOUNT_HAS_BALANCE);
             }
             jdbc.sql("""
-                            update accounts set name = :name, description = :description, active = :active, updated_at = :now,
-                                version = version + 1 where id = :id""")
+                            update accounts set name = :name, description = :description, active = :active, report_group = :group,
+                                tax_deductible = :deductible, updated_at = :now, version = version + 1 where id = :id""")
                     .param("name", name).param("description", description).param("active", active)
+                    .param("group", blankToNull(reportGroup)).param("deductible", taxDeductible)
                     .param("now", Timestamp.from(clock.instant())).param("id", account[0]).update();
-            audit.record("ACCOUNT_CHANGED", "ACCOUNT", account[0], Map.of("name", name, "active", active));
+            audit.record("ACCOUNT_CHANGED", "ACCOUNT", account[0], Map.of("name", name, "active", active, "taxDeductible", taxDeductible));
         });
     }
 

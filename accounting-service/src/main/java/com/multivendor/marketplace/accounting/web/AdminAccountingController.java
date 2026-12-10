@@ -3,6 +3,7 @@ package com.multivendor.marketplace.accounting.web;
 import com.multivendor.marketplace.accounting.AccountingErrorCode;
 import com.multivendor.marketplace.accounting.calendar.BsCalendar;
 import com.multivendor.marketplace.accounting.ledger.Bookkeeping;
+import com.multivendor.marketplace.accounting.ledger.Journal;
 import com.multivendor.marketplace.accounting.query.JournalQueries;
 import com.multivendor.marketplace.accounting.tax.TaxSettings;
 import com.multivendor.marketplace.accounting.web.dto.AccountingDtos.*;
@@ -69,14 +70,16 @@ public class AdminAccountingController {
     /** Adds an account to the chart. Codes are unique and never reused. Administrators and finance. */
     @PostMapping("/accounts")
     public ResponseEntity<ApiResponse<IdResponse>> addAccount(@Valid @RequestBody AccountRequest body) {
-        UUID id = books.addAccount(new Bookkeeping.AccountChange(body.code(), body.name(), body.type(), body.description()));
+        UUID id = books.addAccount(new Bookkeeping.AccountChange(body.code(), body.name(), body.type(), body.description(),
+                body.reportGroup(), body.taxDeductible() == null || body.taxDeductible()));
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(new IdResponse(id), "Account added."));
     }
 
     /** Renames, closes or reopens an account; control accounts cannot be changed and an account with a balance cannot close. */
     @PutMapping("/accounts/{code}")
     public ApiResponse<Void> changeAccount(@PathVariable @Pattern(regexp = "^[0-9]{4,10}$") String code, @Valid @RequestBody AccountUpdateRequest body) {
-        books.changeAccount(code, body.name(), body.description(), body.active());
+        books.changeAccount(code, body.name(), body.description(), body.active(), body.reportGroup(),
+                body.taxDeductible() == null || body.taxDeductible());
         return ApiResponse.ok(null, "Account updated.");
     }
 
@@ -85,13 +88,16 @@ public class AdminAccountingController {
     public ApiResponse<EntryPage> journal(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                           @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                           @RequestParam(required = false) @Pattern(regexp = "^(AUTO|MANUAL|REVERSAL|CLOSING)$") String kind,
+                                          @RequestParam(required = false) @Pattern(regexp = "^(JV|PV|RV|CV)$") String type,
+                                          @RequestParam(defaultValue = "false") boolean cashOverLimit,
                                           @RequestParam(required = false) @jakarta.validation.constraints.Size(max = 60) String q,
                                           @RequestParam(defaultValue = "0") @Min(0) @Max(10_000) int page,
                                           @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
         if (from.isAfter(to) || from.plusDays(400).isBefore(to)) {
             throw new BusinessException(AccountingErrorCode.INVALID_DATE_RANGE);
         }
-        var rows = queries.entries(from, to, kind, q == null || q.isBlank() ? null : q.strip(), page, size);
+        var rows = queries.entries(new JournalQueries.EntryFilter(from, to, kind, type, cashOverLimit,
+                q == null || q.isBlank() ? null : q.strip()), page, size);
         boolean more = rows.size() > size;
         var shown = (more ? rows.subList(0, size) : rows).stream().map(r -> EntryResponse.from(r, List.of())).toList();
         return ApiResponse.ok(new EntryPage(shown, page, more), "Entries listed.");
@@ -112,7 +118,8 @@ public class AdminAccountingController {
 
     public record VoucherResponse(UUID id, LocalDate entryDate, String entryDateBs, String reference, String description,
                                   List<Bookkeeping.VoucherLine> lines, String status, String preparedBy, String decidedBy,
-                                  java.time.Instant decidedAt, String decisionNote, UUID entryId, java.time.Instant createdAt) {
+                                  java.time.Instant decidedAt, String decisionNote, UUID entryId, java.time.Instant createdAt,
+                                  String voucherType, String counterparty, String instrumentNo, boolean cashOverLimit) {
     }
 
     /** Manual vouchers, newest first, optionally by status (PENDING, POSTED, REJECTED). Administrators and finance. */
@@ -122,14 +129,16 @@ public class AdminAccountingController {
         var rows = queries.vouchers(status, page, 50);
         return ApiResponse.ok(rows.stream().limit(50).map(r -> new VoucherResponse(r.id(), r.entryDate(), bs(r.entryDate()), r.reference(),
                 r.description(), json.readValue(r.lines(), new TypeReference<List<Bookkeeping.VoucherLine>>() {
-                }), r.status(), r.preparedBy(), r.decidedBy(), r.decidedAt(), r.decisionNote(), r.entryId(), r.createdAt())).toList(),
+                }), r.status(), r.preparedBy(), r.decidedBy(), r.decidedAt(), r.decisionNote(), r.entryId(), r.createdAt(), r.voucherType(),
+                r.counterparty(), r.instrumentNo(), r.cashOverLimit())).toList(),
                 "Vouchers listed.");
     }
 
     /** Prepares a manual voucher (balanced; not to control accounts); a second person approves it. Administrators and finance. */
     @PostMapping("/vouchers")
     public ResponseEntity<ApiResponse<IdResponse>> prepare(@Valid @RequestBody VoucherRequest body) {
-        UUID id = books.prepareVoucher(body.date(), body.reference(), body.description(), body.lines().stream()
+        UUID id = books.prepareVoucher(new Bookkeeping.VoucherHeader(Journal.VoucherType.valueOf(body.type()), body.date(), body.reference(),
+                body.description(), body.counterparty(), body.instrumentNo()), body.lines().stream()
                 .map(l -> new Bookkeeping.VoucherLine(l.accountCode(), l.debit(), l.credit(), l.memo())).toList());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(new IdResponse(id), "Voucher prepared."));
     }
@@ -188,7 +197,7 @@ public class AdminAccountingController {
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<TaxSettings.Settings> changeTax(@Valid @RequestBody TaxSettingsRequest b) {
         return ApiResponse.ok(tax.update(b.businessName().strip(), b.businessAddress().strip(), b.pan(), b.vatRegistered(), b.vatRateBps(),
-                b.invoicePrefix(), b.cbmsEnabled(), CurrentUser.require().id().toString()), "Tax settings saved.");
+                b.invoicePrefix(), b.cbmsEnabled(), b.cashExpenseLimit(), b.cashTransactionCap(), CurrentUser.require().id().toString()), "Tax settings saved.");
     }
 
     /** Which cash, bank or wallet account each payment channel is booked to. Administrators and finance. */

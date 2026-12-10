@@ -7578,7 +7578,7 @@ MODERATOR, FINANCE or ADMIN.
 |---|---|---|---|---|
 | `status` | query | string | pattern `PLACED\|CONFIRMED\|PARTIALLY_DISPATCHED\|DISPATCHED\|PARTIALLY_DELIVERED\|DELIVERED\|PARTIALLY_CANCELLED\|CANCELLED` |  |
 | `paymentStatus` | query | string | pattern `UNPAID\|PARTIALLY_PAID\|PAID\|OVERPAID\|PARTIALLY_REFUNDED\|REFUNDED` |  |
-| `orderNumber` | query | string | pattern `^HB-[0-9]{4,12}$` |  |
+| `orderNumber` | query | string | pattern `^([0-9]{4}/[0-9]{2}-[0-9]{6}\|HB-[0-9]{4,12})$` |  |
 | `customerId` | query | string (uuid) |  |  |
 | `from` | query | string (date-time) |  |  |
 | `to` | query | string (date-time) |  |  |
@@ -11632,6 +11632,8 @@ Administrators and finance.
 | `[].active` | boolean |  |
 | `[].description` | string |  |
 | `[].balance` | number |  |
+| `[].reportGroup` | string |  |
+| `[].taxDeductible` | boolean |  |
 
 </details>
 
@@ -11652,13 +11654,17 @@ Codes are unique and never reused. Administrators and finance.
 | `name` | string | **required**; max length 120; pattern `^[^<>]*$` |  |
 | `type` | string | **required**; min length 1; pattern `^(ASSET\|LIABILITY\|EQUITY\|INCOME\|EXPENSE)$` |  |
 | `description` | string | max length 300; pattern `^[^<>]*$` |  |
+| `reportGroup` | string | max length 40; pattern `^[^<>]*$` |  |
+| `taxDeductible` | boolean |  |  |
 
 ```json
 {
   "code": "CODE1",
   "name": "Some name",
   "type": "text",
-  "description": "text"
+  "description": "text",
+  "reportGroup": "text",
+  "taxDeductible": true
 }
 ```
 
@@ -11690,12 +11696,16 @@ Codes are unique and never reused. Administrators and finance.
 | `name` | string | **required**; max length 120; pattern `^[^<>]*$` |  |
 | `description` | string | max length 300; pattern `^[^<>]*$` |  |
 | `active` | boolean |  |  |
+| `reportGroup` | string | max length 40; pattern `^[^<>]*$` |  |
+| `taxDeductible` | boolean |  |  |
 
 ```json
 {
   "name": "Some name",
   "description": "text",
-  "active": true
+  "active": true,
+  "reportGroup": "text",
+  "taxDeductible": true
 }
 ```
 
@@ -11752,6 +11762,8 @@ Administrators and finance.
 | `from` | query | string (date) | **required** |  |
 | `to` | query | string (date) | **required** |  |
 | `kind` | query | string | pattern `^(AUTO\|MANUAL\|REVERSAL\|CLOSING)$` |  |
+| `type` | query | string | pattern `^(JV\|PV\|RV\|CV)$` |  |
+| `cashOverLimit` | query | boolean | default `false` |  |
 | `q` | query | string | max length 60 |  |
 | `page` | query | integer | min 0; max 10000; default `0` |  |
 | `size` | query | integer | min 1; max 100; default `50` |  |
@@ -11777,6 +11789,12 @@ Administrators and finance.
 | `content[][].reversesId` | string (uuid) |  |
 | `content[][].reversedBy` | string (uuid) |  |
 | `content[][].postedAt` | string (date-time) |  |
+| `content[][].voucherType` | string |  |
+| `content[][].voucherTitle` | string |  |
+| `content[][].counterparty` | string |  |
+| `content[][].instrumentNo` | string |  |
+| `content[][].cashOverLimit` | boolean |  |
+| `content[][].amountInWords` | string |  |
 | `content[][].lines` | object[] |  |
 | `content[][].lines[][].lineNo` | integer |  |
 | `content[][].lines[][].accountCode` | string |  |
@@ -11825,6 +11843,12 @@ Administrators and finance.
 | `reversesId` | string (uuid) |  |
 | `reversedBy` | string (uuid) |  |
 | `postedAt` | string (date-time) |  |
+| `voucherType` | string |  |
+| `voucherTitle` | string |  |
+| `counterparty` | string |  |
+| `instrumentNo` | string |  |
+| `cashOverLimit` | boolean |  |
+| `amountInWords` | string |  |
 | `lines` | object[] |  |
 | `lines[][].lineNo` | integer |  |
 | `lines[][].accountCode` | string |  |
@@ -12118,6 +12142,10 @@ Administrators and finance.
 | `expenses[][].amount` | number |  |
 | `totalExpenses` | number |  |
 | `netProfit` | number |  |
+| `expenseGroups` | object[] |  |
+| `expenseGroups[][].name` | string |  |
+| `expenseGroups[][].amount` | number |  |
+| `nonDeductible` | number |  |
 
 </details>
 
@@ -12243,9 +12271,11 @@ Administrators and finance.
 | `businessAddress` | string |  |
 | `pan` | string |  |
 | `vatRegistered` | boolean |  |
-| `vatRateBps` | integer | 1300 = 13% |
-| `invoicePrefix` | string | the start of every invoice number, e.g. HB in HB-2082/83-000123 |
+| `vatRateBps` | integer |  |
+| `invoicePrefix` | string |  |
 | `cbmsEnabled` | boolean |  |
+| `cashExpenseLimit` | number | a cash payment above this is not tax-deductible (Income Tax Act s.21) |
+| `cashTransactionCap` | number | no cash transaction above this (Nepal Rastra Bank) |
 | `updatedAt` | string (date-time) |  |
 | `updatedBy` | string |  |
 
@@ -12271,6 +12301,8 @@ Administrators only.
 | `vatRateBps` | integer | min 0; max 5000 |  |
 | `invoicePrefix` | string | **required**; min length 1; pattern `^[A-Z]{2,6}$` |  |
 | `cbmsEnabled` | boolean |  |  |
+| `cashExpenseLimit` | number | **required**; min 1 |  |
+| `cashTransactionCap` | number | **required**; min 1 |  |
 
 ```json
 {
@@ -12280,7 +12312,9 @@ Administrators only.
   "vatRegistered": true,
   "vatRateBps": 1,
   "invoicePrefix": "text",
-  "cbmsEnabled": true
+  "cbmsEnabled": true,
+  "cashExpenseLimit": 100.0,
+  "cashTransactionCap": 100.0
 }
 ```
 
@@ -12294,9 +12328,11 @@ Administrators only.
 | `businessAddress` | string |  |
 | `pan` | string |  |
 | `vatRegistered` | boolean |  |
-| `vatRateBps` | integer | 1300 = 13% |
-| `invoicePrefix` | string | the start of every invoice number, e.g. HB in HB-2082/83-000123 |
+| `vatRateBps` | integer |  |
+| `invoicePrefix` | string |  |
 | `cbmsEnabled` | boolean |  |
+| `cashExpenseLimit` | number | a cash payment above this is not tax-deductible (Income Tax Act s.21) |
+| `cashTransactionCap` | number | no cash transaction above this (Nepal Rastra Bank) |
 | `updatedAt` | string (date-time) |  |
 | `updatedBy` | string |  |
 
@@ -12829,6 +12865,10 @@ Administrators and finance.
 | `[].decisionNote` | string |  |
 | `[].entryId` | string (uuid) |  |
 | `[].createdAt` | string (date-time) |  |
+| `[].voucherType` | string |  |
+| `[].counterparty` | string |  |
+| `[].instrumentNo` | string |  |
+| `[].cashOverLimit` | boolean |  |
 
 </details>
 
@@ -12845,8 +12885,11 @@ Administrators and finance.
 
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
+| `type` | string | **required**; min length 1; pattern `^(JV\|PV\|RV\|CV)$` |  |
 | `date` | string (date) | **required** |  |
 | `reference` | string | max length 60; pattern `^[^<>]*$` |  |
+| `counterparty` | string | max length 150; pattern `^[^<>]*$` |  |
+| `instrumentNo` | string | max length 40; pattern `^[A-Za-z0-9/_.-]*$` |  |
 | `description` | string | **required**; max length 300; pattern `^[^<>]*$` |  |
 | `lines` | object[] | **required**; min items 2; max items 100 |  |
 | `lines[][].accountCode` | string | **required**; min length 1; pattern `^[0-9]{4,10}$` |  |
@@ -12856,8 +12899,11 @@ Administrators and finance.
 
 ```json
 {
+  "type": "text",
   "date": "2026-12-09",
   "reference": "text",
+  "counterparty": "text",
+  "instrumentNo": "text",
   "description": "text",
   "lines": [
     {
@@ -12972,6 +13018,8 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `ACCOUNT_HAS_BALANCE` | An account with a balance cannot be closed. |
 | 422 | `ACCOUNT_INACTIVE` | This account is closed; reopen it or choose another. |
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
+| 422 | `CASH_LIMIT_EXCEEDED` | This much cash at once is not allowed: use a bank (cheque or transfer). |
+| 422 | `COUNTERPARTY_REQUIRED` | Say whom the money was paid to or received from. |
 | 422 | `CREDIT_EXCEEDS_INVOICE` | A credit note cannot exceed what is left on the invoice. |
 | 422 | `DATE_OUTSIDE_CALENDAR` | This date is outside the Bikram Sambat calendar the books know (2070 to 2088 BS). |
 | 422 | `DEPOSIT_EXCEEDS_DUE` | The deposit is more than is owed for this period. |
@@ -12992,3 +13040,4 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `SYSTEM_ACCOUNT_LOCKED` | This control account is kept by the system and cannot be changed or posted to by hand. |
 | 422 | `VOUCHERS_PENDING` | Approve or reject the vouchers waiting in this period first. |
+| 422 | `VOUCHER_TYPE_MISMATCH` | These lines make a different voucher: payment when cash or bank is credited, receipt when debited, contra when only cash and bank accounts are used, otherwise journal. |

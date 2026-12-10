@@ -21,6 +21,10 @@ following `docs/working.txt` chapters 10–14 and Nepal practice. Decisions take
 - Dates are stored in UTC instants and AD dates; every document and report also shows the **BS date**, converted
   in Nepal time (UTC+05:45) from a month-length table held in `accounting-service` (BS 2070–2100).
 - VAT returns and TDS deposits are due by the **25th of the following BS month** (configurable).
+- **Order numbers** follow the fiscal year: `2083/84-000001`, `2083/84-000002`, …, starting again at 1 on
+  Shrawan 1 (`2084/85-000001`); a store's part adds a letter (`2083/84-000001-A`). order-service keeps a counter per
+  fiscal year and the Shrawan 1 dates in `NepalFiscalYear` (2070–2088; extend the table with the calendar). Orders
+  placed before this keep their `HB-1001` numbers.
 
 ## Money in one order (agent model)
 
@@ -99,9 +103,29 @@ suppliers and bills, TDS register, period closes, and the CBMS sync queue.
 | 5130 | Payment gateway charges | Expense |
 | 5140 | Bank charges | Expense |
 | 5210 | Salaries and wages | Expense |
-| 5220 | Rent | Expense |
+| 5220 | Office rent | Expense |
 | 5230 | Hosting, software and SMS | Expense |
 | 5290 | Other operating expenses | Expense |
+
+Office accounts added by tenant migration V2 (codes: 111x cash in hand, 112x banks, 113x wallets; open one
+account per bank account, e.g. 1121):
+
+| Code | Account | P&L heading |
+|---|---|---|
+| 1111 | Petty cash | — |
+| 1210, 1220, 1230 | Advances to staff; prepaid expenses; deposits (rent, utilities) | — |
+| 1510–1540 | Fixed assets by Income Tax Act Schedule 2 pool: A buildings 5%, B computers, furniture and office equipment 25%, C vehicles 20%, D other 15% | — |
+| 1590 | Accumulated depreciation (credit balance) | — |
+| 2140, 2150, 2160 | Salaries payable; Social Security Fund payable (31% of basic: 11% employee, 20% employer); accrued expenses | — |
+| 2230 | TDS payable on salaries, rent and fees withheld by voucher (2220 stays the TDS register's) | — |
+| 5211–5215 | Allowances and Dashain festival allowance; employer's SSF 20%; staff welfare; training; gratuity and leave | Staff costs |
+| 5231–5234, 5240–5249, 5251, 5252 | Electricity; water; telephone and internet; postage; printing and stationery; repairs (s.16: within 7% of the pool); fuel; travel; cleaning and security; board meeting allowance; audit fee; legal and professional; renewal, registration and local taxes; insurance; guest entertainment; newspapers | Office and administrative expenses |
+| 5250 | Advertisement and marketing | Selling and marketing |
+| 5253, 5254 | Donations (deductible only to approved bodies within the s.12 limit); fines and penalties (never) — marked **not tax-deductible** | Office and administrative expenses |
+| 5260, 5270 | Depreciation (book; the tax return uses the pools); interest on loans | Depreciation; Finance costs |
+
+Each account has a P&L heading (`report_group`) and a `tax_deductible` flag; the profit and loss statement shows
+expenses by heading and the amount the tax return adds back (non-deductible accounts plus flagged cash payments).
 
 **Automatic entries** (idempotent on the source event id; every entry carries its source document):
 
@@ -122,8 +146,26 @@ Customer advances and Store payables are control accounts with a balance per par
 on an order means the customer still owes (COD before collection) and on a store that it owes the marketplace
 (returns after payout); the balance sheet shows those as receivables, separately from the credit balances.
 
-**Manual journals**: balanced, posted to an open period, **approved by a second person**; corrections are reversing
-entries, never edits (guide 13.7).
+**Vouchers (Nepal practice)**: every entry, automatic or manual, is one of four voucher types, decided by its lines,
+and numbered in its own gap-free series per fiscal year (`PV-2083/84-000001`):
+
+| Type | When | Example |
+|---|---|---|
+| Payment voucher (PV) | cash, bank or wallet (11xx) credited | rent paid, payout to a store, supplier paid |
+| Receipt voucher (RV) | 11xx debited | capital brought in, a customer's payment |
+| Contra voucher (CV) | only 11xx accounts, both sides | petty cash topped up, cash deposited in the bank |
+| Journal voucher (JV) | no 11xx account (or both sides with others) | accruals, depreciation, commission earned at delivery |
+
+A person's voucher is prepared as a type, which must match its lines; payment and receipt vouchers name whom the
+money went to or came from, and may carry the cheque or transfer number. Vouchers are balanced, posted to an open
+period, **approved by a second person**; corrections are reversing entries, never edits (guide 13.7). The printed
+voucher has the BS date, the amount in words and Prepared / Checked / Approved signature lines.
+
+**Cash limits** (tax settings, because the law changes): a cash-in-hand (111x) payment above `cash_expense_limit`
+(Income Tax Act s.21: Rs 50,000 at a time for a business with turnover above Rs 20 lakh; the Economic Bill 2026
+proposed Rs 25,000) is posted but flagged as not deductible; a cash transaction above `cash_transaction_cap`
+(Nepal Rastra Bank, from 2026-01-15: Rs 5 lakh) cannot be recorded by a voucher or bill payment. Events from other
+services are never refused.
 
 **Periods**: closing a BS month checks the trial balance and the golden controls, then locks it; nothing posts
 into a closed period. Closing the fiscal year moves the result to retained earnings. Reopening needs a reason and

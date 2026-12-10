@@ -26,7 +26,8 @@ public class JournalQueries {
 
     public record EntryRow(UUID id, String number, LocalDate entryDate, String kind, String sourceType, String reference,
                            String description, BigDecimal amount, String preparedBy, String approvedBy, UUID reversesId,
-                           UUID reversedBy, Instant postedAt) {
+                           UUID reversedBy, Instant postedAt, String voucherType, String counterparty, String instrumentNo,
+                           boolean cashOverLimit) {
     }
 
     public record LineRow(int lineNo, String accountCode, String accountName, BigDecimal debit, BigDecimal credit, String partyType,
@@ -36,16 +37,28 @@ public class JournalQueries {
     private static final String ENTRY = """
             select e.id, e.number, e.entry_date, e.kind, e.source_type, e.reference, e.description,
                    (select sum(debit) from journal_lines where entry_id = e.id) as amount, e.prepared_by, e.approved_by, e.reverses_id,
-                   (select r.id from journal_entries r where r.reverses_id = e.id) as reversed_by, e.posted_at
+                   (select r.id from journal_entries r where r.reverses_id = e.id) as reversed_by, e.posted_at,
+                   e.voucher_type, e.counterparty, e.instrument_no, e.cash_over_limit
             from journal_entries e""";
 
-    /** Entries dated in the range, newest first; {@code text} matches the number, reference or description. */
-    public List<EntryRow> entries(LocalDate from, LocalDate to, String kind, String text, int page, int size) {
+    /** What to list; null fields do not filter. */
+    public record EntryFilter(LocalDate from, LocalDate to, String kind, String voucherType, boolean cashOverLimitOnly, String text) {
+    }
+
+    /**
+     * Entries dated in the range, newest first (the day book); {@code text} matches the number, reference, party or
+     * description.
+     */
+    public List<EntryRow> entries(EntryFilter f, int page, int size) {
+        String text = f.text();
         return jdbc.sql(ENTRY + "\n" + """
                          where e.entry_date between :from and :to and (cast(:kind as varchar) is null or e.kind = :kind)
-                           and (cast(:text as varchar) is null or e.number ilike :like or e.reference ilike :like or e.description ilike :like)
+                           and (cast(:type as varchar) is null or e.voucher_type = :type) and (not :overLimit or e.cash_over_limit)
+                           and (cast(:text as varchar) is null or e.number ilike :like or e.reference ilike :like or e.description ilike :like
+                                or e.counterparty ilike :like)
                          order by e.entry_date desc, e.number desc limit :limit offset :offset""")
-                .param("from", from).param("to", to).param("kind", kind).param("text", text)
+                .param("from", f.from()).param("to", f.to()).param("kind", f.kind()).param("type", f.voucherType())
+                .param("overLimit", f.cashOverLimitOnly()).param("text", text)
                 .param("like", text == null ? null : "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
                 .param("limit", size + 1).param("offset", page * size).query(EntryRow.class).list();
     }
@@ -63,26 +76,28 @@ public class JournalQueries {
     }
 
     public record VoucherRow(UUID id, LocalDate entryDate, String reference, String description, String lines, String status,
-                             String preparedBy, String decidedBy, Instant decidedAt, String decisionNote, UUID entryId, Instant createdAt) {
+                             String preparedBy, String decidedBy, Instant decidedAt, String decisionNote, UUID entryId, Instant createdAt,
+                             String voucherType, String counterparty, String instrumentNo, boolean cashOverLimit) {
     }
 
     public List<VoucherRow> vouchers(String status, int page, int size) {
         return jdbc.sql("""
                         select id, entry_date, reference, description, lines::text as lines, status, prepared_by, decided_by, decided_at,
-                               decision_note, entry_id, created_at
+                               decision_note, entry_id, created_at, voucher_type, counterparty, instrument_no, cash_over_limit
                         from journal_drafts where (cast(:status as varchar) is null or status = :status)
                         order by created_at desc limit :limit offset :offset""")
                 .param("status", status).param("limit", size + 1).param("offset", page * size).query(VoucherRow.class).list();
     }
 
     public record AccountRow(UUID id, String code, String name, String type, boolean system, boolean active, String description,
-                             BigDecimal balance) {
+                             BigDecimal balance, String reportGroup, boolean taxDeductible) {
     }
 
     public List<AccountRow> accounts() {
         return jdbc.sql("""
                 select a.id, a.code, a.name, a.type, a.system, a.active, a.description,
-                       coalesce((select sum(debit - credit) from journal_lines where account_id = a.id), 0) as balance
+                       coalesce((select sum(debit - credit) from journal_lines where account_id = a.id), 0) as balance,
+                       a.report_group, a.tax_deductible
                 from accounts a order by a.code""").query(AccountRow.class).list();
     }
 

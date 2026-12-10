@@ -51,7 +51,7 @@ class TaxAndSettlementIntegrationTest {
     @BeforeEach
     void vatRegistered() throws Exception {
         call(put("/api/v1/admin/accounting/settings/tax"), admin, Map.of("businessName", "Himal Bazaar", "businessAddress", "Kathmandu",
-                "pan", "601234567", "vatRegistered", true, "vatRateBps", 1300, "invoicePrefix", "HB", "cbmsEnabled", false))
+                "pan", "601234567", "vatRegistered", true, "vatRateBps", 1300, "invoicePrefix", "HB", "cbmsEnabled", false, "cashExpenseLimit", 50000, "cashTransactionCap", 500000))
                 .andExpect(status().isOk());
     }
 

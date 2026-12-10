@@ -72,13 +72,13 @@ class AccountingFlowIntegrationTest {
     @Test
     void anOrderIsBookedAsAnAgentWithTheMarketplaceKeepingOnlyCommissionAndDelivery() throws Exception {
         call(put("/api/v1/admin/accounting/settings/tax"), financeA, Map.of("businessName", "Himal Bazaar", "businessAddress", "Kathmandu",
-                "pan", "601234567", "vatRegistered", true, "vatRateBps", 1300, "invoicePrefix", "HB", "cbmsEnabled", false))
+                "pan", "601234567", "vatRegistered", true, "vatRateBps", 1300, "invoicePrefix", "HB", "cbmsEnabled", false, "cashExpenseLimit", 50000, "cashTransactionCap", 500000))
                 .andExpect(status().isForbidden());
         call(put("/api/v1/admin/accounting/settings/tax"), admin, Map.of("businessName", "Himal Bazaar", "businessAddress", "Kathmandu",
-                "pan", "", "vatRegistered", true, "vatRateBps", 1300, "invoicePrefix", "HB", "cbmsEnabled", false))
+                "pan", "", "vatRegistered", true, "vatRateBps", 1300, "invoicePrefix", "HB", "cbmsEnabled", false, "cashExpenseLimit", 50000, "cashTransactionCap", 500000))
                 .andExpect(jsonPath("$.code").value("PAN_REQUIRED"));
         call(put("/api/v1/admin/accounting/settings/tax"), admin, Map.of("businessName", "Himal Bazaar", "businessAddress", "Kathmandu",
-                "pan", "601234567", "vatRegistered", true, "vatRateBps", 1300, "invoicePrefix", "HB", "cbmsEnabled", false))
+                "pan", "601234567", "vatRegistered", true, "vatRateBps", 1300, "invoicePrefix", "HB", "cbmsEnabled", false, "cashExpenseLimit", 50000, "cashTransactionCap", 500000))
                 .andExpect(status().isOk());
 
         LocalDate today = BsCalendar.nepalDate(Instant.now());
@@ -154,12 +154,13 @@ class AccountingFlowIntegrationTest {
     @Test
     void manualVouchersNeedASecondPersonAndCorrectionsAreReversals() throws Exception {
         LocalDate today = BsCalendar.nepalDate(Instant.now());
-        Map<String, Object> hosting = Map.of("date", today.toString(), "reference", "WLINK-4411", "description", "Hosting and SMS bill",
+        Map<String, Object> hosting = Map.of("type", "PV", "counterparty", "WorldLink", "date", today.toString(), "reference", "WLINK-4411",
+                "description", "Hosting and SMS bill",
                 "lines", List.of(line("5230", "1000.00", "0.00"), line("1120", "0.00", "1000.00")));
-        call(post("/api/v1/admin/accounting/vouchers"), financeA, Map.of("date", today.toString(), "description", "Wrong",
+        call(post("/api/v1/admin/accounting/vouchers"), financeA, Map.of("type", "PV", "counterparty", "WorldLink", "date", today.toString(), "description", "Wrong",
                 "lines", List.of(line("5230", "1000.00", "0.00"), line("1120", "0.00", "999.00"))))
                 .andExpect(jsonPath("$.code").value("ENTRY_NOT_BALANCED"));
-        call(post("/api/v1/admin/accounting/vouchers"), financeA, Map.of("date", today.toString(), "description", "Pay a store by hand",
+        call(post("/api/v1/admin/accounting/vouchers"), financeA, Map.of("type", "PV", "counterparty", "A store", "date", today.toString(), "description", "Pay a store by hand",
                 "lines", List.of(line("2110", "1000.00", "0.00"), line("1120", "0.00", "1000.00"))))
                 .andExpect(jsonPath("$.code").value("SYSTEM_ACCOUNT_LOCKED"));
         String voucher = data(call(post("/api/v1/admin/accounting/vouchers"), financeA, hosting).andExpect(status().isCreated())).get("id").asString();
@@ -169,7 +170,7 @@ class AccountingFlowIntegrationTest {
         call(post("/api/v1/admin/accounting/vouchers/" + voucher + "/approve"), financeB, null).andExpect(jsonPath("$.code").value("DRAFT_ALREADY_DECIDED"));
         call(get("/api/v1/admin/accounting/journal/" + entry), financeA, null)
                 .andExpect(jsonPath("$.data.kind").value("MANUAL"))
-                .andExpect(jsonPath("$.data.number").value(org.hamcrest.Matchers.startsWith("JV-" + BsCalendar.fiscalLabel(BsCalendar.toBs(today).fiscalYear()))))
+                .andExpect(jsonPath("$.data.number").value(org.hamcrest.Matchers.startsWith("PV-" + BsCalendar.fiscalLabel(BsCalendar.toBs(today).fiscalYear()))))
                 .andExpect(jsonPath("$.data.entryDateBs").value(BsCalendar.toBs(today).toString()))
                 .andExpect(jsonPath("$.data.lines.length()").value(2));
 
@@ -182,7 +183,62 @@ class AccountingFlowIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ENTRY_NOT_REVERSIBLE"));
         call(get("/api/v1/admin/accounting/journal/" + entry), financeA, null).andExpect(jsonPath("$.data.reversedBy").value(reversal));
         call(get("/api/v1/admin/accounting/journal/" + reversal), financeA, null)
+                .andExpect(jsonPath("$.data.voucherType").value("RV"))
                 .andExpect(jsonPath("$.data.lines[0].credit").value(1000.00));
+    }
+
+    @Test
+    void vouchersFollowNepalPracticeAndCashLimits() throws Exception {
+        LocalDate today = BsCalendar.nepalDate(Instant.now());
+        String fy = BsCalendar.fiscalLabel(BsCalendar.toBs(today).fiscalYear());
+        // The type follows the lines: a bank line makes this a payment, not a journal voucher.
+        call(post("/api/v1/admin/accounting/vouchers"), financeA, Map.of("type", "JV", "date", today.toString(), "description", "Stationery",
+                "lines", List.of(line("5240", "800.00", "0.00"), line("1120", "0.00", "800.00"))))
+                .andExpect(jsonPath("$.code").value("VOUCHER_TYPE_MISMATCH"));
+        call(post("/api/v1/admin/accounting/vouchers"), financeA, Map.of("type", "PV", "date", today.toString(), "description", "Stationery",
+                "lines", List.of(line("5240", "800.00", "0.00"), line("1120", "0.00", "800.00"))))
+                .andExpect(jsonPath("$.code").value("COUNTERPARTY_REQUIRED"));
+        // Nepal Rastra Bank: no cash transaction above Rs 5 lakh.
+        call(post("/api/v1/admin/accounting/vouchers"), financeA, Map.of("type", "PV", "counterparty", "Furniture house", "date", today.toString(),
+                "description", "Office furniture", "lines", List.of(line("1520", "600000.00", "0.00"), line("1110", "0.00", "600000.00"))))
+                .andExpect(jsonPath("$.code").value("CASH_LIMIT_EXCEEDED"));
+
+        // Petty cash topped up from the bank: a contra voucher, in its own series.
+        String contra = approve(Map.of("type", "CV", "date", today.toString(), "reference", "CHQ-1001", "instrumentNo", "1001",
+                "description", "Petty cash top-up", "lines", List.of(line("1111", "70000.00", "0.00"), line("1120", "0.00", "70000.00"))));
+        call(get("/api/v1/admin/accounting/journal/" + contra), financeA, null)
+                .andExpect(jsonPath("$.data.number").value(org.hamcrest.Matchers.startsWith("CV-" + fy + "-")))
+                .andExpect(jsonPath("$.data.voucherTitle").value("Contra voucher"))
+                .andExpect(jsonPath("$.data.amountInWords").value("Rupees Seventy Thousand Only"));
+
+        // Income Tax Act s.21: Rs 60,000 of fuel paid in cash at once is not deductible, so it is flagged.
+        String fuel = approve(Map.of("type", "PV", "counterparty", "Sajha Petrol Pump", "date", today.toString(), "description", "Fuel for the year",
+                "lines", List.of(line("5242", "60000.00", "0.00"), line("1111", "0.00", "60000.00"))));
+        call(get("/api/v1/admin/accounting/journal/" + fuel), financeA, null)
+                .andExpect(jsonPath("$.data.voucherType").value("PV"))
+                .andExpect(jsonPath("$.data.counterparty").value("Sajha Petrol Pump"))
+                .andExpect(jsonPath("$.data.cashOverLimit").value(true));
+        call(get("/api/v1/admin/accounting/journal/" + contra), financeA, null).andExpect(jsonPath("$.data.cashOverLimit").value(false));
+        JsonNode flagged = data(call(get("/api/v1/admin/accounting/journal?from=" + today + "&to=" + today + "&cashOverLimit=true"), financeA, null))
+                .get("content");
+        assertThat(flagged).anyMatch(e -> e.get("id").asString().equals(fuel)).noneMatch(e -> e.get("id").asString().equals(contra));
+        assertThat(data(call(get("/api/v1/admin/accounting/journal?from=" + today + "&to=" + today + "&type=CV"), financeA, null)).get("content"))
+                .allMatch(e -> e.get("voucherType").asString().equals("CV")).isNotEmpty();
+
+        // A fine is booked as an expense but never deductible; the P&L groups office expenses.
+        approve(Map.of("type", "JV", "date", today.toString(), "description", "Late filing fine (accrued)",
+                "lines", List.of(line("5254", "500.00", "0.00"), line("2160", "0.00", "500.00"))));
+        JsonNode pl = data(call(get("/api/v1/admin/accounting/reports/profit-and-loss?from=" + today + "&to=" + today), financeA, null));
+        assertThat(pl.get("nonDeductible").decimalValue()).isGreaterThanOrEqualTo(new java.math.BigDecimal("60500.00"));
+        assertThat(pl.get("expenseGroups")).anyMatch(g -> g.get("name").asString().equals("Office and administrative expenses"));
+        assertThat(data(call(get("/api/v1/admin/accounting/accounts"), financeA, null)))
+                .anyMatch(a -> a.get("code").asString().equals("5246") && a.get("name").asString().equals("Audit fee"))
+                .anyMatch(a -> a.get("code").asString().equals("5254") && !a.get("taxDeductible").asBoolean());
+    }
+
+    private String approve(Map<String, Object> voucher) throws Exception {
+        String id = data(call(post("/api/v1/admin/accounting/vouchers"), financeA, voucher).andExpect(status().isCreated())).get("id").asString();
+        return data(call(post("/api/v1/admin/accounting/vouchers/" + id + "/approve"), financeB, null).andExpect(status().isOk())).get("id").asString();
     }
 
     @Test
@@ -193,7 +249,7 @@ class AccountingFlowIntegrationTest {
         Assumptions.assumeTrue(bs.month() != 4);
         LocalDate shrawan1 = BsCalendar.toAd(new BsCalendar.BsDate(bs.fiscalYear(), 4, 1));
         LocalDate bhadra1 = BsCalendar.toAd(new BsCalendar.BsDate(bs.fiscalYear(), 5, 1));
-        call(post("/api/v1/admin/accounting/vouchers"), financeA, Map.of("date", shrawan1.toString(), "description", "Owner's capital",
+        call(post("/api/v1/admin/accounting/vouchers"), financeA, Map.of("type", "RV", "counterparty", "Owner", "date", shrawan1.toString(), "description", "Owner's capital",
                 "lines", List.of(line("1120", "50000.00", "0.00"), line("3110", "0.00", "50000.00")))).andExpect(status().isCreated());
         JsonNode periods = data(call(get("/api/v1/admin/accounting/periods"), financeA, null));
         String shrawan = null;
@@ -213,7 +269,7 @@ class AccountingFlowIntegrationTest {
             call(post("/api/v1/admin/accounting/vouchers/" + v.get("id").asString() + "/reject"), financeB, Map.of("note", "Not now"));
         }
         call(post("/api/v1/admin/accounting/periods/" + shrawan + "/close"), financeA, null).andExpect(status().isOk());
-        call(post("/api/v1/admin/accounting/vouchers"), financeA, Map.of("date", shrawan1.toString(), "description", "Late",
+        call(post("/api/v1/admin/accounting/vouchers"), financeA, Map.of("type", "RV", "counterparty", "Bank", "date", shrawan1.toString(), "description", "Late",
                 "lines", List.of(line("1120", "10.00", "0.00"), line("4190", "0.00", "10.00")))).andExpect(jsonPath("$.code").value("PERIOD_CLOSED"));
 
         // A payment confirmed late for Shrawan is booked on the first day of the next open month.

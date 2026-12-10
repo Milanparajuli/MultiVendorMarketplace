@@ -1,6 +1,8 @@
 package com.multivendor.marketplace.accounting.web.dto;
 
 import com.multivendor.marketplace.accounting.calendar.BsCalendar;
+import com.multivendor.marketplace.accounting.invoice.AmountInWords;
+import com.multivendor.marketplace.accounting.ledger.Journal;
 import com.multivendor.marketplace.accounting.query.JournalQueries;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -34,11 +36,14 @@ public final class AccountingDtos {
     public record AccountRequest(@NotBlank @Pattern(regexp = "^[0-9]{4,10}$") String code,
                                  @NotBlank @Size(max = 120) @Pattern(regexp = TEXT) String name,
                                  @NotBlank @Pattern(regexp = "^(ASSET|LIABILITY|EQUITY|INCOME|EXPENSE)$") String type,
-                                 @Size(max = 300) @Pattern(regexp = TEXT) String description) {
+                                 @Size(max = 300) @Pattern(regexp = TEXT) String description,
+                                 @Size(max = 40) @Pattern(regexp = TEXT) String reportGroup, Boolean taxDeductible) {
     }
 
+    /** reportGroup: the profit and loss heading; taxDeductible false for expenses the tax return adds back. */
     public record AccountUpdateRequest(@NotBlank @Size(max = 120) @Pattern(regexp = TEXT) String name,
-                                       @Size(max = 300) @Pattern(regexp = TEXT) String description, boolean active) {
+                                       @Size(max = 300) @Pattern(regexp = TEXT) String description, boolean active,
+                                       @Size(max = 40) @Pattern(regexp = TEXT) String reportGroup, Boolean taxDeductible) {
     }
 
     /** One line of a manual voucher: a debit or a credit, not both. */
@@ -48,7 +53,14 @@ public final class AccountingDtos {
                                      @Size(max = 300) @Pattern(regexp = TEXT) String memo) {
     }
 
-    public record VoucherRequest(@NotNull LocalDate date, @Size(max = 60) @Pattern(regexp = TEXT) String reference,
+    /**
+     * type: JV journal, PV payment, RV receipt, CV contra; it must match the lines. counterparty: paid to / received
+     * from (required for PV and RV); instrumentNo: the cheque or transfer number.
+     */
+    public record VoucherRequest(@NotBlank @Pattern(regexp = "^(JV|PV|RV|CV)$") String type, @NotNull LocalDate date,
+                                 @Size(max = 60) @Pattern(regexp = TEXT) String reference,
+                                 @Size(max = 150) @Pattern(regexp = TEXT) String counterparty,
+                                 @Size(max = 40) @Pattern(regexp = "^[A-Za-z0-9/_.-]*$") String instrumentNo,
                                  @NotBlank @Size(max = 300) @Pattern(regexp = TEXT) String description,
                                  @NotEmpty @Size(min = 2, max = 100) List<@Valid VoucherLineRequest> lines) {
     }
@@ -67,7 +79,9 @@ public final class AccountingDtos {
                                      @NotBlank @Size(max = 300) @Pattern(regexp = TEXT) String businessAddress,
                                      @Pattern(regexp = "^([0-9]{9})?$") String pan, boolean vatRegistered,
                                      @Min(0) @Max(5000) int vatRateBps, @NotBlank @Pattern(regexp = "^[A-Z]{2,6}$") String invoicePrefix,
-                                     boolean cbmsEnabled) {
+                                     boolean cbmsEnabled,
+                                     @NotNull @DecimalMin("1.00") @Digits(integer = 12, fraction = 2) BigDecimal cashExpenseLimit,
+                                     @NotNull @DecimalMin("1.00") @Digits(integer = 12, fraction = 2) BigDecimal cashTransactionCap) {
     }
 
     public record ChannelRequest(@NotBlank @Pattern(regexp = "^[0-9]{4,10}$") String accountCode) {
@@ -78,11 +92,15 @@ public final class AccountingDtos {
 
     public record EntryResponse(UUID id, String number, LocalDate entryDate, String entryDateBs, String kind, String sourceType,
                                 String reference, String description, BigDecimal amount, String preparedBy, String approvedBy,
-                                UUID reversesId, UUID reversedBy, Instant postedAt, List<JournalQueries.LineRow> lines) {
+                                UUID reversesId, UUID reversedBy, Instant postedAt, String voucherType, String voucherTitle,
+                                String counterparty, String instrumentNo, boolean cashOverLimit, String amountInWords,
+                                List<JournalQueries.LineRow> lines) {
 
         public static EntryResponse from(JournalQueries.EntryRow r, List<JournalQueries.LineRow> lines) {
             return new EntryResponse(r.id(), r.number(), r.entryDate(), bs(r.entryDate()), r.kind(), r.sourceType(), r.reference(),
-                    r.description(), r.amount(), r.preparedBy(), r.approvedBy(), r.reversesId(), r.reversedBy(), r.postedAt(), lines);
+                    r.description(), r.amount(), r.preparedBy(), r.approvedBy(), r.reversesId(), r.reversedBy(), r.postedAt(),
+                    r.voucherType(), Journal.VoucherType.valueOf(r.voucherType()).title(), r.counterparty(), r.instrumentNo(),
+                    r.cashOverLimit(), r.amount() == null ? null : AmountInWords.of(r.amount()), lines);
         }
     }
 

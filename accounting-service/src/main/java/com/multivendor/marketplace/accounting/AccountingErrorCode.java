@@ -46,7 +46,11 @@ public enum AccountingErrorCode implements ErrorCode {
     TDS_RULE_NOT_FOUND(HttpStatus.NOT_FOUND, "TDS rule not found."),
     CHALLAN_TAKEN(HttpStatus.CONFLICT, "This challan number is already recorded."),
     NOTHING_TO_DEPOSIT(HttpStatus.UNPROCESSABLE_CONTENT, "Nothing is owed to IRD for this period."),
-    DEPOSIT_EXCEEDS_DUE(HttpStatus.UNPROCESSABLE_CONTENT, "The deposit is more than is owed for this period.");
+    DEPOSIT_EXCEEDS_DUE(HttpStatus.UNPROCESSABLE_CONTENT, "The deposit is more than is owed for this period."),
+    VOUCHER_TYPE_MISMATCH(HttpStatus.UNPROCESSABLE_CONTENT,
+            "These lines make a different voucher: payment when cash or bank is credited, receipt when debited, contra when only cash and bank accounts are used, otherwise journal."),
+    COUNTERPARTY_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "Say whom the money was paid to or received from."),
+    CASH_LIMIT_EXCEEDED(HttpStatus.UNPROCESSABLE_CONTENT, "This much cash at once is not allowed: use a bank (cheque or transfer).");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

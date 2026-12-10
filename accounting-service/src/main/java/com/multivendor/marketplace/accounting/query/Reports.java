@@ -95,8 +95,16 @@ public class Reports {
     public record Amount(String code, String name, BigDecimal amount) {
     }
 
+    /** Expenses by their profit and loss heading (staff costs, office and administrative expenses, ...). */
+    public record Group(String name, BigDecimal amount) {
+    }
+
+    /**
+     * nonDeductible: expenses the income tax return adds back (fines, donations beyond the limit) plus cash payments
+     * above the s.21 limit; for the tax computation, not the accounts.
+     */
     public record ProfitAndLoss(List<Amount> income, BigDecimal totalIncome, List<Amount> expenses, BigDecimal totalExpenses,
-                                BigDecimal netProfit) {
+                                BigDecimal netProfit, List<Group> expenseGroups, BigDecimal nonDeductible) {
     }
 
     /** Income and expenses in the range, excluding the year-end closing entry (guide 14.3). */
@@ -106,7 +114,19 @@ public class Reports {
         List<Amount> expenses = movement("EXPENSE", from, to, false);
         BigDecimal in = total(income);
         BigDecimal out = total(expenses);
-        return new ProfitAndLoss(income, in, expenses, out, in.subtract(out));
+        List<Group> groups = jdbc.sql("""
+                        select coalesce(a.report_group, 'Other expenses') as name, sum(l.debit - l.credit) as amount
+                        from journal_lines l join journal_entries e on e.id = l.entry_id join accounts a on a.id = l.account_id
+                        where a.type = 'EXPENSE' and e.kind <> 'CLOSING' and e.entry_date between :from and :to
+                        group by 1 having sum(l.debit - l.credit) <> 0 order by 2 desc""")
+                .param("from", from).param("to", to).query(Group.class).list();
+        BigDecimal nonDeductible = jdbc.sql("""
+                        select coalesce(sum(l.debit - l.credit), 0)
+                        from journal_lines l join journal_entries e on e.id = l.entry_id join accounts a on a.id = l.account_id
+                        where a.type = 'EXPENSE' and e.kind <> 'CLOSING' and e.entry_date between :from and :to
+                          and (not a.tax_deductible or e.cash_over_limit)""")
+                .param("from", from).param("to", to).query(BigDecimal.class).single();
+        return new ProfitAndLoss(income, in, expenses, out, in.subtract(out), groups, nonDeductible);
     }
 
     public record BalanceSheet(LocalDate asOf, List<Amount> assets, BigDecimal totalAssets, List<Amount> liabilities,

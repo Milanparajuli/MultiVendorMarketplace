@@ -28,16 +28,76 @@ public class Journal {
     private final JdbcClient jdbc;
     private final FiscalCalendar calendar;
     private final DocumentNumbers numbers;
+    private final CashRules cash;
     private final Clock clock;
 
-    public Journal(JdbcClient jdbc, FiscalCalendar calendar, DocumentNumbers numbers, Clock clock) {
+    public Journal(JdbcClient jdbc, FiscalCalendar calendar, DocumentNumbers numbers, CashRules cash, Clock clock) {
         this.jdbc = jdbc;
         this.calendar = calendar;
         this.numbers = numbers;
+        this.cash = cash;
         this.clock = clock;
     }
 
     public enum Kind { AUTO, MANUAL, REVERSAL, CLOSING }
+
+    /**
+     * Nepal's voucher types, each numbered in its own series per fiscal year: Payment (cash, bank or wallet
+     * credited), Receipt (debited), Contra (only cash, bank and wallet accounts: deposits, withdrawals, transfers)
+     * and Journal (none, or both with other accounts).
+     */
+    public enum VoucherType {
+        JV("Journal voucher"), PV("Payment voucher"), RV("Receipt voucher"), CV("Contra voucher");
+
+        private final String title;
+
+        VoucherType(String title) {
+            this.title = title;
+        }
+
+        public String title() {
+            return title;
+        }
+
+        /** The series in document_sequences; journal vouchers keep the series they had before the other types existed. */
+        String series() {
+            return this == JV ? "JOURNAL" : name();
+        }
+    }
+
+    /** The type the lines make; a person's voucher must be prepared as this type. */
+    public static VoucherType typeOf(List<Line> lines) {
+        boolean moneyIn = false;
+        boolean moneyOut = false;
+        boolean other = false;
+        for (Line l : lines) {
+            if (l.zero()) {
+                continue;
+            }
+            if (!CashRules.isMoney(l.accountCode())) {
+                other = true;
+            } else if (l.debit().signum() > 0) {
+                moneyIn = true;
+            } else {
+                moneyOut = true;
+            }
+        }
+        if (!other && moneyIn && moneyOut) {
+            return VoucherType.CV;
+        }
+        if (moneyOut && !moneyIn) {
+            return VoucherType.PV;
+        }
+        if (moneyIn && !moneyOut) {
+            return VoucherType.RV;
+        }
+        return VoucherType.JV;
+    }
+
+    /** Printed on payment and receipt vouchers: whom the money went to or came from, and the cheque or transfer number. */
+    public record Details(String counterparty, String instrumentNo) {
+        public static final Details NONE = new Details(null, null);
+    }
 
     /**
      * One side of an entry. Exactly one of debit and credit is positive; zero lines are dropped before posting.
@@ -69,7 +129,12 @@ public class Journal {
     }
 
     public record Entry(LocalDate date, Kind kind, String sourceType, String sourceId, String reference, String description,
-                        List<Line> lines, String preparedBy, String approvedBy, UUID reversesId) {
+                        List<Line> lines, String preparedBy, String approvedBy, UUID reversesId, Details details) {
+
+        public Entry(LocalDate date, Kind kind, String sourceType, String sourceId, String reference, String description,
+                     List<Line> lines, String preparedBy, String approvedBy, UUID reversesId) {
+            this(date, kind, sourceType, sourceId, reference, description, lines, preparedBy, approvedBy, reversesId, Details.NONE);
+        }
 
         public static Entry auto(LocalDate date, String sourceType, Object sourceId, String reference, String description, List<Line> lines) {
             return new Entry(date, Kind.AUTO, sourceType, sourceId.toString(), reference, description, lines, "system", null, null);
@@ -109,12 +174,17 @@ public class Journal {
             }
         }
         UUID id = UuidV7.generate();
-        String number = "JV-" + period.fiscalLabel() + "-" + "%06d".formatted(numbers.next("JOURNAL", period.fiscalLabel()));
+        VoucherType type = typeOf(lines);
+        String number = type.name() + "-" + period.fiscalLabel() + "-" + "%06d".formatted(numbers.next(type.series(), period.fiscalLabel()));
+        Details details = e.details() == null ? Details.NONE : e.details();
         jdbc.sql("""
                         insert into journal_entries (id, number, entry_date, period_id, kind, source_type, source_id, reference, description,
-                                                     reverses_id, prepared_by, approved_by, posted_at)
+                                                     reverses_id, prepared_by, approved_by, posted_at, voucher_type, counterparty,
+                                                     instrument_no, cash_over_limit)
                         values (:id, :number, :date, :period, :kind, :sourceType, :sourceId, :reference, :description, :reverses,
-                                :preparedBy, :approvedBy, :now)""")
+                                :preparedBy, :approvedBy, :now, :type, :counterparty, :instrument, :overLimit)""")
+                .param("type", type.name()).param("counterparty", details.counterparty()).param("instrument", details.instrumentNo())
+                .param("overLimit", cash.overExpenseLimit(type, lines))
                 .param("id", id).param("number", number).param("date", date).param("period", period.id()).param("kind", e.kind().name())
                 .param("sourceType", e.sourceType()).param("sourceId", e.sourceId()).param("reference", e.reference())
                 .param("description", e.description()).param("reverses", e.reversesId()).param("preparedBy", e.preparedBy())

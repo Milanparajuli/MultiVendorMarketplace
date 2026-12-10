@@ -1,6 +1,7 @@
 package com.multivendor.marketplace.accounting.tax;
 
 import com.multivendor.marketplace.accounting.AccountingErrorCode;
+import com.multivendor.marketplace.accounting.ledger.CashRules;
 import com.multivendor.marketplace.accounting.ledger.Journal;
 import com.multivendor.marketplace.accounting.ledger.Journal.Entry;
 import com.multivendor.marketplace.accounting.ledger.Journal.Kind;
@@ -36,16 +37,18 @@ public class Purchases {
 
     private final JdbcClient jdbc;
     private final Journal journal;
+    private final CashRules cash;
     private final TaxSettings tax;
     private final TdsRegister tds;
     private final AuditTrail audit;
     private final Clock clock;
     private final TransactionTemplate tx;
 
-    public Purchases(JdbcClient jdbc, Journal journal, TaxSettings tax, TdsRegister tds, AuditTrail audit, Clock clock,
+    public Purchases(JdbcClient jdbc, Journal journal, CashRules cash, TaxSettings tax, TdsRegister tds, AuditTrail audit, Clock clock,
                      PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.journal = journal;
+        this.cash = cash;
         this.tax = tax;
         this.tds = tds;
         this.audit = audit;
@@ -150,10 +153,12 @@ public class Purchases {
             BigDecimal withheld = taxable.multiply(BigDecimal.valueOf(rate)).divide(BigDecimal.valueOf(10_000), 2, RoundingMode.HALF_UP);
             UUID supplierId = (UUID) bill.get("supplier_id");
             String name = (String) bill.get("name");
+            List<Line> lines = List.of(Line.debit(ACCOUNTS_PAYABLE, total).party(SUPPLIER, supplierId, name),
+                    Line.credit(paymentAccount, total.subtract(withheld)),
+                    Line.credit(TDS_PAYABLE, withheld).memo("TDS " + rule));
+            cash.requireWithinCap(lines);
             journal.post(new Entry(paidOn, Kind.AUTO, "bill.paid", billId.toString(), reference, "Paid bill " + bill.get("supplier_bill_no") + " of " + name,
-                    List.of(Line.debit(ACCOUNTS_PAYABLE, total).party(SUPPLIER, supplierId, name),
-                            Line.credit(paymentAccount, total.subtract(withheld)),
-                            Line.credit(TDS_PAYABLE, withheld).memo("TDS " + rule)), actor, null, null));
+                    lines, actor, null, null, new Journal.Details(name, reference)));
             if (rule != null) {
                 tds.withheld("bill:" + billId, SUPPLIER, supplierId, name, (String) bill.get("pan"), rule, rate, taxable, withheld, paidOn);
             }
