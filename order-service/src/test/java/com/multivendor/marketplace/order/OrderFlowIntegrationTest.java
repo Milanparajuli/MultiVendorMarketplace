@@ -310,6 +310,40 @@ class OrderFlowIntegrationTest {
     }
 
     @Test
+    void storesPrintLabelsOnceAcceptedAndTheDeliveryChargeIsCollectedOnce() throws Exception {
+        UUID shopper = UUID.randomUUID();
+        String token = OrderTestSupport.userToken(shopper, Role.CUSTOMER);
+        fillCart(token);
+        UUID address = address(token);
+        JsonNode order = body(call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "9500.00"))
+                .andExpect(status().isCreated())).get("data");
+        Map<UUID, UUID> parts = new HashMap<>();
+        order.get("vendorOrders").forEach(p -> parts.put(uuid(p.get("vendorId")), uuid(p.get("id"))));
+
+        String labels = "/api/v1/sales/vendors/" + books + "/orders/labels";
+        call(get(labels).param("ids", parts.get(books).toString()), vendorToken, null)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LABEL_NOT_AVAILABLE"));
+        call(get(labels).param("ids", parts.get(tea).toString()), vendorToken, null)
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));   // another store's order
+
+        BigDecimal delivery = BigDecimal.ZERO;
+        BigDecimal collected = BigDecimal.ZERO;
+        for (UUID vendor : List.of(handicrafts, tea, books)) {
+            call(post(sale(vendor, parts.get(vendor)) + "/accept"), vendorToken, null).andExpect(status().isOk());
+            JsonNode label = body(call(get("/api/v1/sales/vendors/" + vendor + "/orders/labels").param("ids", parts.get(vendor).toString()),
+                    vendorToken, null).andExpect(status().isOk())).get("data").get(0);
+            assertThat(label.get("shipTo").get("phone").asString()).isEqualTo("+9779812345678");
+            assertThat(label.get("cashOnDelivery").asBoolean()).isTrue();
+            delivery = delivery.add(label.get("collectDelivery").decimalValue());
+            collected = collected.add(label.get("collectAmount").decimalValue());
+        }
+        assertThat(delivery).isEqualByComparingTo("500.00");
+        assertThat(collected).isEqualByComparingTo("9500.00");
+        assertThat(jdbc.sql("select count(*) from audit_log where action = 'SHIPPING_LABEL_PRINTED' and entity_id = :id")
+                .param("id", parts.get(books).toString()).query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
     void unpaidPrepaidOrderIsCancelledAtTheDeadlineButCashOnDeliveryIsNot() throws Exception {
         UUID address = address(ramToken);
         call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
