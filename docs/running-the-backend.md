@@ -47,7 +47,7 @@ The first build takes several minutes (one image per service). What is then reac
 | `http://localhost:8025` | Mailpit: every email the platform sends (codes, invitations, notifications) |
 | `localhost:5433` | PostgreSQL (user `postgres`, password `POSTGRES_PASSWORD` in `.env`); one database per service, `mvm_<service>` |
 
-The services themselves (ports 8081-8092) are only reachable inside the Compose network, through the gateway.
+The services themselves (ports 8081-8094) are only reachable inside the Compose network, through the gateway.
 All services run with the `local` profile.
 
 Then start the frontend (see its README): `npm install && npm run dev`, and open `http://admin.localhost:3000`.
@@ -91,7 +91,7 @@ Database changes are Flyway migrations, applied when a service starts: shared ta
 each marketplace's tables (in its own schema `t_<id>`) in `db/migration/tenant`, applied to every existing
 marketplace at start-up and to new ones as they are created.
 
-**After pulling a new service** (e.g. `transfer-service`):
+**After pulling a new service** (e.g. `finance-service` and `accounting-service`):
 
 ```bash
 scripts/generate-dev-secrets.sh            # adds only the missing keys; never changes existing ones
@@ -103,7 +103,7 @@ dc up --build -d
 ## 4. Run services from your IDE or Maven
 
 Useful for debugging. Run PostgreSQL and Mailpit in Docker, and the services you need on your machine with the
-`local` profile, which points at `localhost:5433` and the other services' local ports (8081-8092).
+`local` profile, which points at `localhost:5433` and the other services' local ports (8081-8094).
 
 ```bash
 scripts/install-shared.sh                                   # once, and after changing shared-*: installs the libraries
@@ -151,7 +151,7 @@ Each service has a `Dockerfile`; build one image per service and run it with:
 - **Its database**: `<SERVICE>_DB_URL` (JDBC URL), `<SERVICE>_DB_USERNAME` (default `mvm_<service>`) and `<SERVICE>_DB_PASSWORD`. One database per service; see
   `infra/postgres/init/01-create-service-databases.sh` for what each needs.
 - **Other services' URLs**: `AUTH_URL`, `TENANT_URL`, `VENDOR_URL`, `CATALOG_URL`, `INVENTORY_URL`, `ORDER_URL`,
-  `PAYMENT_URL`, `DEVICE_URL`, `COMMUNICATION_URL`, `SCHEDULER_URL`, `TRANSFER_URL` (internal network addresses).
+  `PAYMENT_URL`, `DEVICE_URL`, `COMMUNICATION_URL`, `SCHEDULER_URL`, `TRANSFER_URL`, `FINANCE_URL`, `ACCOUNTING_URL` (internal network addresses).
 - **Secrets** (all listed in `.env.example`): each service's `<SERVICE>_SERVICE_CLIENT_SECRET` (32+ characters, all
   different), `JWT_PRIVATE_KEY_PATH` for auth-service (RSA 2048+, PKCS#8), `VENDOR_DATA_KEY`, `PAYMENT_MASTER_KEY`,
   `COMMUNICATION_CODE_SECRET`. Generate them fresh per environment; never reuse local ones. Losing

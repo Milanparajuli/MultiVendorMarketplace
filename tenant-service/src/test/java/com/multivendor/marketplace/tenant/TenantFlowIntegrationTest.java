@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TenantFlowIntegrationTest {
 
     static final List<String> SERVICES = List.of("auth-service", "vendor-service", "catalog-service", "inventory-service",
-            "device-service", "order-service", "payment-service", "communication-service", "transfer-service");
+            "device-service", "order-service", "payment-service", "communication-service", "transfer-service", "finance-service", "accounting-service");
 
     @Autowired
     MockMvc mvc;

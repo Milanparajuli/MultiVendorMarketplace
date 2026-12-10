@@ -104,6 +104,14 @@ mvm:
       transfer-service:
         secret: ${TRANSFER_SERVICE_CLIENT_SECRET}
         scopes: [ internal, vendor.read, inventory.transfer, tenant.read, tenant.provisioning ]
+      # Store earnings, settlement and payouts; tells accounting-service what was approved and paid.
+      finance-service:
+        secret: ${FINANCE_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, vendor.read, vendor.payouts, accounting.read, events.deliver, tenant.read, tenant.provisioning ]
+      # The books (Nepal: BS fiscal periods, VAT, TDS, IRD invoices); only receives events and answers finance-service.
+      accounting-service:
+        secret: ${ACCOUNTING_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, tenant.read, tenant.provisioning ]
       gateway-service:
         secret: ${GATEWAY_SERVICE_CLIENT_SECRET}
         scopes: [ internal, tenant.read ]

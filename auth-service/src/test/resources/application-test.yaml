@@ -26,6 +26,10 @@ mvm:
         secret: test-communication-service-secret-0123456789abcdef
       transfer-service:
         secret: test-transfer-service-secret-0123456789abcdef
+      finance-service:
+        secret: test-finance-service-secret-0123456789abcdef
+      accounting-service:
+        secret: test-accounting-service-secret-0123456789abcdef
       gateway-service:
         secret: test-gateway-service-secret-0123456789abcdef
       auth-service:

@@ -24,6 +24,8 @@ x-common-env: &common-env
   TENANT_URL: http://tenant-service:8089
   COMMUNICATION_URL: http://communication-service:8091
   TRANSFER_URL: http://transfer-service:8092
+  FINANCE_URL: http://finance-service:8093
+  ACCOUNTING_URL: http://accounting-service:8094
 
 services:
   postgres:
@@ -45,6 +47,8 @@ services:
       SCHEDULER_DB_PASSWORD: ${SCHEDULER_DB_PASSWORD:?set in .env}
       TENANT_DB_PASSWORD: ${TENANT_DB_PASSWORD:?set in .env}
       TRANSFER_DB_PASSWORD: ${TRANSFER_DB_PASSWORD:?set in .env}
+      FINANCE_DB_PASSWORD: ${FINANCE_DB_PASSWORD:?set in .env}
+      ACCOUNTING_DB_PASSWORD: ${ACCOUNTING_DB_PASSWORD:?set in .env}
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
@@ -82,6 +86,8 @@ services:
       TENANT_SERVICE_CLIENT_SECRET: ${TENANT_SERVICE_CLIENT_SECRET:?set in .env}
       GATEWAY_SERVICE_CLIENT_SECRET: ${GATEWAY_SERVICE_CLIENT_SECRET:?set in .env}
       TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET:?set in .env}
+      FINANCE_SERVICE_CLIENT_SECRET: ${FINANCE_SERVICE_CLIENT_SECRET:?set in .env}
+      ACCOUNTING_SERVICE_CLIENT_SECRET: ${ACCOUNTING_SERVICE_CLIENT_SECRET:?set in .env}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
     secrets:
@@ -280,6 +286,40 @@ services:
       TRANSFER_DB_PASSWORD: ${TRANSFER_DB_PASSWORD}
       TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET}
 
+  # Store earnings, settlement and payouts with TDS (docs/architecture/finance-and-accounting.md).
+  finance-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: finance-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    environment:
+      <<: *common-env
+      FINANCE_DB_URL: jdbc:postgresql://postgres:5432/mvm_finance
+      FINANCE_DB_PASSWORD: ${FINANCE_DB_PASSWORD}
+      FINANCE_SERVICE_CLIENT_SECRET: ${FINANCE_SERVICE_CLIENT_SECRET}
+
+  # The books: Bikram Sambat periods, VAT, TDS, IRD invoices and reports.
+  accounting-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: accounting-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    environment:
+      <<: *common-env
+      ACCOUNTING_DB_URL: jdbc:postgresql://postgres:5432/mvm_accounting
+      ACCOUNTING_DB_PASSWORD: ${ACCOUNTING_DB_PASSWORD}
+      ACCOUNTING_SERVICE_CLIENT_SECRET: ${ACCOUNTING_SERVICE_CLIENT_SECRET}
+
   gateway-service:
     <<: *service
     build:
@@ -297,6 +337,8 @@ services:
       - tenant-service
       - communication-service
       - transfer-service
+      - finance-service
+      - accounting-service
     environment:
       <<: *common-env
       GATEWAY_SERVICE_CLIENT_SECRET: ${GATEWAY_SERVICE_CLIENT_SECRET}

@@ -66,6 +66,14 @@ spring:
               uri: ${TRANSFER_URL}
               predicates:
                 - Path=/api/v1/transfers/**
+            - id: finance
+              uri: ${FINANCE_URL}
+              predicates:
+                - Path=/api/v1/finance/**,/api/v1/admin/finance/**
+            - id: accounting
+              uri: ${ACCOUNTING_URL}
+              predicates:
+                - Path=/api/v1/admin/accounting/**
             # Only the public API description is reachable; the internal one stays on the service network.
             - id: auth-service-docs
               uri: ${AUTH_URL}
@@ -144,6 +152,20 @@ spring:
                 - Method=GET
               filters:
                 - StripPrefix=2
+            - id: finance-service-docs
+              uri: ${FINANCE_URL}
+              predicates:
+                - Path=/docs/finance-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
+            - id: accounting-service-docs
+              uri: ${ACCOUNTING_URL}
+              predicates:
+                - Path=/docs/accounting-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
   http:
     clients:
       connect-timeout: 2s
@@ -197,6 +219,10 @@ springdoc:
         url: /docs/communication-service/v3/api-docs/public
       - name: transfer-service
         url: /docs/transfer-service/v3/api-docs/public
+      - name: finance-service
+        url: /docs/finance-service/v3/api-docs/public
+      - name: accounting-service
+        url: /docs/accounting-service/v3/api-docs/public
     try-it-out-enabled: true
     persist-authorization: false
 

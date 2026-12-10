@@ -35,3 +35,5 @@ create_service_db mvm_communication mvm_communication "${COMMUNICATION_DB_PASSWO
 create_service_db mvm_scheduler mvm_scheduler "${SCHEDULER_DB_PASSWORD:?SCHEDULER_DB_PASSWORD is required}"
 create_service_db mvm_tenant    mvm_tenant    "${TENANT_DB_PASSWORD:?TENANT_DB_PASSWORD is required}"
 create_service_db mvm_transfer  mvm_transfer  "${TRANSFER_DB_PASSWORD:?TRANSFER_DB_PASSWORD is required}"
+create_service_db mvm_finance   mvm_finance   "${FINANCE_DB_PASSWORD:?FINANCE_DB_PASSWORD is required}"
+create_service_db mvm_accounting mvm_accounting "${ACCOUNTING_DB_PASSWORD:?ACCOUNTING_DB_PASSWORD is required}"

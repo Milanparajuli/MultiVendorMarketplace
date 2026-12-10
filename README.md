@@ -21,13 +21,16 @@ and version. Nothing builds them together.
 | `scheduler-service` | 8090 | When each marketplace's background jobs run (schedule, pause, run now, history); the jobs themselves live in the services that own the data | `mvm_scheduler` |
 | `communication-service` | 8091 | Emails (SMTP; Mailpit locally), Firebase push, in-app notifications, one-time codes (password reset, email verification); listens to the other services' events | `mvm_communication` |
 | `transfer-service`  | 8092 | Stock transfers between a store's warehouses: draft, dispatch (units leave the source and are in transit), receipt with damaged and missing units, cancellation, status history; inventory-service moves the stock | `mvm_transfer` |
+| `finance-service`   | 8093 | Store earnings (pending, on hold until the return window ends and the order is paid, eligible), settlements prepared and approved by two people, statements with VAT on commission, payouts with TDS withheld, failed payouts, penalties and corrections, reconciliation with the books | `mvm_finance` |
+| `accounting-service` | 8094 | Double-entry books in Bikram Sambat fiscal months (Shrawan–Ashadh): automatic entries from orders, payments and settlements (agent model), vouchers approved by a second person, reversals, month and year close; IRD tax invoices and credit notes, Sales and Purchase Books, VAT return, TDS register, VAT/TDS deposits; trial balance, P&L, balance sheet, cash flow | `mvm_accounting` |
 | `tenant-service`    | 8089 | Marketplaces (tenants), plans, features and limits, per-marketplace overrides, status (suspend, overdue), custom domains, set-up progress | `mvm_tenant` |
 | `shared-kernel`      | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, API docs, tenancy (context, entitlements cache, feature gates) | — |
 | `shared-persistence` | —    | **Library**: outbox/inbox, audit trail, schema per marketplace, quotas, cursors, field encryption, background jobs | — |
 | `shared-test`        | —    | **Library, test scope**: a test marketplace, its schema and a configurable plan for the services' tests | — |
 | `infra/`            | —    | Local Docker Compose stack, Postgres init and Mailpit (local inbox at http://localhost:8025) | — |
 
-Planned next, following the same template: `finance-service` (earnings, settlement, ledger) and `media-service`.
+Planned next, following the same template: `media-service` (uploads). Finance and accounting follow Nepal practice;
+see `docs/architecture/finance-and-accounting.md`.
 
 ## Marketplaces (multi-tenancy)
 
@@ -356,8 +359,11 @@ workflow, `scripts/new-service.sh <name> <port> "<description>"` generates a cor
 
 ## Not built yet (known gaps)
 
-* Earnings, settlement, accounting and media services. Payment proofs are links for now (no upload until
-  media-service).
+* Media service. Payment proofs are links for now (no upload until media-service).
+* IRD CBMS (real-time invoice sync) is modelled but switched off: invoices are marked for sync, no adapter calls IRD yet.
+* The Bikram Sambat calendar table covers BS 2070–2088; extend it before Shrawan 2088.
+* TDS rates (1% to stores under s.95A, supplier rules) are seeded for review by the marketplace's auditor.
+* A return requested but not yet received does not hold a store's settlement; it is deducted in the next statement.
 * Refunds are made in the provider's merchant portal and recorded here; no provider refund API is called.
 * Vendor document uploads (needs object storage such as MinIO with pre-signed uploads).
 * Phone verification by SMS (email codes are done; SMS needs a provider).
