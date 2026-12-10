@@ -16,7 +16,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The published API description matches the code: groups, envelope, error codes, security.
- * Once endpoints exist, also assert that the document is not empty and names one of this service's error codes.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -34,6 +33,8 @@ class ApiDocsTest {
         JsonNode doc = json.readTree(mvc.perform(get("/v3/api-docs/public")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
         assertThat(doc.path("paths").propertyNames()).allMatch(p -> p.startsWith("/api/"));
+        assertThat(doc.path("paths").propertyNames()).contains("/api/v1/transfers/vendors/{vendorId}/{transferId}/dispatch");
+        assertThat(doc.toString()).contains("TRANSFER_NOT_FOUND").contains("VENDOR_NOT_FOUND");
         // Every operation documents the unexpected-failure response with the shared error schema.
         doc.path("paths").forEach(item -> item.forEach(op ->
                 assertThat(op.at("/responses/500/content/application~1json/schema/$ref").asString())

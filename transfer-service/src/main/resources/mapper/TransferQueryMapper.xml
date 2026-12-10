@@ -2,4 +2,50 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <!-- Read-side SQL (listings, search, reports). Only #{...} parameters, never ${...}; sorting through a fixed <choose>. -->
 <mapper namespace="com.multivendor.marketplace.transfer.query.TransferQueryMapper">
+
+    <!-- ix_transfers_vendor / ix_transfers_vendor_status; a store has few enough transfers that the number filter scans them. -->
+    <sql id="filters">
+        <where>
+            t.vendor_id = #{vendorId}
+            <if test="status != null">and t.status = #{status}</if>
+            <if test="warehouseId != null">and (t.from_warehouse_id = #{warehouseId} or t.to_warehouse_id = #{warehouseId})</if>
+            <if test="number != null">and t.number ilike #{number} escape '\'</if>
+        </where>
+    </sql>
+
+    <select id="search" resultType="com.multivendor.marketplace.transfer.query.TransferRows$TransferSummaryRow">
+        select t.id, t.number, t.status, t.from_warehouse_id, t.from_warehouse_name, t.from_warehouse_code,
+               t.to_warehouse_id, t.to_warehouse_name, t.to_warehouse_code,
+               (select count(*)::int from transfer_lines l where l.transfer_id = t.id) as line_count,
+               (select coalesce(sum(l.quantity), 0)::int from transfer_lines l where l.transfer_id = t.id) as units,
+               (select sum(l.received)::int from transfer_lines l where l.transfer_id = t.id) as received,
+               (select sum(l.damaged)::int from transfer_lines l where l.transfer_id = t.id) as damaged,
+               t.note, t.created_at, t.dispatched_at, t.received_at
+        from transfers t
+        <include refid="filters"/>
+        order by
+        <choose>
+            <when test="page.sortProperty == 'number'">t.number</when>
+            <when test="page.sortProperty == 'dispatchedAt'">t.dispatched_at</when>
+            <otherwise>t.created_at</otherwise>
+        </choose>
+        <choose>
+            <when test="page.descending">desc nulls last, t.id desc</when>
+            <otherwise>asc nulls last, t.id asc</otherwise>
+        </choose>
+        limit #{page.limit} offset #{page.offset}
+    </select>
+
+    <select id="count" resultType="long">
+        select count(*) from transfers t
+        <include refid="filters"/>
+    </select>
+
+    <!-- ix_transfer_status_history_transfer -->
+    <select id="history" resultType="com.multivendor.marketplace.transfer.query.TransferRows$StatusHistoryRow">
+        select from_status, to_status, actor, note, created_at
+        from transfer_status_history
+        where transfer_id = #{transferId}
+        order by created_at, id
+    </select>
 </mapper>

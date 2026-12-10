@@ -9,7 +9,11 @@ import org.springframework.http.HttpStatus;
  * Example: ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "Order not found."),
  */
 public enum TransferErrorCode implements ErrorCode {
-    ;
+    TRANSFER_NOT_FOUND(HttpStatus.NOT_FOUND, "Transfer not found."),
+    SAME_WAREHOUSE(HttpStatus.UNPROCESSABLE_CONTENT, "Choose two different warehouses."),
+    INVALID_STATUS_TRANSITION(HttpStatus.UNPROCESSABLE_CONTENT, "This action is not allowed in the current status."),
+    RECEIPT_LINES_MISMATCH(HttpStatus.UNPROCESSABLE_CONTENT, "List every item of the transfer once, with what arrived."),
+    RECEIPT_IN_PROGRESS(HttpStatus.CONFLICT, "A receipt with other numbers is being recorded for this transfer. Retry it with the same numbers.");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

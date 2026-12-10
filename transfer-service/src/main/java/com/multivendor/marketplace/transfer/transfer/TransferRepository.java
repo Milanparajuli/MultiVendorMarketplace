@@ -1,0 +1,16 @@
+package com.multivendor.marketplace.transfer.transfer;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+import java.util.Optional;
+import java.util.UUID;
+
+public interface TransferRepository extends JpaRepository<Transfer, UUID> {
+
+    /** A store's transfer; another store's is simply absent. */
+    Optional<Transfer> findByIdAndVendorId(UUID id, UUID vendorId);
+
+    @Query(value = "select nextval('transfer_number_seq')", nativeQuery = true)
+    long nextNumber();
+}

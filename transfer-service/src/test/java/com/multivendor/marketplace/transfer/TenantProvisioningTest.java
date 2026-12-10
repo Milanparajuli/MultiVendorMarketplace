@@ -24,8 +24,7 @@ class TenantProvisioningTest {
 
     @Test
     void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
-        // Replace audit_log with a domain table once the service has one.
         TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
-                TransferTestSupport.serviceToken("tenant-service", "internal events.deliver"), "audit_log");
+                TransferTestSupport.serviceToken("tenant-service", "internal events.deliver"), "transfers");
     }
 }

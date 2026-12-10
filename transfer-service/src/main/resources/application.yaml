@@ -59,9 +59,10 @@ mvm:
     token-uri: ${AUTH_URL}/internal/v1/auth/service-token
     client-id: transfer-service
     client-secret: ${TRANSFER_SERVICE_CLIENT_SECRET}
-  # Uncomment when the service checks vendor membership (VendorAccess):
-  # vendor-access:
-  #   vendor-url: ${VENDOR_URL}
+  vendor-access:
+    vendor-url: ${VENDOR_URL}
+  transfer:
+    inventory-url: ${INVENTORY_URL}
   # Uncomment when the service publishes events. Declare EVERY type it publishes ([ ] if no consumer yet):
   # outbox:
   #   source: transfer-service
