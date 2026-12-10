@@ -39,7 +39,9 @@ One deployment runs many marketplaces (HimalBazaar is the first). **Each marketp
 (`order_service`, `catalog_service`, ...), owned by that service's login: one service cannot read another's tables
 there either. tenant-service's database (`mvm_tenant`) is the master: marketplaces, plans and onboarding. Each
 service's own database (`mvm_order`, ...) keeps only platform tables: the list of marketplaces it holds, platform
-events, and the super-admin's schema. Design and edge cases: `docs/architecture/tenancy-plans-payments.md`.
+events, and the super-admin's schema. **How it works, step by step, and how to operate it:
+[docs/architecture/multi-tenancy.md](docs/architecture/multi-tenancy.md).** Plans and payments:
+`docs/architecture/tenancy-plans-payments.md`.
 
 - **Which database a request uses**: the gateway resolves the marketplace (below) and sets `X-Tenant-Id`; the
   service checks it against the token and makes it current (`TenantContext`). Every connection the service

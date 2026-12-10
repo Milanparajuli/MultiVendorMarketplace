@@ -2,7 +2,7 @@
 """Seed one demo marketplace through the public API, ready to shop in.
 
 It creates the marketplace, a category tree, brands, three approved stores with products (variants, images,
-specifications) that moderation approved, stock in each store's warehouse, a coupon and a storefront offer, and a
+specifications) that moderation approved, stock in two warehouses per store with transfers between them, a coupon and a storefront offer, and a
 customer with a delivery address. Every step goes through the gateway, like the apps do, so the data obeys every rule.
 
 Usage (stack running, from the repository root):
@@ -16,6 +16,7 @@ import argparse
 import json
 import random
 import re
+import uuid
 import secrets
 import sys
 import time
@@ -145,7 +146,37 @@ STORES = [
         ("Herbal face wash", "Skin care", "Phewa Beauty", "Neem and turmeric face wash for daily use.", [("Volume", "150 ml")], "549.00"),
         ("Argan hair oil", "Hair care", "Phewa Beauty", "Light oil that tames frizz without grease.", [("Volume", "100 ml")], "899.00"),
     ]),
+    ("Pokhara Outdoor and Wellness", "OUTDOOR", [
+        ("Trekking poles, pair", "Trekking gear", "Everest Gear", "Aluminium poles with cork grips and quick locks.",
+         [("Length", "65-135 cm"), ("Weight", "520 g a pair")], [("EPT-BLK", "Black", "3499.00"), ("EPT-RED", "Red", "3499.00")]),
+        ("Four-season sleeping bag", "Trekking gear", "Everest Gear", "Rated to -15 degC for high camps; compression sack included.",
+         [("Comfort", "-8 degC"), ("Weight", "1.8 kg")], [("ESB-R", "Regular", "11999.00"), ("ESB-L", "Long", "12999.00")]),
+        ("Two-person trekking tent", "Trekking gear", "Everest Gear", "Freestanding tent that pitches in five minutes, with a full rain fly.",
+         [("Sleeps", "2"), ("Weight", "2.4 kg")], "15999.00"),
+        ("Adjustable dumbbells, 20 kg", "Fitness", "Everest Gear", "Pair of spin-lock dumbbells with plates, 2 to 10 kg each.",
+         [("Total weight", "20 kg")], "6499.00"),
+        ("Skipping rope with counter", "Fitness", "Everest Gear", "Ball-bearing rope with a digital jump counter.",
+         [("Length", "3 m adjustable")], "899.00"),
+        ("Vitamin C face serum", "Skin care", "Phewa Beauty", "Brightening serum with 10% vitamin C and hyaluronic acid.",
+         [("Volume", "30 ml")], [("PVC-30", "30 ml", "1299.00"), ("PVC-50", "50 ml", "1899.00")]),
+        ("Sunscreen SPF 50", "Skin care", "Phewa Beauty", "Light, non-greasy sunscreen for trekking and city days.",
+         [("Volume", "80 ml"), ("Protection", "SPF 50 PA+++")], "799.00"),
+        ("Herbal shampoo", "Hair care", "Phewa Beauty", "Reetha and shikakai shampoo without sulphates.",
+         [("Volume", "300 ml")], [("PHS-300", "300 ml", "649.00"), ("PHS-600", "600 ml", "1099.00")]),
+        ("Ilam orthodox black tea, 500 g", "Tea and coffee", "Ilam Leaf", "Full-leaf black tea with a malty, honeyed cup.",
+         [("Weight", "500 g")], "1299.00"),
+        ("Himalayan arabica coffee, 250 g", "Tea and coffee", "Terai Organics", "Medium-roast arabica grown in Gulmi; whole beans or ground.",
+         [("Weight", "250 g")], [("TAC-WB", "Whole beans", "1149.00"), ("TAC-GR", "Ground", "1149.00")]),
+        ("Organic turmeric powder, 200 g", "Spices", "Terai Organics", "Stone-ground turmeric from Terai farms.",
+         [("Weight", "200 g")], "299.00"),
+        ("Jimbu and spice gift box", "Spices", "Terai Organics", "Jimbu, timur, cumin and garam masala in a gift box.",
+         [("Items", "4 jars")], "1499.00"),
+    ]),
 ]
+
+# Each store's second warehouse: (name, code, city); the first is the main warehouse every store gets.
+SECOND_WAREHOUSE = [("Pokhara depot", "PKR-1", "Pokhara"), ("Biratnagar depot", "BRT-1", "Biratnagar"),
+                    ("Butwal depot", "BTW-1", "Butwal"), ("Lakeside store room", "LKS-1", "Pokhara")]
 
 
 def main():
@@ -240,10 +271,32 @@ def main():
             if len(stock) >= skus:
                 break
             time.sleep(1)
+        # Two warehouses: the main one every store has, and a depot in another city.
+        wh_path = f"/api/v1/inventory/vendors/{vendor}/warehouses"
+        whs = call("GET", wh_path, slug, owner)["data"]
+        main_wh = next((w for w in whs if w.get("main")), whs[0])["id"]
+        name, code, city = SECOND_WAREHOUSE[n - 1]
+        depot = call("POST", wh_path, slug, owner, {"name": name, "code": code, "province": "Gandaki" if city == "Pokhara" else "Koshi" if city == "Biratnagar" else "Lumbini",
+                                                    "district": city, "city": city, "area": "Main road", "phone": f"+97761{n:06d}"})["data"]["id"]
         for i, item in enumerate(stock):
             qty = 3 if i % 7 == 3 else rnd.randint(12, 60)   # a few low-stock lines for the reports
-            call("POST", f"{items_path}/{item['variantId']}/movements", slug, owner, {"type": "RESTOCK", "quantity": qty})
-        print(f"store {store}: {len(items)} products, {len(stock)} SKUs in stock (owner {email})")
+            call("POST", f"{items_path}/{item['variantId']}/movements", slug, owner,
+                 {"type": "RESTOCK", "quantity": qty, "warehouseId": main_wh, "reason": "Opening stock"})
+            if i % 2 == 0:
+                call("POST", f"{items_path}/{item['variantId']}/movements", slug, owner,
+                     {"type": "RESTOCK", "quantity": rnd.randint(5, 20), "warehouseId": depot, "reason": "Opening stock"})
+        # One transfer from the main warehouse to the depot, received; and one still on its way.
+        tr_path = f"/api/v1/transfers/vendors/{vendor}"
+        movable = [it for it in stock if it.get("physical", 0) >= 0][:3]
+        for received in (True, False):
+            lines = [{"variantId": it["variantId"], "quantity": 2} for it in (movable[:2] if received else movable[2:3] or movable[:1])]
+            t = call("POST", tr_path, slug, owner, {"requestId": str(uuid.uuid4()), "transfer": {
+                "fromWarehouseId": main_wh, "toWarehouseId": depot, "note": "Stock for the depot", "lines": lines}})["data"]
+            call("POST", f"{tr_path}/{t['id']}/dispatch", slug, owner)
+            if received:
+                call("POST", f"{tr_path}/{t['id']}/receive", slug, owner,
+                     {"lines": [{"variantId": l["variantId"], "received": 2, "damaged": 0} for l in lines], "note": "All arrived"})
+        print(f"store {store}: {len(items)} products, {len(stock)} SKUs, 2 warehouses, 2 transfers (owner {email})")
 
     # A customer ready to check out.
     cust = call("POST", "/api/v1/auth/register", slug, body={"email": f"customer@{slug}.test", "phone": "+9779803000001",
