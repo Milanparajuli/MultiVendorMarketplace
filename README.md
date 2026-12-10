@@ -225,6 +225,8 @@ Switch on `code`, never on `message`; show `message` to the user as is (it is wr
 
 ## Run it
 
+The full guide (IDE runs, tests, environments, troubleshooting) is [docs/running-the-backend.md](docs/running-the-backend.md).
+
 ```bash
 scripts/generate-dev-secrets.sh                                     # once: random .env + RSA signing key
 docker compose -f infra/docker-compose.yml --env-file .env up --build -d
