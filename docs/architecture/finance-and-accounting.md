@@ -33,7 +33,7 @@ For an item with selling price `P` (line total), marketplace coupon share `D`, c
 | VAT on commission, charged to the store | `round(C × 13%)` if the marketplace is VAT-registered, on the commission invoice |
 | Store earns | `P − C − VAT on C` (minus a store-funded coupon, which also lowers `P` for commission: guide 10.4) |
 | TDS withheld at payout | `round(payout × TDS rate)`, deposited with IRD; the store claims it against its own tax |
-| Delivery charge | marketplace income; treated as VAT-inclusive when the marketplace is VAT-registered (setting) |
+| Delivery charge | marketplace income; VAT-inclusive when the marketplace is VAT-registered (checkout never adds VAT on top) |
 
 Rounding is half-up to the paisa; commission is computed once, by order-service, and carried in events so finance
 and accounting can never disagree.
@@ -82,8 +82,6 @@ suppliers and bills, TDS register, period closes, and the CBMS sync queue.
 | 1130 | eSewa wallet | Asset |
 | 1131 | Khalti wallet | Asset |
 | 1140 | Cash with riders (COD in transit) | Asset |
-| 1210 | Customer receivables | Asset (control) |
-| 1220 | Receivable from stores (negative balances) | Asset (control) |
 | 1310 | VAT receivable (input VAT) | Asset |
 | 1320 | Advance tax / TDS deducted by others | Asset |
 | 2110 | Store payables | Liability (control) |
@@ -120,8 +118,9 @@ suppliers and bills, TDS register, period closes, and the CBMS sync queue.
 | Supplier paid | Accounts payable | Bank, TDS payable (if TDS applies) |
 | VAT / TDS deposited with IRD | VAT payable (− VAT receivable) / TDS payable | Bank |
 
-Customer advances is one control account: a debit balance on an order means the customer still owes (COD before
-collection), a credit balance means money held for them; the balance sheet shows the two totals separately.
+Customer advances and Store payables are control accounts with a balance per party (order, store). A debit balance
+on an order means the customer still owes (COD before collection) and on a store that it owes the marketplace
+(returns after payout); the balance sheet shows those as receivables, separately from the credit balances.
 
 **Manual journals**: balanced, posted to an open period, **approved by a second person**; corrections are reversing
 entries, never edits (guide 13.7).
