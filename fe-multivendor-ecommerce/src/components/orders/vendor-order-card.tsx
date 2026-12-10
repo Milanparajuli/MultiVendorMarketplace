@@ -1,11 +1,11 @@
 import { ProductThumb } from "@/components/shared/product-thumb";
 import { VENDOR_ORDER_STATUS } from "@/components/shared/order-status";
 import { StatusBadge } from "@/components/shared/status-badge";
-import type { VendorOrder } from "@/lib/orders/order.types";
+import type { OrderItem, VendorOrder } from "@/lib/orders/order.types";
 import { formatCurrency, formatDateTime } from "@/lib/utils";
 
-/** One store's part of an order: its items, state and dates. `actions` are the viewer's buttons for it. */
-export function VendorOrderCard({ part, actions }: { part: VendorOrder; actions?: React.ReactNode }) {
+/** One store's part of an order: its items, state and dates. `actions` are the viewer's buttons for it; `itemActions` for each item. */
+export function VendorOrderCard({ part, actions, itemActions }: { part: VendorOrder; actions?: React.ReactNode; itemActions?: (item: OrderItem) => React.ReactNode }) {
   const when = part.deliveredAt ?? part.dispatchedAt ?? part.acceptedAt ?? part.cancelledAt;
   return (
     <section className="space-y-4 rounded-2xl border bg-card p-5 shadow-sm">
@@ -33,6 +33,7 @@ export function VendorOrderCard({ part, actions }: { part: VendorOrder; actions?
               <p className="truncate text-xs text-muted-foreground">{item.variantName} · {item.quantity} × {formatCurrency(item.unitPrice)}</p>
             </div>
             <p className="text-sm tabular-nums">{formatCurrency(item.lineTotal)}</p>
+            {itemActions?.(item)}
           </li>
         ))}
       </ul>

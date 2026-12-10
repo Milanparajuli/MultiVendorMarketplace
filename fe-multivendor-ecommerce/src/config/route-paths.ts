@@ -36,6 +36,7 @@ export const privateRoutePath = {
     product: (id: string) => `/admin/products/${id}`,
     prohibitedTerms: "/admin/prohibited-terms",
     reviews: "/admin/reviews",
+    returns: "/admin/returns",
     orders: "/admin/orders",
     order: (id: string) => `/admin/orders/${id}`,
     coupons: "/admin/coupons",
@@ -60,6 +61,7 @@ export const privateRoutePath = {
     payouts: (v: string) => `/seller/${v}/payouts`,
     team: (v: string) => `/seller/${v}/team`,
     reviews: (v: string) => `/seller/${v}/reviews`,
+    returns: (v: string) => `/seller/${v}/returns`,
   },
   account: {
     overview: "/account",
@@ -69,6 +71,7 @@ export const privateRoutePath = {
     paymentReturn: (provider: "esewa" | "khalti") => `/account/payments/${provider}`,
     notifications: "/account/notifications",
     wishlist: "/account/wishlist",
+    returns: "/account/returns",
     security: "/account/security",
   },
 } as const;

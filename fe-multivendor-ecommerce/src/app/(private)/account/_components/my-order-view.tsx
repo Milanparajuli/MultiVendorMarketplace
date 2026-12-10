@@ -3,6 +3,7 @@
 import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { OrderMoney } from "@/components/orders/order-money";
 import { ShippingAddressBlock } from "@/components/orders/shipping-address";
 import { VendorOrderCard } from "@/components/orders/vendor-order-card";
@@ -18,12 +19,19 @@ import { CANCELLABLE } from "@/lib/orders/order.types";
 import { formatDateTime } from "@/lib/utils";
 import { customerOrderAPI } from "../_service/customer-order.api";
 import { useMyOrder, useMyOrderAction } from "../_service/customer-order.query";
+import { useMyReturns } from "@/components/returns/use-returns";
+import { unitsLeft } from "@/lib/returns/returns";
+import { MyReturnList } from "./my-returns";
 import { PaymentPanel } from "./payment-panel";
+import { ReturnDialog } from "./return-dialog";
 
 export function MyOrderView({ orderId }: { orderId: string }) {
   const placed = useSearchParams().get("placed") === "1";
   const order = useMyOrder(orderId);
   const cancel = useMyOrderAction(orderId, customerOrderAPI.cancel, (reason: string) => ({ body: { reason } }));
+  const returns = useMyReturns(orderId);
+  // When the page was opened: return buttons hide once an item's window has closed.
+  const [openedAt] = useState(() => Date.now());
   const cancelPart = useMyOrderAction(orderId, customerOrderAPI.cancelPart, (v: { vendorOrderId: string; reason: string }) => ({ pathParams: { vendorOrderId: v.vendorOrderId }, body: { reason: v.reason } }));
 
   if (order.isLoading) return <PageSkeleton />;
@@ -65,7 +73,11 @@ export function MyOrderView({ orderId }: { orderId: string }) {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:gap-6">
         <div className="grid content-start gap-4">
           {o.vendorOrders.map((p) => (
-            <VendorOrderCard key={p.id} part={p} actions={
+            <VendorOrderCard key={p.id} part={p} itemActions={(item) => {
+              if (p.status !== "DELIVERED" || !item.returnWindowEndsAt || Date.parse(item.returnWindowEndsAt) <= openedAt) return null;
+              const left = unitsLeft(item.quantity, item.variantId, p.id, returns.data ?? []);
+              return left > 0 ? <ReturnDialog vendorOrderId={p.id} item={item} left={left} /> : null;
+            }} actions={
               CANCELLABLE.includes(p.status) && open.length > 1 ? (
                 <ReasonDialog trigger={<Button variant="ghost" size="sm">Cancel this part</Button>} title={`Cancel the items from ${p.vendorName}?`}
                   description="The rest of your order goes ahead. Your total drops by this part's value." confirmLabel="Cancel part" destructive label="Why are you cancelling?"
@@ -73,6 +85,12 @@ export function MyOrderView({ orderId }: { orderId: string }) {
               ) : null
             } />
           ))}
+          {(returns.data?.length ?? 0) > 0 && (
+            <section className="space-y-2">
+              <h2 className="font-medium">Returns</h2>
+              <MyReturnList rows={returns.data ?? []} />
+            </section>
+          )}
         </div>
         <div className="grid content-start gap-4">
           <PaymentPanel order={o} />

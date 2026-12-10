@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Heart, LayoutDashboard, MapPin, Package, ShieldCheck } from "lucide-react";
+import { Bell, Heart, LayoutDashboard, MapPin, Package, ShieldCheck, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { privateRoutePath } from "@/config/route-paths";
@@ -10,6 +10,7 @@ const a = privateRoutePath.account;
 const ITEMS = [
   { href: a.overview, label: "Overview", icon: LayoutDashboard, exact: true },
   { href: a.orders, label: "Orders", icon: Package },
+  { href: a.returns, label: "Returns", icon: Undo2 },
   { href: a.wishlist, label: "Wishlist", icon: Heart },
   { href: a.addresses, label: "Addresses", icon: MapPin },
   { href: a.notifications, label: "Notifications", icon: Bell },

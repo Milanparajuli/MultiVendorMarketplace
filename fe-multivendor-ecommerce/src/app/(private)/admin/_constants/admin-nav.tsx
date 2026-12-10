@@ -1,4 +1,4 @@
-import { Activity, Ban, CreditCard, FolderTree, LayoutDashboard, MessageSquareText, Percent, ReceiptText, Settings2, ShieldCheck, ShoppingBag, Store, Ticket, Users } from "lucide-react";
+import { Activity, Ban, CreditCard, FolderTree, LayoutDashboard, MessageSquareText, Percent, ReceiptText, Settings2, ShieldCheck, ShoppingBag, Store, Ticket, Undo2, Users } from "lucide-react";
 import type { NavGroup, NavItem } from "@/components/layout/nav-types";
 import { privateRoutePath } from "@/config/route-paths";
 import type { Role } from "@/lib/auth/session-user";
@@ -31,6 +31,7 @@ const NAV: { label: string; items: AdminNavItem[] }[] = [
     label: "Orders and money",
     items: [
       { title: "Orders", href: a.orders, icon: <ShoppingBag />, roles: ALL },
+      { title: "Returns", href: a.returns, icon: <Undo2 />, roles: ALL },
       { title: "Payments", href: a.payments, icon: <CreditCard />, roles: ["ADMIN", "FINANCE"], exact: true },
       { title: "Transfers and cash", href: a.manualPayments, icon: <ReceiptText />, roles: ["ADMIN", "FINANCE"] },
       { title: "Coupons", href: a.coupons, icon: <Ticket />, roles: ["ADMIN"], feature: "COUPONS" },
