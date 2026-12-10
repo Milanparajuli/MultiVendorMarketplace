@@ -71,7 +71,7 @@ mvm:
     service-clients:
       vendor-service:
         secret: ${VENDOR_SERVICE_CLIENT_SECRET}
-        scopes: [ internal, auth.users.read, auth.vendor-roles, events.deliver, tenant.read, tenant.provisioning ]
+        scopes: [ internal, auth.users.read, auth.vendor-roles, events.deliver, tenant.read, tenant.provisioning, communication.invitations ]
       catalog-service:
         secret: ${CATALOG_SERVICE_CLIENT_SECRET}
         scopes: [ internal, vendor.read, events.deliver, tenant.read, tenant.provisioning ]

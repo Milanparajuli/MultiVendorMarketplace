@@ -28,7 +28,7 @@ spring:
             - id: vendor
               uri: ${VENDOR_URL}
               predicates:
-                - Path=/api/v1/vendors/**,/api/v1/stores/**,/api/v1/admin/vendors/**
+                - Path=/api/v1/vendors/**,/api/v1/stores/**,/api/v1/admin/vendors/**,/api/v1/vendor-invitations/**
             - id: catalog
               uri: ${CATALOG_URL}
               predicates:
