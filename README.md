@@ -244,6 +244,11 @@ The platform super-admin's email and password are in `.env` (`BOOTSTRAP_ADMIN_*`
 The database layout changed to one schema per marketplace. If your Postgres volume predates that, wipe it
 once: `docker compose -f infra/docker-compose.yml --env-file .env down -v`.
 
+**Demo data**: with the stack running, `python3 scripts/seed-demo.py .env` creates the marketplace `himal`
+(open http://himal.localhost:3000): a category tree, brands, three approved stores with products, variants, photos
+and stock, a coupon (`DASHAIN10`), two storefront offers and a customer with an address, all through the public
+API. It prints the logins (one password for all; pass `--password` to choose it, `--slug` for another name).
+
 `generate-dev-secrets.sh` never changes an existing value: rerun it after pulling a new service and it only adds
 the missing keys. A new database is created only when the Postgres volume is first created; after adding a
 service, rerun `infra/postgres/init/01-create-service-databases.sh` inside the Postgres container; it is
@@ -359,6 +364,9 @@ workflow, `scripts/new-service.sh <name> <port> "<description>"` generates a cor
 
 ## Not built yet (known gaps)
 
+* Tenant isolation is by schema and search_path inside each service's database; per-tenant Postgres roles (so the
+  database itself refuses cross-tenant reads) are planned.
+* Categories have no images yet; the storefront picks an icon from the category's name.
 * Media service. Payment proofs are links for now (no upload until media-service).
 * IRD CBMS (real-time invoice sync) is modelled but switched off: invoices are marked for sync, no adapter calls IRD yet.
 * The Bikram Sambat calendar table covers BS 2070–2088; extend it before Shrawan 2088.

@@ -3604,6 +3604,62 @@ switch on `code`, and show `message` (it is written for the user).
 
 ## Products and categories (catalog-service)
 
+### `GET /api/v1/catalog/brands`
+
+**Active brands, featured first, with how many products each has on sale.**
+
+Public, cacheable for 5 minutes.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`
+
+**Response** 200: `data` is `Brand`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].name` | string |  |
+| `[].slug` | string |  |
+| `[].logoUrl` | string |  |
+| `[].featured` | boolean |  |
+| `[].active` | boolean |  |
+| `[].productCount` | integer |  |
+| `[].version` | integer |  |
+
+</details>
+
+### `GET /api/v1/catalog/brands/{slug}`
+
+**One active brand by its slug.**
+
+Public.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `slug` | path | string | **required**; pattern `^[a-z0-9-]{1,100}$` |  |
+
+**Response** 200: `data` is `Brand`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `slug` | string |  |
+| `logoUrl` | string |  |
+| `featured` | boolean |  |
+| `active` | boolean |  |
+| `productCount` | integer |  |
+| `version` | integer |  |
+
+</details>
+
 ### `GET /api/v1/catalog/vendors/{vendorId}/commission-rates`
 
 **The commission this store pays in each open category right now (basis points: 100 = 1%), what decided it (<code>source</code>: STORE_CATEGORY, STORE, CATEGORY or MARKETPLACE rule, or CATEGORY_RATE) and until when.**
@@ -3703,6 +3759,7 @@ The vendor must be active. Needs MANAGE_PRODUCTS.
 | `content.specifications` | object[] | **required**; min items 0; max items 30 |  |
 | `content.specifications[][].name` | string | **required**; max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `content.specifications[][].value` | string | **required**; max length 200; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `content.brandId` | string (uuid) |  |  |
 | `variants` | object[] | min items 0; max items 50 |  |
 | `variants[][].sku` | string | **required**; min length 1; pattern `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` |  |
 | `variants[][].name` | string | **required**; max length 80; pattern `^[^<>\p{Cntrl}]*$` |  |
@@ -3725,7 +3782,8 @@ The vendor must be active. Needs MANAGE_PRODUCTS.
         "name": "Some name",
         "value": "text"
       }
-    ]
+    ],
+    "brandId": "01a25983-0ebf-7582-8b31-38faa5830b6b"
   },
   "variants": [
     {
@@ -3780,6 +3838,7 @@ The vendor must be active. Needs MANAGE_PRODUCTS.
 | `hasVariants` | boolean |  |
 | `sku` | string |  |
 | `price` | number |  |
+| `brandId` | string (uuid) |  |
 
 </details>
 
@@ -3836,6 +3895,7 @@ Needs MANAGE_PRODUCTS.
 | `hasVariants` | boolean |  |
 | `sku` | string |  |
 | `price` | number |  |
+| `brandId` | string (uuid) |  |
 
 </details>
 
@@ -3865,6 +3925,7 @@ Send the version you edited; a newer version returns CONCURRENT_MODIFICATION. Ed
 | `content.specifications` | object[] | **required**; min items 0; max items 30 |  |
 | `content.specifications[][].name` | string | **required**; max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `content.specifications[][].value` | string | **required**; max length 200; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `content.brandId` | string (uuid) |  |  |
 | `version` | integer | **required**; min 0 |  |
 
 ```json
@@ -3881,7 +3942,8 @@ Send the version you edited; a newer version returns CONCURRENT_MODIFICATION. Ed
         "name": "Some name",
         "value": "text"
       }
-    ]
+    ],
+    "brandId": "01a25983-0ebf-7582-8b31-38faa5830b6b"
   },
   "version": 1
 }
@@ -3926,6 +3988,7 @@ Send the version you edited; a newer version returns CONCURRENT_MODIFICATION. Ed
 | `hasVariants` | boolean |  |
 | `sku` | string |  |
 | `price` | number |  |
+| `brandId` | string (uuid) |  |
 
 </details>
 
@@ -4036,6 +4099,7 @@ Takes effect at once without review; placed orders keep their price. Needs MANAG
 | `hasVariants` | boolean |  |
 | `sku` | string |  |
 | `price` | number |  |
+| `brandId` | string (uuid) |  |
 
 </details>
 
@@ -4394,7 +4458,7 @@ Public, cacheable for 5 minutes.
 
 **Search the shop window: active products of active vendors.**
 
-Filters: text, category (including sub-categories), vendor, price range, in stock. Sort newest, price_asc or price_desc. Cursor-paginated. Public.
+Filters: text, category (including sub-categories), vendor, brand, price range, in stock. Sort newest, price_asc or price_desc. Cursor-paginated. Public.
 
 - **Who:** Public: no sign-in needed.
 - **Headers:** `X-Tenant`
@@ -4404,6 +4468,7 @@ Filters: text, category (including sub-categories), vendor, price range, in stoc
 | `q` | query | string | max length 100 |  |
 | `categoryId` | query | string (uuid) |  |  |
 | `vendorId` | query | string (uuid) |  |  |
+| `brandId` | query | string (uuid) |  |  |
 | `minPrice` | query | number | min 0; max 10000000 |  |
 | `maxPrice` | query | number | min 0; max 10000000 |  |
 | `inStock` | query | boolean | default `false` |  |
@@ -4633,6 +4698,128 @@ Public.
 | `ratingAverage` | number |  |
 | `hasVariants` | boolean |  |
 | `sku` | string |  |
+| `brand` | object |  |
+| `brand.id` | string (uuid) |  |
+| `brand.slug` | string |  |
+| `brand.name` | string |  |
+
+</details>
+
+### `GET /api/v1/admin/catalog/brands`
+
+**Every brand, hidden ones too.**
+
+MODERATOR or ADMIN.
+
+- **Who:** Signed in as MODERATOR or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Brand`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].name` | string |  |
+| `[].slug` | string |  |
+| `[].logoUrl` | string |  |
+| `[].featured` | boolean |  |
+| `[].active` | boolean |  |
+| `[].productCount` | integer |  |
+| `[].version` | integer |  |
+
+</details>
+
+### `POST /api/v1/admin/catalog/brands`
+
+**Add a brand.**
+
+ADMIN.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`BrandRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `name` | string | **required**; min length 2; max length 80; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `logoUrl` | string | max length 500; pattern `^https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[^\s<>"']{0,480}$` |  |
+| `featured` | boolean |  |  |
+
+```json
+{
+  "name": "Some name",
+  "logoUrl": "https://example.com/x",
+  "featured": true
+}
+```
+
+**Response** 201: `data` is `Brand`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `slug` | string |  |
+| `logoUrl` | string |  |
+| `featured` | boolean |  |
+| `active` | boolean |  |
+| `productCount` | integer |  |
+| `version` | integer |  |
+
+</details>
+
+### `PUT /api/v1/admin/catalog/brands/{id}`
+
+**Rename, change the logo, feature, or hide a brand (hidden brands keep their products but are not offered).**
+
+ADMIN.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `id` | path | string (uuid) | **required** |  |
+
+**Request body** (`BrandUpdateRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `name` | string | **required**; min length 2; max length 80; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `logoUrl` | string | max length 500; pattern `^https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[^\s<>"']{0,480}$` |  |
+| `featured` | boolean |  |  |
+| `active` | boolean | **required** |  |
+| `version` | integer | **required** |  |
+
+```json
+{
+  "name": "Some name",
+  "logoUrl": "https://example.com/x",
+  "featured": true,
+  "active": true,
+  "version": 1
+}
+```
+
+**Response** 200: `data` is `Brand`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `slug` | string |  |
+| `logoUrl` | string |  |
+| `featured` | boolean |  |
+| `active` | boolean |  |
+| `productCount` | integer |  |
+| `version` | integer |  |
 
 </details>
 
@@ -4981,6 +5168,7 @@ MODERATOR or ADMIN.
 | `hasVariants` | boolean |  |
 | `sku` | string |  |
 | `price` | number |  |
+| `brandId` | string (uuid) |  |
 
 </details>
 
@@ -5282,6 +5470,7 @@ switch on `code`, and show `message` (it is written for the user).
 | 403 | `CONFLICT_OF_INTEREST` | You cannot review or moderate a vendor you belong to. |
 | 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
 | 403 | `VENDOR_PERMISSION_DENIED` | You do not have permission to do this for this vendor. |
+| 404 | `BRAND_NOT_FOUND` | Brand not found. |
 | 404 | `CATEGORY_NOT_FOUND` | Category not found. |
 | 404 | `COMMISSION_RULE_NOT_FOUND` | Commission rule not found. |
 | 404 | `PRODUCT_NOT_FOUND` | Product not found. |
@@ -5289,6 +5478,7 @@ switch on `code`, and show `message` (it is written for the user).
 | 404 | `TERM_NOT_FOUND` | Prohibited term not found. |
 | 404 | `VARIANT_NOT_FOUND` | Variant not found. |
 | 404 | `VENDOR_NOT_FOUND` | Vendor not found. |
+| 409 | `BRAND_NAME_TAKEN` | A brand with this name already exists. |
 | 409 | `CATEGORY_NAME_TAKEN` | A category with this name already exists at this level. |
 | 409 | `COMMISSION_RULE_ENDED` | This commission rule has already ended. |
 | 409 | `COMMISSION_RULE_OVERLAPS` | Another rule already covers this store and category for part of that period. End it first. |
@@ -5853,6 +6043,44 @@ Needs MANAGE_INVENTORY.
 | `skus` | integer |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/admin/inventory/low-stock`
+
+**Variants at or below their low-stock threshold, emptiest first, with totals for the dashboard.**
+
+- **Who:** Signed in as MODERATOR or FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `page` | query | integer | min 0; max 10000; default `0` |  |
+| `size` | query | integer | min 1; max 200; default `50` |  |
+
+**Response** 200: `data` is `LowStockPage`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `summary` | object |  |
+| `summary.variants` | integer |  |
+| `summary.outOfStock` | integer |  |
+| `summary.lowStock` | integer |  |
+| `summary.damagedUnits` | integer |  |
+| `content` | object[] |  |
+| `content[][].variantId` | string (uuid) |  |
+| `content[][].productId` | string (uuid) |  |
+| `content[][].vendorId` | string (uuid) |  |
+| `content[][].sku` | string |  |
+| `content[][].physical` | integer |  |
+| `content[][].reserved` | integer |  |
+| `content[][].damaged` | integer |  |
+| `content[][].available` | integer |  |
+| `content[][].lowStockThreshold` | integer |  |
+| `page` | integer |  |
+| `more` | boolean |  |
 
 </details>
 
@@ -7614,6 +7842,147 @@ MODERATOR, FINANCE or ADMIN.
 
 </details>
 
+### `GET /api/v1/admin/orders/reports/ageing`
+
+**Open store orders by status and how long since they last moved.**
+
+- **Who:** Signed in as MODERATOR or FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `AgeingRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].status` | string |  |
+| `[].total` | integer |  |
+| `[].underADay` | integer |  |
+| `[].oneToThreeDays` | integer |  |
+| `[].threeToSevenDays` | integer |  |
+| `[].overAWeek` | integer |  |
+
+</details>
+
+### `GET /api/v1/admin/orders/reports/overview`
+
+**What needs someone now, and today's and this month's sales (goods after discounts; Nepal days).**
+
+- **Who:** Signed in as MODERATOR or FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Overview`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `ordersToday` | integer |  |
+| `salesToday` | number |  |
+| `salesThisMonth` | number |  |
+| `awaitingStore` | integer |  |
+| `lateAcceptance` | integer |  |
+| `awaitingDispatch` | integer |  |
+| `failedDeliveries` | integer |  |
+| `unpaidOrders` | integer |  |
+| `unpaidAmount` | number |  |
+| `openReturns` | integer |  |
+| `refundsDue` | integer |  |
+| `refundsDueAmount` | number |  |
+
+</details>
+
+### `GET /api/v1/admin/orders/reports/risks`
+
+**Things to look into (guide 15.3): stores buying from themselves, repeat returners, customers refusing cash on delivery.**
+
+- **Who:** Signed in as MODERATOR or FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date-time) | **required** |  |
+| `to` | query | string (date-time) | **required** |  |
+
+**Response** 200: `data` is `RiskRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].kind` | string |  |
+| `[].subject` | string |  |
+| `[].detail` | string |  |
+| `[].count` | integer |  |
+| `[].lastAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/admin/orders/reports/sales`
+
+**Sales in [from, to) by STORE, CATEGORY, PRODUCT or DAY, largest first (DAY: by date).**
+
+At most 400 days, 200 rows.
+
+- **Who:** Signed in as MODERATOR or FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date-time) | **required** |  |
+| `to` | query | string (date-time) | **required** |  |
+| `by` | query | string | pattern `^(STORE\|CATEGORY\|PRODUCT\|DAY)$`; default `"STORE"` |  |
+
+**Response** 200: `data` is `SalesRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].key` | string |  |
+| `[].label` | string |  |
+| `[].orders` | integer |  |
+| `[].units` | integer |  |
+| `[].gross` | number |  |
+| `[].discount` | number |  |
+| `[].net` | number |  |
+| `[].commission` | number |  |
+
+</details>
+
+### `GET /api/v1/admin/orders/reports/stores`
+
+**Each store's orders, cancellations, failed deliveries, returns and speed of acceptance in [from, to).**
+
+- **Who:** Signed in as MODERATOR or FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date-time) | **required** |  |
+| `to` | query | string (date-time) | **required** |  |
+
+**Response** 200: `data` is `StoreRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].vendorId` | string (uuid) |  |
+| `[].vendorName` | string |  |
+| `[].orders` | integer |  |
+| `[].delivered` | integer |  |
+| `[].cancelledByStore` | integer |  |
+| `[].cancelledOther` | integer |  |
+| `[].failedDeliveries` | integer |  |
+| `[].returns` | integer |  |
+| `[].cancelRate` | number |  |
+| `[].returnRate` | number |  |
+| `[].acceptanceHours` | number |  |
+| `[].selfPurchases` | integer |  |
+
+</details>
+
 ### `GET /api/v1/admin/orders/returns`
 
 **Every store's returns, newest first, optionally by status.**
@@ -8170,6 +8539,7 @@ switch on `code`, and show `message` (it is written for the user).
 
 | HTTP | `code` | Message |
 |---|---|---|
+| 400 | `INVALID_DATE_RANGE` | Choose a range that ends after it starts and spans at most 400 days. |
 | 403 | `CONFLICT_OF_INTEREST` | You cannot review or moderate a vendor you belong to. |
 | 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
 | 403 | `VENDOR_PERMISSION_DENIED` | You do not have permission to do this for this vendor. |
@@ -9789,11 +10159,36 @@ switch on `code`, and show `message` (it is written for the user).
 
 ## Notifications (communication-service)
 
+### `GET /api/v1/campaigns/offers`
+
+**Live offers for the storefront's banner.**
+
+No sign-in.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`
+
+**Response** 200: `data` is `Offer`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].title` | string |  |
+| `[].body` | string |  |
+| `[].link` | string |  |
+| `[].imageUrl` | string |  |
+| `[].couponCode` | string |  |
+| `[].endsAt` | string (date-time) |  |
+
+</details>
+
 ### `GET /api/v1/notifications`
 
 **Your notifications, newest first, cursor-paginated.**
 
-<code>unreadOnly</code> keeps unread ones. Text is plain: show it as text, never as HTML. <code>link</code> is a path in the web app to open on click.
+<code>unreadOnly</code> keeps unread ones. Text is plain: show it as text, never as HTML. <code>link</code> is a path in the web app to open on click. Live campaigns for you are added here the first time you ask after they start.
 
 - **Who:** Signed in, any role (a customer account is enough).
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
@@ -9836,6 +10231,8 @@ switch on `code`, and show `message` (it is written for the user).
 
 **How many of your notifications are unread, for the badge on the bell.**
 
+Apps poll this (every 30-60 seconds).
+
 - **Who:** Signed in, any role (a customer account is enough).
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
 
@@ -9856,6 +10253,101 @@ Marking it again changes nothing.
 
 **Response** 200: `data` is `null`.
 
+### `GET /api/v1/admin/campaigns`
+
+**Campaigns, newest first, with how many people each reached and opened.**
+
+Administrators.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `page` | query | integer | min 0; max 10000; default `0` |  |
+
+**Response** 200: `data` is `CampaignPage`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].title` | string |  |
+| `content[][].body` | string |  |
+| `content[][].link` | string |  |
+| `content[][].imageUrl` | string |  |
+| `content[][].couponCode` | string |  |
+| `content[][].audience` | string |  |
+| `content[][].showOnStorefront` | boolean |  |
+| `content[][].startsAt` | string (date-time) |  |
+| `content[][].endsAt` | string (date-time) |  |
+| `content[][].endedAt` | string (date-time) |  |
+| `content[][].status` | string |  |
+| `content[][].createdBy` | string |  |
+| `content[][].createdAt` | string (date-time) |  |
+| `content[][].reached` | integer |  |
+| `content[][].opened` | integer |  |
+| `page` | integer |  |
+| `more` | boolean |  |
+
+</details>
+
+### `POST /api/v1/admin/campaigns`
+
+**Sends an offer or announcement.**
+
+Administrators.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`CampaignRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `title` | string | **required**; max length 120; pattern `^[^<>]*$` |  |
+| `body` | string | **required**; max length 500; pattern `^[^<>]*$` |  |
+| `link` | string | max length 300; pattern `^/[^/<>\s][^<>\s]*$` |  |
+| `imageUrl` | string | max length 500; pattern `^https://[^<>\s]+$` |  |
+| `couponCode` | string | max length 40; pattern `^[A-Za-z0-9_-]*$` |  |
+| `audience` | string | **required**; min length 1; pattern `^(CUSTOMERS\|STORES\|EVERYONE)$` |  |
+| `showOnStorefront` | boolean |  |  |
+| `startsAt` | string (date-time) |  |  |
+| `endsAt` | string (date-time) | **required** |  |
+
+```json
+{
+  "title": "text",
+  "body": "text",
+  "link": "text",
+  "imageUrl": "https://example.com/x",
+  "couponCode": "CODE1",
+  "audience": "text",
+  "showOnStorefront": true,
+  "startsAt": "2026-12-09T10:00:00Z",
+  "endsAt": "2026-12-09T10:00:00Z"
+}
+```
+
+**Response** 200: `data` is `map of string (uuid)`.
+
+### `POST /api/v1/admin/campaigns/{id}/end`
+
+**Ends a campaign now.**
+
+Administrators.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `id` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
 ### Error codes of communication-service
 
 Besides the common ones in the README. Each endpoint's description names the codes it is known for;
@@ -9864,10 +10356,12 @@ switch on `code`, and show `message` (it is written for the user).
 | HTTP | `code` | Message |
 |---|---|---|
 | 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
+| 404 | `CAMPAIGN_NOT_FOUND` | Campaign not found. |
 | 404 | `NOTIFICATION_NOT_FOUND` | Notification not found. |
 | 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
+| 422 | `CAMPAIGN_DATES_INVALID` | A campaign must end after it starts, and run at most 90 days. |
 | 422 | `CODE_ATTEMPTS_EXCEEDED` | Too many wrong codes. Please request a new code. |
 | 422 | `CODE_INVALID` | The code is wrong or has expired. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
