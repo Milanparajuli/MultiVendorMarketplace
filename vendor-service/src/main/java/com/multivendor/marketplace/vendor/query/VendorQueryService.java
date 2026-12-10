@@ -20,6 +20,7 @@ import java.util.function.Function;
 public class VendorQueryService {
 
     private final VendorQueryMapper mapper;
+    private final com.multivendor.marketplace.vendor.member.VendorMemberRepository members;
 
     @Transactional(readOnly = true)
     public <D> PageResponse<D> searchVendors(String query, VendorStatus status, QueryPage page,
@@ -43,6 +44,14 @@ public class VendorQueryService {
 
     @Transactional(readOnly = true)
     public List<VendorRows.MembershipRow> myMemberships() {
-        return mapper.findMemberships(CurrentUser.require().id());
+        java.util.UUID userId = CurrentUser.require().id();
+        // What each membership actually allows: roles and implied permissions included, everything for the owner.
+        java.util.Map<java.util.UUID, List<String>> effective = new java.util.HashMap<>();
+        members.findByUserIdAndStatus(userId, com.multivendor.marketplace.vendor.member.MemberStatus.ACTIVE).forEach(m ->
+                effective.put(m.getVendorId(), m.effectivePermissions().stream().sorted().map(Enum::name).toList()));
+        return mapper.findMemberships(userId).stream()
+                .map(r -> new VendorRows.MembershipRow(r.vendorId(), r.businessName(), r.displayName(), r.slug(), r.status(), r.role(),
+                        effective.getOrDefault(r.vendorId(), List.of())))
+                .toList();
     }
 }

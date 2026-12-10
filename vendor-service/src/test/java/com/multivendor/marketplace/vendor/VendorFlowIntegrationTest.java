@@ -39,6 +39,7 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -61,6 +62,9 @@ class VendorFlowIntegrationTest {
     JdbcClient jdbc;
     @MockitoBean
     AuthClient auth;
+
+    @MockitoBean
+    com.multivendor.marketplace.vendor.client.InvitationMailApi mail;
 
     final UUID moderator = UUID.randomUUID();
     final UUID finance = UUID.randomUUID();
@@ -358,6 +362,219 @@ class VendorFlowIntegrationTest {
     }
 
     // ---- helpers ------------------------------------------------------------------------------------
+
+    @Test
+    void rolesAndDirectPermissionsAddUpLikeARoleSystem() throws Exception {
+        UUID gita = UUID.randomUUID();
+        String vendorId = activeVendor(gita, "Roles Store " + suffix());
+        String team = "/api/v1/vendors/" + vendorId;
+        UUID pema = UUID.randomUUID();
+        given(auth.findByEmail("pema-roles@example.com")).willReturn(Optional.of(user(pema, "pema-roles@example.com")));
+
+        String clerk = data(send(post(team + "/roles"), role("Warehouse clerk", "MANAGE_INVENTORY", "RECEIVE_TRANSFERS"), gita)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.holders").value(0))
+                .andExpect(jsonPath("$.data.effectivePermissions").value(hasItem("VIEW_TRANSFERS")))).get("id").asString();
+        send(post(team + "/roles"), role("warehouse CLERK", "VIEW_ORDERS"), gita)
+                .andExpect(status().isConflict()).andExpect(envelope(false, "ROLE_NAME_TAKEN"));
+        send(post(team + "/roles"), role("Banker", "MANAGE_PAYOUTS"), gita)
+                .andExpect(status().isUnprocessableContent()).andExpect(envelope(false, "PERMISSION_NOT_ASSIGNABLE"));
+        send(post(team + "/roles"), role("Nothing"), gita).andExpect(status().isBadRequest());
+
+        // A role plus a direct permission: the member may do the union, with what it implies.
+        String pemaId = data(send(post(team + "/members"), Map.of("email", "pema-roles@example.com", "roleIds", List.of(clerk),
+                "permissions", List.of("VIEW_ORDERS")), gita)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.roles[0].name").value("Warehouse clerk"))
+                .andExpect(jsonPath("$.data.permissions", hasSize(1)))
+                .andExpect(jsonPath("$.data.effectivePermissions").value(hasItem("VIEW_INVENTORY")))
+                .andExpect(jsonPath("$.data.effectivePermissions").value(hasItem("RECEIVE_TRANSFERS")))
+                .andExpect(jsonPath("$.data.effectivePermissions").value(hasItem("VIEW_ORDERS")))).get("id").asString();
+        // Other services see only the effective names.
+        String internal = "/internal/v1/vendors/" + vendorId + "/members/" + pema;
+        String vendorRead = "Bearer " + VendorTestSupport.serviceToken("catalog-service", "internal vendor.read");
+        mvc.perform(get(internal).header(HttpHeaders.AUTHORIZATION, vendorRead)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.permissions").value(hasItem("VIEW_TRANSFERS")))
+                .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.not(hasItem("MANAGE_TRANSFERS"))));
+        send(get("/api/v1/vendors/mine"), null, pema).andExpect(jsonPath("$.data[0].permissions").value(hasItem("VIEW_INVENTORY")));
+
+        // Changing the role changes what its holders may do, at once.
+        send(put(team + "/roles/" + clerk), role("Warehouse clerk", "MANAGE_INVENTORY", "RECEIVE_TRANSFERS", "MANAGE_TRANSFERS"), gita)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.holders").value(1));
+        mvc.perform(get(internal).header(HttpHeaders.AUTHORIZATION, vendorRead))
+                .andExpect(jsonPath("$.data.permissions").value(hasItem("MANAGE_TRANSFERS")));
+
+        // A role in use cannot be deleted; once nobody holds it, it can.
+        send(delete(team + "/roles/" + clerk), null, gita).andExpect(status().isConflict()).andExpect(envelope(false, "ROLE_IN_USE"));
+        send(put(team + "/members/" + pemaId + "/permissions"), Map.of("permissions", List.of("VIEW_ORDERS")), gita)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.roles", hasSize(0)));
+        mvc.perform(get("/internal/v1/vendors/" + vendorId + "/members").param("permission", "VIEW_INVENTORY")
+                        .header(HttpHeaders.AUTHORIZATION, vendorRead))
+                .andExpect(jsonPath("$.data", hasSize(1))).andExpect(jsonPath("$.data[0].role").value("OWNER"));
+        send(delete(team + "/roles/" + clerk), null, gita).andExpect(status().isOk());
+        send(get(team + "/roles"), null, gita).andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    void delegatedStaffManagersOnlyHandOutWhatTheyHold() throws Exception {
+        UUID gita = UUID.randomUUID();
+        String vendorId = activeVendor(gita, "Delegation Store " + suffix());
+        String team = "/api/v1/vendors/" + vendorId;
+        UUID lead = registered("lead"), clerk = registered("clerk"), senior = registered("senior");
+        String leadId = addMember(vendorId, gita, "lead", "MANAGE_STAFF", "MANAGE_ORDERS");
+
+        // The lead can give only what they hold (VIEW_ORDERS comes with MANAGE_ORDERS).
+        send(post(team + "/members"), Map.of("email", email("clerk"), "permissions", List.of("MANAGE_INVENTORY")), lead)
+                .andExpect(status().isForbidden()).andExpect(envelope(false, "PERMISSION_NOT_HELD"));
+        send(post(team + "/roles"), role("Cataloguer", "MANAGE_PRODUCTS"), lead)
+                .andExpect(status().isForbidden()).andExpect(envelope(false, "PERMISSION_NOT_HELD"));
+        String packer = data(send(post(team + "/roles"), role("Packer", "VIEW_ORDERS"), lead).andExpect(status().isCreated())).get("id").asString();
+        String clerkId = data(send(post(team + "/members"), Map.of("email", email("clerk"), "roleIds", List.of(packer), "permissions", List.of()), lead)
+                .andExpect(status().isCreated())).get("id").asString();
+        send(post(team + "/members"), Map.of("email", email("clerk"), "permissions", List.of("MANAGE_PAYOUTS")), lead)
+                .andExpect(status().isUnprocessableContent()).andExpect(envelope(false, "PERMISSION_NOT_ASSIGNABLE"));
+
+        // Not their own access, not the owner, not someone who holds more than they do.
+        send(put(team + "/members/" + leadId + "/permissions"), Map.of("permissions", List.of("MANAGE_STAFF", "MANAGE_ORDERS", "MANAGE_PRODUCTS")), lead)
+                .andExpect(status().isUnprocessableContent()).andExpect(envelope(false, "OWN_MEMBERSHIP_LOCKED"));
+        String ownerId = data(send(get(team + "/members"), null, lead).andExpect(status().isOk())).get(0).get("id").asString();
+        send(delete(team + "/members/" + ownerId), null, lead).andExpect(status().isUnprocessableContent())
+                .andExpect(envelope(false, "OWNER_MEMBERSHIP_LOCKED"));
+        String seniorId = addMember(vendorId, gita, "senior", "MANAGE_PRODUCTS");
+        send(delete(team + "/members/" + seniorId), null, lead).andExpect(status().isForbidden()).andExpect(envelope(false, "PERMISSION_NOT_HELD"));
+        send(put(team + "/members/" + clerkId + "/permissions"), Map.of("permissions", List.of("MANAGE_ORDERS")), lead).andExpect(status().isOk());
+        send(delete(team + "/members/" + clerkId), null, lead).andExpect(status().isOk());
+        // Owner-only areas stay the owner's.
+        send(get(team + "/payout-accounts"), null, lead).andExpect(status().isForbidden());
+
+        // Taking MANAGE_STAFF away ends the delegation at once.
+        send(put(team + "/members/" + leadId + "/permissions"), Map.of("permissions", List.of("MANAGE_ORDERS")), gita).andExpect(status().isOk());
+        send(get(team + "/members"), null, lead).andExpect(status().isForbidden()).andExpect(envelope(false, "VENDOR_PERMISSION_DENIED"));
+        assertThat(clerk).isNotEqualTo(senior);
+    }
+
+    @Test
+    void invitationsBringInPeopleWithoutAnAccountOnceAndOnlyForThem() throws Exception {
+        UUID gita = UUID.randomUUID();
+        String vendorId = activeVendor(gita, "Invite Store " + suffix());
+        String team = "/api/v1/vendors/" + vendorId;
+        String newbie = "newbie-" + suffix() + "@example.com";
+        given(auth.findByEmail(any())).willReturn(Optional.empty());
+        var sent = org.mockito.ArgumentCaptor.forClass(com.multivendor.marketplace.vendor.client.InvitationMailApi.StoreTeamInvitation.class);
+
+        send(post(team + "/invitations"), Map.of("email", newbie, "permissions", List.of("MANAGE_ORDERS")), gita)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("PENDING"));
+        send(post(team + "/invitations"), Map.of("email", newbie.toUpperCase(), "permissions", List.of("VIEW_ORDERS")), gita)
+                .andExpect(status().isConflict()).andExpect(envelope(false, "INVITATION_ALREADY_PENDING"));
+        verify(mail).storeTeam(sent.capture());
+        String token = sent.getValue().token();
+        assertThat(jdbc.sql("select count(*) from vendor_invitations where token_hash = :t").param("t", token).query(Long.class).single()).isZero();
+
+        // Anyone with the link sees the store and a masked email; joining needs the invited account.
+        String preview = "/api/v1/vendor-invitations/preview";
+        mvc.perform(post(preview).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("token", token))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.email").value("n***@example.com"))
+                .andExpect(jsonPath("$.data.permissions").value(hasItem("VIEW_ORDERS")));
+        mvc.perform(post("/api/v1/vendor-invitations/accept").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("token", token)))).andExpect(status().isUnauthorized());
+        send(post("/api/v1/vendor-invitations/accept"), Map.of("token", token), UUID.randomUUID())
+                .andExpect(status().isForbidden()).andExpect(envelope(false, "INVITATION_EMAIL_MISMATCH"));
+
+        // The invited person signs up and accepts; a double click joins once.
+        UUID person = UUID.randomUUID();
+        given(auth.getUser(person)).willReturn(user(person, newbie));
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        List<java.util.concurrent.Future<String>> accepts = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            accepts.add(pool.submit(() -> {
+                start.await();
+                return data(send(post("/api/v1/vendor-invitations/accept"), Map.of("token", token), person)
+                        .andExpect(status().isOk())).get("id").asString();
+            }));
+        }
+        start.countDown();
+        Set<String> memberIds = new HashSet<>();
+        for (var f : accepts) {
+            memberIds.add(f.get());
+        }
+        pool.shutdown();
+        assertThat(memberIds).hasSize(1);
+        verify(auth, org.mockito.Mockito.atLeastOnce()).grantRole(person, Role.VENDOR_STAFF);
+        send(get("/api/v1/vendors/mine"), null, person).andExpect(jsonPath("$.data[0].permissions").value(hasItem("MANAGE_ORDERS")));
+        mvc.perform(post(preview).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("token", token))))
+                .andExpect(jsonPath("$.data.status").value("ACCEPTED"));
+
+        // An email that cannot be sent leaves no invitation behind.
+        String late = "late-" + suffix() + "@example.com";
+        org.mockito.BDDMockito.willThrow(new com.multivendor.marketplace.shared.kernel.error.BusinessException(
+                com.multivendor.marketplace.shared.kernel.error.CommonErrorCode.SERVICE_UNAVAILABLE)).given(mail).storeTeam(any());
+        send(post(team + "/invitations"), Map.of("email", late, "permissions", List.of("VIEW_ORDERS")), gita)
+                .andExpect(status().isServiceUnavailable());
+        assertThat(jdbc.sql("select count(*) from vendor_invitations where email = :e").param("e", late).query(Long.class).single()).isZero();
+        org.mockito.Mockito.reset(mail);
+
+        // Resending at once is refused; withdrawing stops the link; an expired one can be replaced.
+        String lateId = data(send(post(team + "/invitations"), Map.of("email", late, "permissions", List.of("VIEW_ORDERS")), gita)
+                .andExpect(status().isCreated())).get("id").asString();
+        send(post(team + "/invitations/" + lateId + "/resend"), null, gita).andExpect(status().isTooManyRequests());
+        verify(mail).storeTeam(sent.capture());
+        String lateToken = sent.getValue().token();
+        jdbc.sql("update vendor_invitations set expires_at = now() - interval '1 minute' where id = :id").param("id", UUID.fromString(lateId)).update();
+        send(post("/api/v1/vendor-invitations/accept"), Map.of("token", lateToken), person)
+                .andExpect(status().isConflict()).andExpect(envelope(false, "INVITATION_EXPIRED"));
+        send(get(team + "/invitations"), null, gita).andExpect(jsonPath("$.data[0].status").value("EXPIRED"));
+        String againId = data(send(post(team + "/invitations"), Map.of("email", late, "permissions", List.of("VIEW_ORDERS")), gita)
+                .andExpect(status().isCreated())).get("id").asString();
+        send(delete(team + "/invitations/" + againId), null, gita).andExpect(status().isOk());
+        send(delete(team + "/invitations/" + againId), null, gita).andExpect(status().isConflict()).andExpect(envelope(false, "INVITATION_NOT_PENDING"));
+        send(post(team + "/invitations/" + againId + "/resend"), null, gita).andExpect(status().isConflict());
+    }
+
+    @Test
+    void anInvitationLapsesWhenItsSenderCanNoLongerGiveIt() throws Exception {
+        UUID gita = UUID.randomUUID();
+        String vendorId = activeVendor(gita, "Lapse Store " + suffix());
+        String team = "/api/v1/vendors/" + vendorId;
+        UUID lead = registered("lapse-lead");
+        String leadId = addMember(vendorId, gita, "lapse-lead", "MANAGE_STAFF", "MANAGE_ORDERS");
+        String friend = "friend-" + suffix() + "@example.com";
+        given(auth.findByEmail(friend)).willReturn(Optional.empty());
+        var sent = org.mockito.ArgumentCaptor.forClass(com.multivendor.marketplace.vendor.client.InvitationMailApi.StoreTeamInvitation.class);
+        send(post(team + "/invitations"), Map.of("email", friend, "permissions", List.of("MANAGE_ORDERS")), lead).andExpect(status().isCreated());
+        verify(mail).storeTeam(sent.capture());
+        send(put(team + "/members/" + leadId + "/permissions"), Map.of("permissions", List.of("VIEW_ORDERS")), gita).andExpect(status().isOk());
+        UUID person = UUID.randomUUID();
+        given(auth.getUser(person)).willReturn(user(person, friend));
+        send(post("/api/v1/vendor-invitations/accept"), Map.of("token", sent.getValue().token()), person)
+                .andExpect(status().isConflict()).andExpect(envelope(false, "INVITATION_NOT_PENDING"));
+    }
+
+    private static String suffix() {
+        return UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    private static Map<String, Object> role(String name, String... permissions) {
+        return Map.of("name", name, "permissions", List.of(permissions));
+    }
+
+    private final Map<String, String> emails = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private String email(String who) {
+        return emails.computeIfAbsent(who, w -> w + "-" + suffix() + "@example.com");
+    }
+
+    /** A registered account auth-service knows by email. */
+    private UUID registered(String who) {
+        UUID id = UUID.randomUUID();
+        given(auth.findByEmail(email(who))).willReturn(Optional.of(user(id, email(who))));
+        return id;
+    }
+
+    private String addMember(String vendorId, UUID owner, String who, String... permissions) throws Exception {
+        return data(send(post("/api/v1/vendors/" + vendorId + "/members"), Map.of("email", email(who), "permissions", List.of(permissions)), owner)
+                .andExpect(status().isCreated())).get("id").asString();
+    }
 
     private String apply(UUID owner, String name) throws Exception {
         return data(send(post("/api/v1/vendors"), applyBody(name, "2026-11"), owner)

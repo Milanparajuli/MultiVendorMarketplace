@@ -63,6 +63,7 @@ mvm:
     data-key: ${VENDOR_DATA_KEY}
   vendor:
     auth-url: ${AUTH_URL}
+    communication-url: ${COMMUNICATION_URL}
     # Bump when the vendor agreement text changes; new applications must accept the current version.
     agreement-version: ${VENDOR_AGREEMENT_VERSION:2026-11}
   outbox:

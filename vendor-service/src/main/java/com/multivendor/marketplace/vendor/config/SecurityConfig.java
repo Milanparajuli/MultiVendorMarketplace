@@ -14,6 +14,8 @@ public class SecurityConfig {
     SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ApiSecurity apiSecurity) throws Exception {
         return apiSecurity.build(http, registry -> registry
                 // Public store pages show active vendors only.
-                .requestMatchers(HttpMethod.GET, "/api/v1/stores", "/api/v1/stores/*").permitAll());
+                .requestMatchers(HttpMethod.GET, "/api/v1/stores", "/api/v1/stores/*").permitAll()
+                // The page an invitation link opens shows the store before the person signs in.
+                .requestMatchers(HttpMethod.POST, "/api/v1/vendor-invitations/preview").permitAll());
     }
 }

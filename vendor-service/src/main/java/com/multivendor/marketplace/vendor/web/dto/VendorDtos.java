@@ -7,6 +7,11 @@ import com.multivendor.marketplace.vendor.domain.VendorStatusChange;
 import com.multivendor.marketplace.vendor.member.MemberRole;
 import com.multivendor.marketplace.vendor.member.VendorMember;
 import com.multivendor.marketplace.vendor.member.VendorPermission;
+import com.multivendor.marketplace.vendor.member.VendorRole;
+import com.multivendor.marketplace.vendor.member.RoleService;
+import com.multivendor.marketplace.vendor.invitation.InvitationService;
+import com.multivendor.marketplace.vendor.invitation.InvitationStatus;
+import com.multivendor.marketplace.vendor.invitation.VendorInvitation;
 import com.multivendor.marketplace.vendor.payout.PayoutAccount;
 import com.multivendor.marketplace.vendor.payout.PayoutAccountStatus;
 import com.multivendor.marketplace.vendor.payout.PayoutMethod;
@@ -93,12 +98,57 @@ public final class VendorDtos {
         }
     }
 
+    /** roleIds: the store's roles to give (optional); permissions: given directly, on top of the roles. */
     public record AddMemberRequest(
             @NotBlank @Email @Size(max = 254) String email,
-            @NotNull @Size(max = 10) Set<@NotNull VendorPermission> permissions) {
+            @Size(max = 10) Set<@NotNull UUID> roleIds,
+            @NotNull @Size(max = 20) Set<@NotNull VendorPermission> permissions) {
+
+        public Set<UUID> roles() {
+            return roleIds == null ? Set.of() : roleIds;
+        }
     }
 
-    public record PermissionsRequest(@NotNull @Size(max = 10) Set<@NotNull VendorPermission> permissions) {
+    /** Replaces a member's roles and direct permissions. Leaving out roleIds takes all their roles away. */
+    public record PermissionsRequest(@Size(max = 10) Set<@NotNull UUID> roleIds,
+                                     @NotNull @Size(max = 20) Set<@NotNull VendorPermission> permissions) {
+
+        public Set<UUID> roles() {
+            return roleIds == null ? Set.of() : roleIds;
+        }
+    }
+
+    /** A store role: a name the team recognises and the permissions it gives. */
+    public record RoleRequest(
+            @NotBlank @Size(max = 60) @Pattern(regexp = "^[^<>\\p{Cntrl}]*$") String name,
+            @Size(max = 300) @Pattern(regexp = "^[^<>\\p{Cntrl}]*$") String description,
+            @NotNull @Size(min = 1, max = 20) Set<@NotNull VendorPermission> permissions) {
+
+        public String cleanName() {
+            return name.strip();
+        }
+
+        public String cleanDescription() {
+            return description == null || description.isBlank() ? null : description.strip();
+        }
+    }
+
+    public record InvitationRequest(
+            @NotBlank @Email @Size(max = 254) String email,
+            @Size(max = 10) Set<@NotNull UUID> roleIds,
+            @NotNull @Size(max = 20) Set<@NotNull VendorPermission> permissions) {
+
+        public Set<UUID> roles() {
+            return roleIds == null ? Set.of() : roleIds;
+        }
+    }
+
+    /** The token from the invitation link (after #). Sent in the body so it stays out of URLs and access logs. */
+    public record InvitationTokenRequest(@NotBlank @Pattern(regexp = "^[A-Za-z0-9_-]{43}$") String token) {
+        @Override
+        public String toString() {
+            return "InvitationTokenRequest[token=***]";
+        }
     }
 
     public record ReviewRequest(@NotNull ReviewDecision decision, @Size(max = 1000) String reason) {
@@ -169,12 +219,54 @@ public final class VendorDtos {
         }
     }
 
-    public record MemberResponse(UUID id, UUID userId, String email, MemberRole role, List<VendorPermission> permissions,
-                                 Instant addedAt) {
+    /**
+     * permissions: given directly; roles: the store roles held; effectivePermissions: what the member may actually do
+     * (roles, direct permissions and what they imply; everything for the owner).
+     */
+    public record MemberResponse(UUID id, UUID userId, String email, MemberRole role, List<RoleRef> roles,
+                                 List<VendorPermission> permissions, List<VendorPermission> effectivePermissions, Instant addedAt) {
 
         public static MemberResponse from(VendorMember m) {
-            return new MemberResponse(m.getId(), m.getUserId(), m.getUserEmail(), m.getRole(),
-                    m.getPermissions().stream().sorted().toList(), m.getCreatedAt());
+            return new MemberResponse(m.getId(), m.getUserId(), m.getUserEmail(), m.getRole(), RoleRef.of(m.getRoles()),
+                    m.getPermissions().stream().sorted().toList(), m.effectivePermissions().stream().sorted().toList(), m.getCreatedAt());
+        }
+    }
+
+    public record RoleRef(UUID id, String name) {
+        static List<RoleRef> of(java.util.Collection<VendorRole> roles) {
+            return roles.stream().map(r -> new RoleRef(r.getId(), r.getName()))
+                    .sorted(java.util.Comparator.comparing(RoleRef::name, String.CASE_INSENSITIVE_ORDER)).toList();
+        }
+    }
+
+    /** holders: active members and open invitations with the role; a role can only be deleted at 0. */
+    public record RoleResponse(UUID id, String name, String description, List<VendorPermission> permissions,
+                               List<VendorPermission> effectivePermissions, long holders, long version) {
+
+        public static RoleResponse from(RoleService.RoleUse use) {
+            VendorRole r = use.role();
+            return new RoleResponse(r.getId(), r.getName(), r.getDescription(), r.getPermissions().stream().sorted().toList(),
+                    VendorPermission.withImplied(r.getPermissions()).stream().sorted().toList(), use.holders(), r.getVersion());
+        }
+    }
+
+    /** An invitation as the store sees it. status EXPIRED: past its date; send it again for a new link. */
+    public record InvitationResponse(UUID id, String email, List<RoleRef> roles, List<VendorPermission> permissions,
+                                     InvitationStatus status, Instant expiresAt, UUID invitedBy, Instant createdAt) {
+
+        public static InvitationResponse from(VendorInvitation i, Instant now) {
+            return new InvitationResponse(i.getId(), i.getEmail(), RoleRef.of(i.getRoles()), i.getPermissions().stream().sorted().toList(),
+                    i.statusAt(now), i.getExpiresAt(), i.getInvitedBy(), i.getCreatedAt());
+        }
+    }
+
+    /** What the invited person sees: the store, a masked email, and what they would be able to do. */
+    public record InvitationPreviewResponse(String storeName, String email, List<String> roles, List<VendorPermission> permissions,
+                                            InvitationStatus status, Instant expiresAt) {
+
+        public static InvitationPreviewResponse from(InvitationService.Preview p) {
+            return new InvitationPreviewResponse(p.storeName(), p.maskedEmail(), p.roles(), p.permissions().stream().sorted().toList(),
+                    p.status(), p.expiresAt());
         }
     }
 
@@ -209,8 +301,9 @@ public final class VendorDtos {
     public record InternalMembershipResponse(UUID vendorId, UUID userId, MemberRole role, List<VendorPermission> permissions) {
 
         public static InternalMembershipResponse from(VendorMember m) {
+            // The effective set: other services check plain permission names and know nothing of roles.
             return new InternalMembershipResponse(m.getVendorId(), m.getUserId(), m.getRole(),
-                    m.getPermissions().stream().sorted().toList());
+                    m.effectivePermissions().stream().sorted().toList());
         }
     }
 }

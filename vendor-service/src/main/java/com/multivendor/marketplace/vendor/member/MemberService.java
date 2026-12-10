@@ -28,6 +28,7 @@ public class MemberService {
     private static final Logger log = LoggerFactory.getLogger(MemberService.class);
 
     private final VendorMemberRepository members;
+    private final VendorRoleRepository roles;
     private final VendorRepository vendors;
     private final VendorAccess access;
     private final AuthClient auth;
@@ -35,9 +36,10 @@ public class MemberService {
     private final TransactionTemplate tx;
     private final TransactionTemplate readTx;
 
-    public MemberService(VendorMemberRepository members, VendorRepository vendors, VendorAccess access,
+    public MemberService(VendorMemberRepository members, VendorRoleRepository roles, VendorRepository vendors, VendorAccess access,
                          AuthClient auth, AuditTrail audit, PlatformTransactionManager transactionManager) {
         this.members = members;
+        this.roles = roles;
         this.vendors = vendors;
         this.access = access;
         this.auth = auth;
@@ -53,10 +55,14 @@ public class MemberService {
         return members.findByVendorIdAndStatusOrderByCreatedAtAsc(vendorId, MemberStatus.ACTIVE);
     }
 
-    public VendorMember addStaff(UUID vendorId, String email, Set<VendorPermission> permissions) {
+    /** Adds a registered user at once (no invitation), with roles and direct permissions the actor may give. */
+    public VendorMember addStaff(UUID vendorId, String email, Set<UUID> roleIds, Set<VendorPermission> permissions) {
         // Validate everything local before the auth service is touched.
         VendorMember.requireStaffPermissions(permissions);
-        readTx.executeWithoutResult(status -> requireActiveVendorForStaffChange(vendorId));
+        readTx.executeWithoutResult(status -> {
+            VendorMember actor = requireActiveVendorForStaffChange(vendorId);
+            TeamRules.requireGrantable(actor, roles(vendorId, roleIds), permissions);
+        });
         AuthClient.AuthUser user = auth.findByEmail(email)
                 .orElseThrow(() -> new BusinessException(VendorErrorCode.STAFF_USER_NOT_FOUND));
         if (!user.isActive()) {
@@ -65,30 +71,37 @@ public class MemberService {
         readTx.executeWithoutResult(status -> requireNotAlreadyMember(vendorId, user.id()));
         auth.grantRole(user.id(), Role.VENDOR_STAFF);
         return tx.execute(status -> {
-            requireActiveVendorForStaffChange(vendorId);
+            VendorMember actor = requireActiveVendorForStaffChange(vendorId);
+            Set<VendorRole> given = roles(vendorId, roleIds);
+            TeamRules.requireGrantable(actor, given, permissions);
             requireNotAlreadyMember(vendorId, user.id());
-            VendorMember member = members.save(VendorMember.staff(vendorId, user.id(), user.email(), permissions,
+            VendorMember member = members.save(VendorMember.staff(vendorId, user.id(), user.email(), given, permissions,
                     CurrentUser.actorOrSystem()));
-            audit.record("VENDOR_STAFF_ADDED", "VENDOR", vendorId,
-                    Map.of("memberId", member.getId().toString(), "userId", user.id().toString(), "permissions", permissions.toString()));
+            audit.record("VENDOR_STAFF_ADDED", "VENDOR", vendorId, Map.of("memberId", member.getId().toString(),
+                    "userId", user.id().toString(), "roles", roleIds.toString(), "permissions", permissions.toString()));
             return member;
         });
     }
 
+    /** Replaces a staff member's roles and direct permissions. */
     @Transactional
-    public VendorMember changePermissions(UUID vendorId, UUID memberId, Set<VendorPermission> permissions) {
-        access.require(vendorId, VendorPermission.MANAGE_STAFF);
+    public VendorMember changeAccess(UUID vendorId, UUID memberId, Set<UUID> roleIds, Set<VendorPermission> permissions) {
+        VendorMember actor = access.require(vendorId, VendorPermission.MANAGE_STAFF);
         VendorMember member = findActive(vendorId, memberId);
-        member.changePermissions(permissions);
+        TeamRules.requireManageable(actor, member);
+        Set<VendorRole> given = roles(vendorId, roleIds);
+        TeamRules.requireGrantable(actor, given, permissions);
+        member.assign(given, permissions);
         audit.record("VENDOR_STAFF_PERMISSIONS_CHANGED", "VENDOR", vendorId,
-                Map.of("memberId", memberId.toString(), "permissions", permissions.toString()));
+                Map.of("memberId", memberId.toString(), "roles", roleIds.toString(), "permissions", permissions.toString()));
         return member;
     }
 
     public void remove(UUID vendorId, UUID memberId) {
         UUID userId = tx.execute(status -> {
-            access.require(vendorId, VendorPermission.MANAGE_STAFF);
+            VendorMember actor = access.require(vendorId, VendorPermission.MANAGE_STAFF);
             VendorMember member = findActive(vendorId, memberId);
+            TeamRules.requireManageable(actor, member);
             member.remove();
             audit.record("VENDOR_STAFF_REMOVED", "VENDOR", vendorId, Map.of("memberId", memberId.toString()));
             return member.getUserId();
@@ -102,15 +115,29 @@ public class MemberService {
         }
     }
 
-    private void requireActiveVendorForStaffChange(UUID vendorId) {
-        access.require(vendorId, VendorPermission.MANAGE_STAFF);
+    /** The acting member, after checking they may manage the team and the store is active. */
+    public VendorMember requireActiveVendorForStaffChange(UUID vendorId) {
+        VendorMember actor = access.require(vendorId, VendorPermission.MANAGE_STAFF);
         Vendor vendor = vendors.findById(vendorId).orElseThrow(() -> new BusinessException(VendorErrorCode.VENDOR_NOT_FOUND));
         if (vendor.getStatus() != VendorStatus.ACTIVE) {
             throw new BusinessException(VendorErrorCode.VENDOR_NOT_ACTIVE);
         }
+        return actor;
     }
 
-    private void requireNotAlreadyMember(UUID vendorId, UUID userId) {
+    /** The store's roles with these ids; ROLE_NOT_FOUND if any is not one of them. */
+    public Set<VendorRole> roles(UUID vendorId, Set<UUID> roleIds) {
+        if (roleIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<VendorRole> found = new java.util.HashSet<>(roles.findByVendorIdAndIdIn(vendorId, roleIds));
+        if (found.size() != roleIds.size()) {
+            throw new BusinessException(VendorErrorCode.ROLE_NOT_FOUND);
+        }
+        return found;
+    }
+
+    public void requireNotAlreadyMember(UUID vendorId, UUID userId) {
         if (members.findByVendorIdAndUserIdAndStatus(vendorId, userId, MemberStatus.ACTIVE).isPresent()) {
             throw new BusinessException(VendorErrorCode.MEMBER_ALREADY_EXISTS);
         }

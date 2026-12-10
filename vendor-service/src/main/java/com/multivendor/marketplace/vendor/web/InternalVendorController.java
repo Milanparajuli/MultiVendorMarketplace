@@ -52,7 +52,7 @@ public class InternalVendorController {
             throw new BusinessException(VendorErrorCode.VENDOR_NOT_FOUND);
         }
         var holders = members.findByVendorIdAndStatusOrderByCreatedAtAsc(vendorId, MemberStatus.ACTIVE).stream()
-                .filter(m -> m.getPermissions().contains(permission))
+                .filter(m -> m.has(permission))
                 .map(InternalMembershipResponse::from).toList();
         return ApiResponse.ok(holders, "Members loaded.");
     }
