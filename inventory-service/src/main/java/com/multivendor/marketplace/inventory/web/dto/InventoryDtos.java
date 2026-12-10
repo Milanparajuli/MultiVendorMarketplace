@@ -39,6 +39,32 @@ public final class InventoryDtos {
                                   @Size(max = 500) @Pattern(regexp = SAFE_TEXT) String reason) {
     }
 
+    /** transfer-service: may this store move these variants between these warehouses? */
+    public record TransferCheckRequest(@NotNull UUID vendorId, @NotNull UUID fromWarehouseId, @NotNull UUID toWarehouseId,
+                                       @NotEmpty @Size(max = 100) List<@NotNull UUID> variantIds) {
+    }
+
+    public record TransferLine(@NotNull UUID variantId, @Min(1) @Max(MAX_QUANTITY) int quantity) {
+    }
+
+    /**
+     * @param actorId the team member who dispatched it, for the movement history
+     * @param note    shown in each variant's movement history
+     */
+    public record TransferDispatchRequest(@NotNull UUID vendorId, @NotNull UUID fromWarehouseId, @NotNull UUID toWarehouseId,
+                                          @NotNull UUID actorId, @Size(max = 500) @Pattern(regexp = SAFE_TEXT) String note,
+                                          @NotEmpty @Size(max = 100) List<@Valid @NotNull TransferLine> lines) {
+    }
+
+    /** received: units that arrived in good condition; damaged: units that arrived damaged. Both 0 means the line was lost. */
+    public record TransferArrival(@NotNull UUID variantId, @Min(0) @Max(MAX_QUANTITY) int received, @Min(0) @Max(MAX_QUANTITY) int damaged) {
+    }
+
+    public record TransferReceiveRequest(@NotNull UUID vendorId, @NotNull UUID toWarehouseId, @NotNull UUID actorId,
+                                         @Size(max = 500) @Pattern(regexp = SAFE_TEXT) String note,
+                                         @NotEmpty @Size(max = 100) List<@Valid @NotNull TransferArrival> lines) {
+    }
+
     /** A warehouse, shop or pickup point. code: short and unique in the store, e.g. KTM-1 (stored in capitals). */
     public record WarehouseRequest(@NotBlank @Size(max = 80) @Pattern(regexp = SAFE_TEXT) String name,
                                    @NotBlank @Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9-]{0,19}$") String code,

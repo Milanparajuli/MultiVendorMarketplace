@@ -21,7 +21,11 @@ public enum InventoryErrorCode implements ErrorCode {
     WAREHOUSE_NOT_EMPTY(HttpStatus.CONFLICT, "This warehouse still holds stock. Move or count it out first."),
     DEFAULT_WAREHOUSE_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "Your main warehouse cannot be closed. Make another one the main warehouse first."),
     WAREHOUSE_STOCK_SHORT(HttpStatus.CONFLICT, "This warehouse does not hold that many units."),
-    SAME_WAREHOUSE(HttpStatus.UNPROCESSABLE_CONTENT, "Choose two different warehouses.");
+    SAME_WAREHOUSE(HttpStatus.UNPROCESSABLE_CONTENT, "Choose two different warehouses."),
+    TRANSFER_STOCK_SHORT(HttpStatus.CONFLICT, "Some items cannot be sent in the requested quantity from this warehouse."),
+    TRANSFER_REFERENCE_CONFLICT(HttpStatus.CONFLICT, "This transfer was already recorded with different items."),
+    TRANSFER_NOT_DISPATCHED(HttpStatus.CONFLICT, "This transfer has not been dispatched."),
+    TRANSFER_RECEIPT_EXCEEDS_SENT(HttpStatus.UNPROCESSABLE_CONTENT, "More units are being received than were sent.");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;
