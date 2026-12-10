@@ -60,7 +60,7 @@ public class VendorProductController {
                                                                   @RequestParam(defaultValue = "0") int page,
                                                                   @RequestParam(defaultValue = "20") int size,
                                                                   @RequestParam(required = false) String sort) {
-        access.require(vendorId, ProductService.PERMISSION);
+        access.require(vendorId, ProductService.VIEW);
         var pageable = Pages.request(page, size, sort, SORTABLE, Sort.by(Sort.Direction.DESC, "updatedAt"));
         var filter = new BackOfficeFilter(vendorId, status == null ? null : status.name(), SqlLike.contains(q));
         return ApiResponse.ok(queries.search(filter, QueryPage.of(pageable), ProductSummaryResponse::from), "Products loaded.");

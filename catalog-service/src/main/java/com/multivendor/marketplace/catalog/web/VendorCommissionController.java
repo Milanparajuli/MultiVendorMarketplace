@@ -42,7 +42,7 @@ public class VendorCommissionController {
      */
     @GetMapping("/api/v1/catalog/vendors/{vendorId}/commission-rates")
     public ApiResponse<List<StoreRateRow>> rates(@PathVariable UUID vendorId) {
-        access.require(vendorId, ProductService.PERMISSION);
+        access.require(vendorId, ProductService.VIEW);
         List<StoreRateRow> rows = tx.execute(status -> queries.findStoreRates(vendorId, clock.instant()));
         return ApiResponse.ok(rows.stream().map(r -> new StoreRateRow(r.categoryId(), r.categoryPath(), bounds.clamp(r.rateBps()),
                 r.source(), r.ruleId(), r.until())).toList(), "Commission rates loaded.");

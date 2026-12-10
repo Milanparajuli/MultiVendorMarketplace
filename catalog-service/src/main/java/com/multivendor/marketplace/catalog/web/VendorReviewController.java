@@ -42,20 +42,20 @@ public class VendorReviewController {
                                                     @RequestParam(required = false) @Min(1) @Max(5) Integer rating,
                                                     @RequestParam(required = false) @Size(max = 200) String cursor,
                                                     @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
-        access.require(vendorId, ProductService.PERMISSION);
+        access.require(vendorId, ProductService.VIEW_REVIEWS);
         return ApiResponse.ok(reviews.forVendor(vendorId, rating, cursor, size), "Reviews loaded.");
     }
 
     /** Answer a review publicly (replaces an earlier answer). */
     @PutMapping("/{reviewId}/reply")
     public ApiResponse<ReviewView> reply(@PathVariable UUID vendorId, @PathVariable UUID reviewId, @Valid @RequestBody ReplyRequest body) {
-        access.require(vendorId, ProductService.PERMISSION);
+        access.require(vendorId, ProductService.REPLY_REVIEWS);
         return ApiResponse.ok(reviews.reply(vendorId, reviewId, body.text().strip()), "Reply posted.");
     }
 
     @DeleteMapping("/{reviewId}/reply")
     public ApiResponse<ReviewView> removeReply(@PathVariable UUID vendorId, @PathVariable UUID reviewId) {
-        access.require(vendorId, ProductService.PERMISSION);
+        access.require(vendorId, ProductService.REPLY_REVIEWS);
         return ApiResponse.ok(reviews.reply(vendorId, reviewId, null), "Reply removed.");
     }
 

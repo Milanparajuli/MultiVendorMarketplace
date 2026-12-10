@@ -29,6 +29,8 @@ import java.util.UUID;
 public class OrderService {
 
     public static final String PERMISSION = "MANAGE_ORDERS";
+    public static final String VIEW = "VIEW_ORDERS";
+    public static final String RETURNS = "MANAGE_RETURNS";
 
     private final CustomerOrderRepository orders;
     private final OrderWorkflow workflow;
@@ -83,7 +85,7 @@ public class OrderService {
     // ---- vendor -------------------------------------------------------------------------------------------
 
     public SaleView sale(UUID vendorId, UUID vendorOrderId) {
-        access.require(vendorId, PERMISSION);
+        access.require(vendorId, VIEW);
         return inTx(() -> SaleView.of(vendorPart(vendorId, vendorOrderId)));
     }
 

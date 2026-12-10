@@ -33,7 +33,9 @@ import java.util.stream.Collectors;
 @Service
 public class TransferService {
 
-    public static final String PERMISSION = "MANAGE_INVENTORY";
+    public static final String PERMISSION = "MANAGE_TRANSFERS";
+    public static final String VIEW = "VIEW_TRANSFERS";
+    public static final String RECEIVE = "RECEIVE_TRANSFERS";
 
     private final TransferRepository transfers;
     private final TransferHistory history;
@@ -134,7 +136,7 @@ public class TransferService {
      * Also the retry of an unanswered receipt, with the same numbers.
      */
     public Transfer receive(UUID vendorId, UUID transferId, List<ArrivalLine> arrivals, String note) {
-        UUID actor = access.require(vendorId, PERMISSION);
+        UUID actor = access.require(vendorId, RECEIVE);
         Transfer claimed = tx.execute(status -> {
             Transfer transfer = own(vendorId, transferId);
             if (transfer.startReceipt(arrivals(transfer, arrivals), note)) {
@@ -178,7 +180,7 @@ public class TransferService {
     }
 
     public Transfer get(UUID vendorId, UUID transferId) {
-        access.require(vendorId, PERMISSION);
+        access.require(vendorId, VIEW);
         return tx.execute(status -> own(vendorId, transferId));
     }
 

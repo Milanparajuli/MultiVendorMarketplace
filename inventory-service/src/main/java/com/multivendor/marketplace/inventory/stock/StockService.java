@@ -20,6 +20,8 @@ import java.util.UUID;
 public class StockService {
 
     public static final String PERMISSION = "MANAGE_INVENTORY";
+    public static final String VIEW = "VIEW_INVENTORY";
+    public static final String WAREHOUSES = "MANAGE_WAREHOUSES";
 
     private final StockLedger ledger;
     private final com.multivendor.marketplace.inventory.warehouse.WarehouseStock warehouses;

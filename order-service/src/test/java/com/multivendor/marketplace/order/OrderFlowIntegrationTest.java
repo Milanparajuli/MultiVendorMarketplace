@@ -120,7 +120,9 @@ class OrderFlowIntegrationTest {
             }
             return ApiResponse.ok((Object) Map.of("reference", request.reference()), "ok");
         });
-        given(access.require(any(), eq(OrderService.PERMISSION))).willAnswer(inv -> CurrentUser.require().id());
+        for (String permission : List.of(OrderService.VIEW, OrderService.PERMISSION, OrderService.RETURNS)) {
+            given(access.require(any(), eq(permission))).willAnswer(inv -> CurrentUser.require().id());
+        }
     }
 
     @Test

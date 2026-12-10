@@ -107,7 +107,7 @@ public class ReturnService {
     }
 
     public void decide(UUID vendorId, UUID returnId, boolean approve, String note) {
-        access.require(vendorId, OrderService.PERMISSION);
+        access.require(vendorId, OrderService.RETURNS);
         String actor = CurrentUser.actorOrSystem();
         tx.executeWithoutResult(status -> {
             Row r = forVendor(vendorId, returnId);
@@ -119,7 +119,7 @@ public class ReturnService {
 
     /** The units arrived back: stock is updated and the order owes the return's amount less. */
     public void receive(UUID vendorId, UUID returnId, boolean resaleable) {
-        access.require(vendorId, OrderService.PERMISSION);
+        access.require(vendorId, OrderService.RETURNS);
         String actor = CurrentUser.actorOrSystem();
         tx.executeWithoutResult(status -> {
             Row r = forVendor(vendorId, returnId);

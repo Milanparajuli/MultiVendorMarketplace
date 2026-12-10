@@ -55,7 +55,7 @@ public class VendorInventoryController {
                                                         @RequestParam(defaultValue = "0") int page,
                                                         @RequestParam(defaultValue = "20") int size,
                                                         @RequestParam(required = false) String sort) {
-        access.require(vendorId, StockService.PERMISSION);
+        access.require(vendorId, StockService.VIEW);
         var pageable = Pages.request(page, size, sort, SORTABLE, Sort.by(Sort.Direction.ASC, "sku"));
         return ApiResponse.ok(queries.items(vendorId, SqlLike.contains(q), lowStock, QueryPage.of(pageable)), "Stock loaded.");
     }
@@ -63,7 +63,7 @@ public class VendorInventoryController {
     /** Stock numbers for one variant. Needs MANAGE_INVENTORY. */
     @GetMapping("/{variantId}")
     public ApiResponse<StockItemRow> get(@PathVariable UUID vendorId, @PathVariable UUID variantId) {
-        access.require(vendorId, StockService.PERMISSION);
+        access.require(vendorId, StockService.VIEW);
         return ApiResponse.ok(queries.item(vendorId, variantId), "Stock item loaded.");
     }
 
@@ -87,7 +87,7 @@ public class VendorInventoryController {
     @GetMapping("/{variantId}/warehouses")
     public ApiResponse<java.util.List<com.multivendor.marketplace.inventory.warehouse.WarehouseService.Holding>> holdings(
             @PathVariable UUID vendorId, @PathVariable UUID variantId) {
-        access.require(vendorId, StockService.PERMISSION);
+        access.require(vendorId, StockService.VIEW);
         queries.item(vendorId, variantId);
         return ApiResponse.ok(warehouses.holdings(variantId), "Stock by warehouse loaded.");
     }
@@ -97,7 +97,7 @@ public class VendorInventoryController {
     public ApiResponse<CursorPage<MovementRow>> movements(@PathVariable UUID vendorId, @PathVariable UUID variantId,
                                                           @RequestParam(required = false) @Size(max = 200) String cursor,
                                                           @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
-        access.require(vendorId, StockService.PERMISSION);
+        access.require(vendorId, StockService.VIEW);
         return ApiResponse.ok(queries.movements(vendorId, variantId, cursor, size), "Stock history loaded.");
     }
 

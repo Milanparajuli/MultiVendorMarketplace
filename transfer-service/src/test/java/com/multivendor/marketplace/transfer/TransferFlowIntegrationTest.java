@@ -2,6 +2,7 @@ package com.multivendor.marketplace.transfer;
 
 import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.transfer.transfer.TransferService;
 import com.multivendor.marketplace.shared.kernel.error.CommonErrorCode;
 import com.multivendor.marketplace.shared.kernel.error.SimpleErrorCode;
 import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
@@ -78,7 +79,7 @@ class TransferFlowIntegrationTest {
     @BeforeEach
     void setUp() {
         ownerToken = TransferTestSupport.userToken(owner, Role.CUSTOMER, Role.VENDOR_OWNER);
-        given(access.require(eq(vendor), eq("MANAGE_INVENTORY"))).willAnswer(inv -> CurrentUser.require().id());
+        given(access.require(eq(vendor), any())).willAnswer(inv -> CurrentUser.require().id());
         stubCheck();
         given(inventory.dispatch(any(), any())).willReturn(ApiResponse.ok(List.of(), "ok"));
         given(inventory.receive(any(), any())).willReturn(ApiResponse.ok(List.of(), "ok"));
@@ -273,6 +274,22 @@ class TransferFlowIntegrationTest {
         assertThat(ids).hasSize(1);
         assertThat(jdbc.sql("select count(*) from transfers where request_id = :r").param("r", clicked.get("requestId"))
                 .query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void eachStepAsksForItsOwnPermission() throws Exception {
+        UUID id = draftId(Map.of(mug, 1));
+        // A receiving clerk: may see transfers and record arrivals, nothing else.
+        willThrow(new BusinessException(VendorAccessErrorCode.VENDOR_PERMISSION_DENIED)).given(access).require(eq(vendor), eq(TransferService.PERMISSION));
+        call(post(base() + "/" + id + "/dispatch"), null).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("VENDOR_PERMISSION_DENIED"));
+        call(post(base() + "/" + id + "/cancel"), Map.of("reason", "Not needed")).andExpect(status().isForbidden());
+        fetch(id).andExpect(status().isOk());
+        verify(access, org.mockito.Mockito.atLeastOnce()).require(vendor, TransferService.VIEW);
+        org.mockito.BDDMockito.willAnswer(inv -> CurrentUser.require().id()).given(access).require(eq(vendor), eq(TransferService.PERMISSION));
+        call(post(base() + "/" + id + "/dispatch"), null).andExpect(status().isOk());
+        receive(id, List.of(arrival(mug, 1, 0))).andExpect(status().isOk());
+        verify(access).require(vendor, TransferService.RECEIVE);
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------

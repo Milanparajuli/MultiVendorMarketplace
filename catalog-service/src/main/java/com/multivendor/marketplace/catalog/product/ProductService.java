@@ -39,6 +39,9 @@ import java.util.UUID;
 public class ProductService {
 
     public static final String PERMISSION = "MANAGE_PRODUCTS";
+    public static final String VIEW = "VIEW_PRODUCTS";
+    public static final String VIEW_REVIEWS = "VIEW_REVIEWS";
+    public static final String REPLY_REVIEWS = "REPLY_REVIEWS";
     public static final int MAX_VARIANTS = 50;
     private static final String SLUG_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 
@@ -244,7 +247,7 @@ public class ProductService {
     }
 
     public ProductDetails get(UUID vendorId, UUID productId) {
-        access.require(vendorId, PERMISSION);
+        access.require(vendorId, VIEW);
         return tx.execute(status -> {
             Product product = find(vendorId, productId);
             return new ProductDetails(product, product.getImages(), product.getSpecifications(),

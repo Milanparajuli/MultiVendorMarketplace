@@ -53,7 +53,7 @@ public class WarehouseService {
 
     /** Main warehouse first, then open ones by name, closed last. A store always has its main warehouse. */
     public List<Warehouse> list(UUID vendorId) {
-        access.require(vendorId, StockService.PERMISSION);
+        access.require(vendorId, StockService.VIEW);
         return tx.execute(status -> {
             stock.defaultWarehouse(vendorId);
             return jdbc.sql("select " + COLUMNS + " from warehouses w where w.vendor_id = :v order by w.is_default desc, w.active desc, w.name, w.id")
@@ -62,7 +62,7 @@ public class WarehouseService {
     }
 
     public Warehouse create(UUID vendorId, WarehouseRequest body) {
-        access.require(vendorId, StockService.PERMISSION);
+        access.require(vendorId, StockService.WAREHOUSES);
         return tx.execute(status -> {
             stock.defaultWarehouse(vendorId);
             long count = jdbc.sql("select count(*) from warehouses where vendor_id = :v").param("v", vendorId).query(Long.class).single();
@@ -84,7 +84,7 @@ public class WarehouseService {
     }
 
     public Warehouse update(UUID vendorId, UUID warehouseId, WarehouseRequest body) {
-        access.require(vendorId, StockService.PERMISSION);
+        access.require(vendorId, StockService.WAREHOUSES);
         return tx.execute(status -> {
             one(vendorId, warehouseId);
             requireCodeFree(vendorId, body.code(), warehouseId);
@@ -101,7 +101,7 @@ public class WarehouseService {
 
     /** Restocks without a warehouse go here, and dispatches take units from here first. Must be open. */
     public Warehouse makeMain(UUID vendorId, UUID warehouseId) {
-        access.require(vendorId, StockService.PERMISSION);
+        access.require(vendorId, StockService.WAREHOUSES);
         return tx.execute(status -> {
             stock.defaultWarehouse(vendorId);
             stock.requireOpen(vendorId, warehouseId);
@@ -116,7 +116,7 @@ public class WarehouseService {
 
     /** Close an empty warehouse (no units, damaged ones included) that is not the main one; or open it again. */
     public Warehouse setActive(UUID vendorId, UUID warehouseId, boolean active) {
-        access.require(vendorId, StockService.PERMISSION);
+        access.require(vendorId, StockService.WAREHOUSES);
         return tx.execute(status -> {
             Warehouse w = one(vendorId, warehouseId);
             if (!active) {

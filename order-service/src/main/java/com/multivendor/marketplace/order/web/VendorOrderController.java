@@ -49,7 +49,7 @@ public class VendorOrderController {
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
             @RequestParam(defaultValue = "placedAt,desc") @Pattern(regexp = "^[A-Za-z]+(,(asc|desc))?$") String sort) {
-        access.require(vendorId, OrderService.PERMISSION);
+        access.require(vendorId, OrderService.VIEW);
         QueryPage query = QueryPage.of(Pages.request(page, size, sort, SORTS, Sort.by(Sort.Direction.DESC, "placedAt")));
         return ApiResponse.ok(queries.vendorOrders(vendorId, status, query), "Orders loaded.");
     }

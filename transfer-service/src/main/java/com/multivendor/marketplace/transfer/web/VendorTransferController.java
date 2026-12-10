@@ -60,7 +60,7 @@ public class VendorTransferController {
                                                                @RequestParam(defaultValue = "0") int page,
                                                                @RequestParam(defaultValue = "20") int size,
                                                                @RequestParam(required = false) String sort) {
-        access.require(vendorId, TransferService.PERMISSION);
+        access.require(vendorId, TransferService.VIEW);
         var pageable = Pages.request(page, size, sort, SORTABLE, Sort.by(Sort.Direction.DESC, "createdAt"));
         return ApiResponse.ok(queries.search(vendorId, status, warehouseId, q, QueryPage.of(pageable)), "Transfers loaded.");
     }
