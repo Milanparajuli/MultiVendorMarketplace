@@ -35,6 +35,15 @@ public class OrderQueryService {
     }
 
     @Transactional(readOnly = true)
+    public java.util.List<OrderRows.ReturnRow> customerReturns(UUID customerId, UUID orderId) {
+        return mapper.customerReturns(customerId, orderId);
+    }
+
+    /** {@code vendorId} null: every store's returns, for staff. */
+    public PageResponse<OrderRows.ReturnRow> returns(UUID vendorId, String status, QueryPage page) {
+        return page.toResponse(mapper.returns(vendorId, status, page), mapper.countReturns(vendorId, status), Function.identity());
+    }
+
     public PageResponse<OrderRows.AdminOrderRow> adminOrders(OrderQueryMapper.AdminFilter filter, QueryPage page) {
         return page.toResponse(mapper.adminOrders(filter, page), mapper.countAdminOrders(filter), Function.identity());
     }

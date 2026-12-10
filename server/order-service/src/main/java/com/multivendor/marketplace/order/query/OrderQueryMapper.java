@@ -24,6 +24,14 @@ public interface OrderQueryMapper {
 
     long countAdminOrders(@Param("f") AdminFilter filter);
 
+    /** The customer's returns, newest first; {@code orderId} optional. */
+    List<OrderRows.ReturnRow> customerReturns(@Param("customerId") UUID customerId, @Param("orderId") UUID orderId);
+
+    /** Returns for a store ({@code vendorId}) or for staff (null); status optional. */
+    List<OrderRows.ReturnRow> returns(@Param("vendorId") UUID vendorId, @Param("status") String status, @Param("page") QueryPage page);
+
+    long countReturns(@Param("vendorId") UUID vendorId, @Param("status") String status);
+
     /** All optional. {@code orderNumber} matches exactly (HB-1001) or the customer part of a vendor number. */
     record AdminFilter(String status, String paymentStatus, String orderNumber, UUID customerId, Instant from, Instant to) {
     }

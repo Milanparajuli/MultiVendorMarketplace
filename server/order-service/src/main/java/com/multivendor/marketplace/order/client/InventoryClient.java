@@ -27,6 +27,13 @@ public interface InventoryClient {
     record ExtendRequest(Instant until) {
     }
 
+    /** Inspected returned units; resaleable ones go back on sale. 409 RETURN_ALREADY_RECORDED for a repeat. */
+    @PostExchange("/returns")
+    ApiResponse<Object> recordReturn(@RequestBody ReturnRequest request);
+
+    record ReturnRequest(String reference, UUID variantId, int quantity, boolean resaleable) {
+    }
+
     @GetExchange("/stock")
     ApiResponse<List<Availability>> availability(@RequestParam("variantIds") Collection<UUID> variantIds);
 

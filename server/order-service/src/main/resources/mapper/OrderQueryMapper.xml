@@ -26,7 +26,7 @@
     <select id="vendorOrders" resultType="com.multivendor.marketplace.order.query.OrderRows$SaleSummaryRow">
         select v.id, v.order_number, o.order_number as customer_order_number, v.status, o.payment_method,
                (v.status = 'ACCEPTED' and (o.payment_method = 'CASH_ON_DELIVERY' or o.payment_status in ('PAID', 'OVERPAID'))) as ready_to_ship,
-               v.goods_subtotal - v.discount_total as net_amount,
+               v.goods_subtotal - v.discount_total - v.returned_amount as net_amount,
                (select coalesce(sum(i.quantity), 0) from order_items i where i.vendor_order_id = v.id) as item_count,
                o.placed_at, v.acceptance_due_at
         from vendor_orders v join customer_orders o on o.id = v.customer_order_id
@@ -79,5 +79,46 @@
 
     <select id="countAdminOrders" resultType="long">
         select count(*) from customer_orders o <include refid="adminWhere"/>
+    </select>
+
+    <sql id="returnColumns">
+        select r.id, r.customer_order_id, o.order_number as customer_order_number, r.vendor_order_id, v.order_number as vendor_order_number,
+               r.vendor_id, v.vendor_name, r.variant_id, i.product_id, i.sku, i.product_title, i.variant_name, i.image_url,
+               r.quantity, r.refund_amount, r.reason, r.details, r.status, r.decision_note, r.resaleable, r.requested_at,
+               r.decided_at, r.received_at
+        from return_requests r
+        join vendor_orders v on v.id = r.vendor_order_id
+        join customer_orders o on o.id = r.customer_order_id
+        join order_items i on i.vendor_order_id = r.vendor_order_id and i.variant_id = r.variant_id
+    </sql>
+
+    <sql id="returnWhere">
+        <where>
+            <if test="vendorId != null">r.vendor_id = #{vendorId}</if>
+            <if test="status != null">and r.status = #{status}</if>
+        </where>
+    </sql>
+
+    <select id="customerReturns" resultType="com.multivendor.marketplace.order.query.OrderRows$ReturnRow">
+        <include refid="returnColumns"/>
+        where r.customer_id = #{customerId}
+        <if test="orderId != null">and r.customer_order_id = #{orderId}</if>
+        order by r.requested_at desc, r.id desc
+        limit 200
+    </select>
+
+    <select id="returns" resultType="com.multivendor.marketplace.order.query.OrderRows$ReturnRow">
+        <include refid="returnColumns"/>
+        <include refid="returnWhere"/>
+        order by r.requested_at
+        <choose>
+            <when test="page.descending">desc</when>
+            <otherwise>asc</otherwise>
+        </choose>, r.id
+        limit #{page.size} offset #{page.offset}
+    </select>
+
+    <select id="countReturns" resultType="long">
+        select count(*) from return_requests r <include refid="returnWhere"/>
     </select>
 </mapper>

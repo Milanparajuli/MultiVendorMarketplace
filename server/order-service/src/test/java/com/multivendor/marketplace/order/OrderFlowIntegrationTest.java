@@ -290,6 +290,64 @@ class OrderFlowIntegrationTest {
     }
 
     @Test
+    void deliveredItemsCanBeReturnedWithinTheirWindowAndLowerWhatTheOrderOwes() throws Exception {
+        UUID address = address(ramToken);
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 3)).andExpect(status().isOk());
+        JsonNode placed = body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "6500.00"))
+                .andExpect(status().isCreated()));
+        UUID orderId = uuid(placed.get("data").get("id"));
+        UUID part = uuid(placed.get("data").get("vendorOrders").get(0).get("id"));
+        Map<String, Object> two = Map.of("vendorOrderId", part, "variantId", novel, "quantity", 2, "reason", "DAMAGED", "details", "Torn cover.");
+
+        // Not before delivery.
+        call(post("/api/v1/orders/returns"), ramToken, two).andExpect(jsonPath("$.code").value("RETURN_NOT_ALLOWED"));
+        call(post(sale(books, part) + "/accept"), vendorToken, null);
+        call(post(sale(books, part) + "/dispatch"), vendorToken, null);
+        call(post("/api/v1/admin/orders/vendor-orders/" + part + "/delivery"), moderatorToken,
+                Map.of("outcome", "DELIVERED", "proofType", "CUSTOMER_CONFIRMATION", "proofReference", "OTP 1111")).andExpect(status().isOk());
+
+        // Only the buyer; never more units than were delivered.
+        call(post("/api/v1/orders/returns"), sitaToken, two).andExpect(status().isNotFound());
+        JsonNode requested = body(call(post("/api/v1/orders/returns"), ramToken, two).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data[0].status").value("REQUESTED"))
+                .andExpect(jsonPath("$.data[0].refundAmount").value(4000.00))
+                .andExpect(jsonPath("$.data[0].productTitle").value("Novel")));
+        UUID damaged = uuid(requested.get("data").get(0).get("id"));
+        call(post("/api/v1/orders/returns"), ramToken, Map.of("vendorOrderId", part, "variantId", novel, "quantity", 2, "reason", "OTHER"))
+                .andExpect(jsonPath("$.code").value("RETURN_QUANTITY_EXCEEDED"));
+        JsonNode second = body(call(post("/api/v1/orders/returns"), ramToken,
+                Map.of("vendorOrderId", part, "variantId", novel, "quantity", 1, "reason", "CHANGED_MIND")).andExpect(status().isCreated()));
+        UUID changedMind = uuid(second.get("data").get(0).get("id"));
+        call(post("/api/v1/orders/returns/" + changedMind + "/cancel"), ramToken, null).andExpect(status().isOk());
+        call(post("/api/v1/orders/returns/" + changedMind + "/cancel"), ramToken, null).andExpect(jsonPath("$.code").value("INVALID_RETURN_TRANSITION"));
+
+        // The store decides, then records what arrived; a rejection needs a reason.
+        String store = "/api/v1/sales/vendors/" + books + "/returns/";
+        call(post(store + damaged + "/reject"), vendorToken, Map.of()).andExpect(status().isBadRequest());
+        call(post(store + damaged + "/received"), vendorToken, Map.of("resaleable", false)).andExpect(jsonPath("$.code").value("INVALID_RETURN_TRANSITION"));
+        call(post(store + damaged + "/approve"), vendorToken, null).andExpect(status().isOk());
+        call(post("/api/v1/sales/vendors/" + tea + "/returns/" + damaged + "/received"), vendorToken, Map.of("resaleable", false))
+                .andExpect(jsonPath("$.code").value("RETURN_NOT_FOUND"));
+        call(post(store + damaged + "/received"), vendorToken, Map.of("resaleable", false)).andExpect(status().isOk());
+        org.mockito.Mockito.verify(inventory).recordReturn(new InventoryClient.ReturnRequest("RET-" + damaged, novel, 2, false));
+
+        // The order now owes 4,000 less; once the cash is in, that shows as a refund due.
+        call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.totalPayable").value(2500.00));
+        orderService.paymentsChanged(orderId, new BigDecimal("6500.00"), BigDecimal.ZERO, 1);
+        call(get("/api/v1/admin/orders/" + orderId), moderatorToken, null).andExpect(jsonPath("$.data.refundDue").value(4000.00));
+        call(get("/api/v1/admin/orders/returns").param("status", "RECEIVED"), moderatorToken, null)
+                .andExpect(jsonPath("$.data.content[?(@.id=='" + damaged + "')].resaleable").value(false));
+        call(get("/api/v1/sales/vendors/" + books + "/returns"), vendorToken, null).andExpect(status().isOk());
+        call(get("/api/v1/orders/returns").param("orderId", orderId.toString()), ramToken, null)
+                .andExpect(jsonPath("$.data", org.hamcrest.Matchers.hasSize(2)));
+
+        // After the window closes, no new requests.
+        jdbc.sql("update order_items set return_window_ends_at = now() - interval '1 minute' where vendor_order_id = :id").param("id", part).update();
+        call(post("/api/v1/orders/returns"), ramToken, Map.of("vendorOrderId", part, "variantId", novel, "quantity", 1, "reason", "OTHER"))
+                .andExpect(jsonPath("$.code").value("RETURN_NOT_ALLOWED"));
+    }
+
+    @Test
     void aReportedBankTransferHoldsTheOrderOnceWhileStaffVerifyIt() throws Exception {
         UUID address = address(ramToken);
         call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());

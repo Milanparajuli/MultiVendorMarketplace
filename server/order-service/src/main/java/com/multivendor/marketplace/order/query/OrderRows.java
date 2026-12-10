@@ -25,4 +25,12 @@ public final class OrderRows {
                                  boolean readyToShip, BigDecimal netAmount, int itemCount, Instant placedAt,
                                  Instant acceptanceDueAt) {
     }
+
+    /** A return request with the item it is for. {@code refundAmount}: the paid amount for these units. */
+    public record ReturnRow(UUID id, UUID customerOrderId, String customerOrderNumber, UUID vendorOrderId, String vendorOrderNumber,
+                            UUID vendorId, String vendorName, UUID variantId, UUID productId, String sku, String productTitle,
+                            String variantName, String imageUrl, int quantity, java.math.BigDecimal refundAmount, String reason,
+                            String details, String status, String decisionNote, Boolean resaleable, java.time.Instant requestedAt,
+                            java.time.Instant decidedAt, java.time.Instant receivedAt) {
+    }
 }

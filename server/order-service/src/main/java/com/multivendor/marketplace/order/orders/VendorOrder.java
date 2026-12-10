@@ -51,6 +51,10 @@ public class VendorOrder extends BaseEntity {
     @Column(name = "discount_total", nullable = false, updatable = false, precision = 12, scale = 2)
     private BigDecimal discountTotal;
 
+    /** What received returns took off this part (refund due to the customer). */
+    @Column(name = "returned_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal returnedAmount = BigDecimal.ZERO.setScale(2);
+
     @Column(name = "acceptance_due_at", nullable = false, updatable = false)
     private Instant acceptanceDueAt;
 
@@ -143,8 +147,17 @@ public class VendorOrder extends BaseEntity {
     }
 
     /** What the customer pays for this part: goods after their discount share. */
+    /** What the customer owes for this part: goods after discounts, less received returns. */
     public BigDecimal netAmount() {
-        return goodsSubtotal.subtract(discountTotal);
+        return goodsSubtotal.subtract(discountTotal).subtract(returnedAmount);
+    }
+
+    void addReturned(BigDecimal amount) {
+        returnedAmount = returnedAmount.add(amount);
+    }
+
+    public BigDecimal getReturnedAmount() {
+        return returnedAmount;
     }
 
     public Set<UUID> variantIds() {
