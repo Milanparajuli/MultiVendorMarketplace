@@ -1,0 +1,20 @@
+# Production. Every URL and secret must be supplied by the environment; nothing here has a default.
+server:
+  tomcat:
+    max-connections: 4096
+    connection-timeout: 10s
+
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    root: WARN
+    com.multivendor.marketplace: INFO
+
+# No API documentation in production.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

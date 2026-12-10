@@ -1,0 +1,26 @@
+# Local development against infra/docker-compose.yml (Postgres on localhost:5433, services on localhost).
+# The keys below are defaults for the variables that application.yaml requires; a real environment
+# variable with the same name still wins. Secrets are never defaulted: export them from .env.
+PAYMENT_DB_URL: jdbc:postgresql://localhost:5433/mvm_payment
+JWT_ISSUER: mvm-auth
+SUPPORT_EMAIL: acc@xyz.com
+AUTH_URL: http://localhost:8081
+COMMUNICATION_URL: http://localhost:8091
+ORDER_URL: http://localhost:8086
+ACCOUNTING_URL: http://localhost:8094
+PAYMENT_RETURN_ORIGINS: http://localhost:3000
+TENANT_URL: http://localhost:8089
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.multivendor.marketplace: DEBUG
+
+# "Try it out" in the gateway's Swagger UI sends requests through the gateway.
+mvm:
+  api-docs:
+    server-url: http://localhost:8088

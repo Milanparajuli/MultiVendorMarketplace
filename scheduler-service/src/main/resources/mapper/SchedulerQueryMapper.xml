@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- Read-side SQL (listings, search, reports). Only #{...} parameters, never ${...}; sorting through a fixed <choose>. -->
+<mapper namespace="com.multivendor.marketplace.scheduler.query.SchedulerQueryMapper">
+
+    <select id="runs" resultType="com.multivendor.marketplace.scheduler.query.SchedulerQueryMapper$RunRow">
+        select r.id, r.tenant_id, m.slug, r.job_key, r.service, r.trigger, r.status, r.processed, r.more, r.note,
+               r.started_at, r.finished_at, r.millis
+        from job_runs r left join marketplaces m on m.tenant_id = r.tenant_id
+        <where>
+            <if test="tenantId != null">r.tenant_id = #{tenantId}</if>
+            <if test="jobKey != null">and r.job_key = #{jobKey}</if>
+            <if test="status != null">and r.status = #{status}</if>
+            <if test="beforeAt != null">and (r.started_at, r.id) &lt; (#{beforeAt}, #{beforeId})</if>
+        </where>
+        order by r.started_at desc, r.id desc
+        limit #{limit}
+    </select>
+</mapper>

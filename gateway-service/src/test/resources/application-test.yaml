@@ -1,0 +1,14 @@
+# Test-only values. The test points AUTH_URL and VENDOR_URL at its own stub and dead upstreams.
+SUPPORT_EMAIL: support@himalbazaar.test
+GATEWAY_ALLOWED_ORIGINS: http://localhost:3000
+CATALOG_URL: http://localhost:1
+INVENTORY_URL: http://localhost:1
+DEVICE_URL: http://localhost:1
+ORDER_URL: http://localhost:1
+PAYMENT_URL: http://localhost:1
+SCHEDULER_URL: http://localhost:1
+COMMUNICATION_URL: http://localhost:1
+TRANSFER_URL: http://localhost:1
+FINANCE_URL: http://localhost:1
+ACCOUNTING_URL: http://localhost:1
+GATEWAY_SERVICE_CLIENT_SECRET: test-gateway-service-secret-0123456789abcdef

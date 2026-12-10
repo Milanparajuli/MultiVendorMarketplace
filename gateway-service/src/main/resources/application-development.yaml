@@ -1,0 +1,7 @@
+# Shared development server: production-like settings with more detailed logs. Every URL and secret must be supplied by the environment.
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    com.multivendor.marketplace: DEBUG

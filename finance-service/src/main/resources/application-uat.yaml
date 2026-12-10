@@ -1,0 +1,12 @@
+# User acceptance testing: production-like. Every URL and secret must be supplied by the environment.
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    com.multivendor.marketplace: INFO
+
+# "Try it out" in the gateway's Swagger UI sends requests through the gateway.
+mvm:
+  api-docs:
+    server-url: ${API_PUBLIC_URL}

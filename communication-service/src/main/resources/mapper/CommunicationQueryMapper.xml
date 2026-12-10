@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- Read-side SQL (listings, search, reports). Only #{...} parameters, never ${...}; sorting through a fixed <choose>. -->
+<mapper namespace="com.multivendor.marketplace.communication.query.CommunicationQueryMapper">
+
+    <!-- ix_notifications_user (user_id, created_at desc, id desc) -->
+    <select id="findNotifications" resultType="com.multivendor.marketplace.communication.query.CommunicationQueryMapper$NotificationRow">
+        select n.id, n.kind, n.title, n.body, n.link, n.created_at, n.read_at
+        from notifications n
+        where n.user_id = #{userId}
+        <if test="unreadOnly">and n.read_at is null</if>
+        <if test="afterId != null">and (n.created_at, n.id) &lt; (#{afterAt}, #{afterId})</if>
+        order by n.created_at desc, n.id desc
+        limit #{limit}
+    </select>
+
+    <!-- ix_notifications_unread (user_id) where read_at is null -->
+    <select id="countUnread" resultType="long">
+        select count(*) from notifications where user_id = #{userId} and read_at is null
+    </select>
+</mapper>

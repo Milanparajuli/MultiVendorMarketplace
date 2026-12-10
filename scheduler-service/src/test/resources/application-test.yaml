@@ -1,0 +1,18 @@
+# Test-only values. Real deployments supply these through the environment.
+JWT_ISSUER: mvm-auth
+SUPPORT_EMAIL: support@himalbazaar.test
+AUTH_URL: http://localhost:1
+TENANT_URL: http://localhost:1
+ORDER_URL: http://localhost:1
+INVENTORY_URL: http://localhost:1
+PAYMENT_URL: http://localhost:1
+COMMUNICATION_URL: http://localhost:1
+mvm:
+  internal-client:
+    client-secret: test-scheduler-service-secret-0123456789abcdef
+  scheduler:
+    # Tests drive syncing, dispatching and pushing themselves.
+    tick-initial-delay: 1h
+    sync-initial-delay: 1h
+    push-every: 1h
+    purge-cron: "-"

@@ -1,0 +1,18 @@
+# Test-only values. Real deployments supply these through the environment.
+JWT_ISSUER: mvm-auth
+SUPPORT_EMAIL: support@himalbazaar.test
+AUTH_URL: http://localhost:1
+VENDOR_URL: http://localhost:1
+CATALOG_URL: http://localhost:1
+INVENTORY_URL: http://localhost:1
+DEVICE_URL: http://localhost:1
+ORDER_URL: http://localhost:1
+PAYMENT_URL: http://localhost:1
+SCHEDULER_URL: http://localhost:1
+COMMUNICATION_URL: http://localhost:1
+TRANSFER_URL: http://localhost:1
+FINANCE_URL: http://localhost:1
+ACCOUNTING_URL: http://localhost:1
+mvm:
+  internal-client:
+    client-secret: test-tenant-service-secret-0123456789abcdef

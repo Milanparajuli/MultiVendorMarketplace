@@ -1,0 +1,7 @@
+# User acceptance testing: production-like. Every URL and secret must be supplied by the environment.
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    com.multivendor.marketplace: INFO

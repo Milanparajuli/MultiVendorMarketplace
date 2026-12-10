@@ -1,0 +1,760 @@
+package com.multivendor.marketplace.order;
+
+import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
+import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
+import com.multivendor.marketplace.shared.kernel.security.Role;
+import com.multivendor.marketplace.shared.kernel.vendor.VendorAccess;
+import com.multivendor.marketplace.order.client.CatalogClient;
+import com.multivendor.marketplace.order.client.CatalogClient.VariantSnapshot;
+import com.multivendor.marketplace.order.client.InventoryClient;
+import com.multivendor.marketplace.order.orders.OrderDeadlines;
+import com.multivendor.marketplace.order.orders.OrderService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.Quota;
+import java.util.concurrent.ConcurrentHashMap;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Guide chapters 6 and 7: Sita buys from three stores with a coupon, the stores accept, reject and ship, payment
+ * arrives late or not at all, and the courier fails once before delivering.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(OrderTestSupport.class)
+class OrderFlowIntegrationTest {
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JsonMapper json;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    OrderService orderService;
+    @Autowired
+    OrderDeadlines deadlines;
+    @MockitoBean
+    CatalogClient catalog;
+    @MockitoBean
+    InventoryClient inventory;
+    @MockitoBean
+    VendorAccess access;
+
+    final Map<UUID, VariantSnapshot> products = new ConcurrentHashMap<>();
+    final Map<UUID, Integer> stock = new ConcurrentHashMap<>();
+    final List<String> reserved = new ArrayList<>();
+
+    final UUID sita = UUID.randomUUID();
+    final UUID ram = UUID.randomUUID();
+    final UUID handicrafts = UUID.randomUUID();
+    final UUID tea = UUID.randomUUID();
+    final UUID books = UUID.randomUUID();
+    String sitaToken;
+    String ramToken;
+    String adminToken;
+    String moderatorToken;
+    String vendorToken;
+    UUID bowl;
+    UUID teaBox;
+    UUID novel;
+
+    @BeforeEach
+    void setUp() {
+        sitaToken = OrderTestSupport.userToken(sita, Role.CUSTOMER);
+        ramToken = OrderTestSupport.userToken(ram, Role.CUSTOMER);
+        adminToken = OrderTestSupport.userToken(UUID.randomUUID(), Role.ADMIN);
+        moderatorToken = OrderTestSupport.userToken(UUID.randomUUID(), Role.MODERATOR);
+        vendorToken = OrderTestSupport.userToken(UUID.randomUUID(), Role.CUSTOMER, Role.VENDOR_OWNER);
+        bowl = product(handicrafts, "Himalayan Handicrafts", "Singing bowl", "4000.00", 10);
+        teaBox = product(tea, "Ilam Tea House", "Tea gift box", "3000.00", 10);
+        novel = product(books, "Kathmandu Books", "Novel", "2000.00", 10);
+        given(catalog.snapshots(any())).willAnswer(inv -> {
+            Collection<UUID> ids = inv.getArgument(0);
+            return ApiResponse.ok(ids.stream().map(products::get).filter(java.util.Objects::nonNull).toList(), "ok");
+        });
+        given(inventory.availability(any())).willAnswer(inv -> {
+            Collection<UUID> ids = inv.getArgument(0);
+            return ApiResponse.ok(ids.stream().map(id -> new InventoryClient.Availability(id, stock.getOrDefault(id, 0))).toList(), "ok");
+        });
+        given(inventory.reserve(any())).willAnswer(inv -> {
+            InventoryClient.ReserveRequest request = inv.getArgument(0);
+            synchronized (reserved) {
+                reserved.add(request.reference());
+            }
+            return ApiResponse.ok((Object) Map.of("reference", request.reference()), "ok");
+        });
+        for (String permission : List.of(OrderService.VIEW, OrderService.PERMISSION, OrderService.RETURNS)) {
+            given(access.require(any(), eq(permission))).willAnswer(inv -> CurrentUser.require().id());
+        }
+    }
+
+    @Test
+    void aNewMarketplaceIsSetUpWhenTenantServiceAnnouncesIt() throws Exception {
+        com.multivendor.marketplace.shared.test.TenantProvisioningCheck.newMarketplaceIsSetUp(mvc, jdbc,
+                OrderTestSupport.serviceToken("tenant-service", "internal events.deliver"), "customer_orders");
+    }
+
+    @Test
+    void threeStoresOneCouponOneTotalAsInTheGuide() throws Exception {
+        coupon("FEST" + suffix(), "PERCENT", "500", null);
+        String code = lastCoupon;
+        fillCart(sitaToken);
+        UUID address = address(sitaToken);
+
+        // Preview (guide 6.4/6.5): 9,000 of goods, 450 off spread 200/150/100, 500 delivery, 9,050 to pay.
+        JsonNode preview = body(call(post("/api/v1/checkout/preview"), sitaToken, Map.of("couponCode", code.toLowerCase()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.goodsSubtotal").value(9000.00))
+                .andExpect(jsonPath("$.data.discount").value(450.00))
+                .andExpect(jsonPath("$.data.deliveryCharge").value(500.00))
+                .andExpect(jsonPath("$.data.total").value(9050.00))
+                .andExpect(jsonPath("$.data.stores", hasSize(3))));
+        assertThat(shares(preview)).containsExactlyInAnyOrder("200.00", "150.00", "100.00");
+
+        // A wrong expected total is refused: the customer must see the new figure first.
+        UUID checkout = UUID.randomUUID();
+        call(post("/api/v1/orders"), sitaToken, place(checkout, address, code, "ESEWA", "9500.00"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRICE_CHANGED"));
+
+        JsonNode order = body(call(post("/api/v1/orders"), sitaToken, place(checkout, address, code, "ESEWA", "9050.00"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.message").value("Order placed."))
+                .andExpect(jsonPath("$.data.status").value("PLACED"))
+                .andExpect(jsonPath("$.data.paymentStatus").value("UNPAID"))
+                .andExpect(jsonPath("$.data.totalPayable").value(9050.00))
+                .andExpect(jsonPath("$.data.vendorOrders", hasSize(3)))
+                .andExpect(jsonPath("$.data.customerId").doesNotExist())
+                .andExpect(jsonPath("$.data.vendorOrders[0].items[0].commissionRateBps").doesNotExist()));
+        UUID orderId = uuid(order.get("data").get("id"));
+        String number = order.get("data").get("orderNumber").asString();
+        // Numbered by Nepal's fiscal year: 2083/84-000001, from 1 again each Shrawan.
+        assertThat(number).matches("^[0-9]{4}/[0-9]{2}-[0-9]{6}$")
+                .startsWith(com.multivendor.marketplace.order.orders.NepalFiscalYear.label(
+                        java.time.LocalDate.now(com.multivendor.marketplace.order.orders.NepalFiscalYear.NEPAL)) + "-");
+        assertThat(order.get("data").get("vendorOrders").get(0).get("orderNumber").asString()).isEqualTo(number + "-A");
+        // The number is inventory's reservation reference: it must pass inventory-service's InventoryDtos.REFERENCE.
+        assertThat(number).matches("^[A-Za-z0-9][A-Za-z0-9._:/-]{2,99}$");
+
+        // A double click returns the same order, no second reservation, and the cart is now empty.
+        call(post("/api/v1/orders"), sitaToken, place(checkout, address, code, "ESEWA", "9050.00"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(orderId.toString()));
+        assertThat(reserved).filteredOn(number::equals).hasSize(1);
+        call(get("/api/v1/cart"), sitaToken, null).andExpect(jsonPath("$.data.stores", hasSize(0)));
+
+        // Coupon was used once per customer: the next order cannot use it again.
+        fillCart(sitaToken);
+        call(post("/api/v1/checkout/preview"), sitaToken, Map.of("couponCode", code))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("COUPON_ALREADY_USED"));
+
+        // Ram cannot see Sita's order; the store sees no contact details.
+        call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+        JsonNode parts = order.get("data").get("vendorOrders");
+        UUID bowlPart = partOf(parts, handicrafts);
+        UUID teaPart = partOf(parts, tea);
+        UUID bookPart = partOf(parts, books);
+        call(get(sale(handicrafts, bowlPart)), vendorToken, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].commissionRateBps").value(1000))
+                .andExpect(jsonPath("$.data.shippingAddress").doesNotExist());
+        call(get(sale(tea, bowlPart)), vendorToken, null).andExpect(status().isNotFound());
+
+        // The tea house rejects: the total drops by its 3,000 less its 150 share.
+        call(post(sale(tea, teaPart) + "/reject"), vendorToken, Map.of("reason", "The tea boxes were damaged."))
+                .andExpect(jsonPath("$.data.status").value("REJECTED"));
+        call(get("/api/v1/orders/" + orderId), sitaToken, null)
+                .andExpect(jsonPath("$.data.status").value("PARTIALLY_CANCELLED"))
+                .andExpect(jsonPath("$.data.totalPayable").value(6200.00));
+        assertThat(stockReleased(number)).isEqualTo(1);
+
+        // Accepted, but a prepaid order cannot leave before it is fully paid.
+        call(post(sale(handicrafts, bowlPart) + "/accept"), vendorToken, null).andExpect(jsonPath("$.data.readyToShip").value(false));
+        call(post(sale(handicrafts, bowlPart) + "/dispatch"), vendorToken, null)
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("PAYMENT_REQUIRED_BEFORE_DISPATCH"));
+
+        // Payment totals arrive out of order: the older total never overwrites the newer one.
+        orderService.paymentsChanged(orderId, new BigDecimal("6200.00"), BigDecimal.ZERO, 2);
+        orderService.paymentsChanged(orderId, new BigDecimal("3000.00"), BigDecimal.ZERO, 1);
+        orderService.paymentsChanged(orderId, new BigDecimal("6200.00"), BigDecimal.ZERO, 2);
+        call(get("/api/v1/orders/" + orderId), sitaToken, null).andExpect(jsonPath("$.data.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.data.balanceDue").value(0));
+        assertThat(events("order.payment-completed", orderId)).isEqualTo(1);
+
+        call(post(sale(handicrafts, bowlPart) + "/dispatch"), vendorToken, null).andExpect(jsonPath("$.data.status").value("DISPATCHED"));
+        // Once something has left, the customer can no longer cancel the whole order.
+        call(post("/api/v1/orders/" + orderId + "/cancel"), sitaToken, Map.of("reason", "Changed my mind."))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("ORDER_NOT_CANCELLABLE"));
+
+        // Delivery needs proof; a failed attempt needs a reason and who pays for it; then a reattempt succeeds.
+        String delivery = "/api/v1/admin/orders/vendor-orders/" + bowlPart;
+        call(post(delivery + "/delivery"), moderatorToken, Map.of("outcome", "DELIVERED"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        call(post(delivery + "/delivery"), vendorToken, Map.of("outcome", "FAILED", "failureReason", "CUSTOMER_UNREACHABLE",
+                "costBorneBy", "CUSTOMER")).andExpect(status().isForbidden());
+        call(post(delivery + "/delivery"), moderatorToken, Map.of("outcome", "FAILED", "failureReason", "CUSTOMER_UNREACHABLE",
+                "costBorneBy", "CUSTOMER")).andExpect(jsonPath("$.data.vendorOrders[?(@.id=='" + bowlPart + "')].status").value("DELIVERY_FAILED"));
+        call(post(delivery + "/reattempt"), moderatorToken, null);
+        call(post(delivery + "/delivery"), moderatorToken, Map.of("outcome", "DELIVERED", "proofType", "CUSTOMER_CONFIRMATION",
+                "proofReference", "OTP 4821")).andExpect(jsonPath("$.data.vendorOrders[?(@.id=='" + bowlPart + "')].deliveryAttempts").value(2));
+
+        // The book store never answers: the acceptance deadline cancels its part.
+        jdbc.sql("update vendor_orders set acceptance_due_at = now() - interval '1 minute' where id = :id").param("id", bookPart).update();
+        assertThat(deadlines.runOnce()).isGreaterThanOrEqualTo(1);
+        JsonNode done = body(call(get("/api/v1/admin/orders/" + orderId), moderatorToken, null)
+                .andExpect(jsonPath("$.data.status").value("DELIVERED"))
+                .andExpect(jsonPath("$.data.totalPayable").value(4300.00))
+                .andExpect(jsonPath("$.data.paymentStatus").value("OVERPAID"))
+                .andExpect(jsonPath("$.data.refundDue").value(1900.00)));
+        assertThat(done.get("data").get("history").size()).isGreaterThan(6);
+
+        // Every step of the bowl's part was announced for the customer and store, in order; the book store's
+        // silence too, by the system.
+        List<String> steps = jdbc.sql("""
+                        select payload ->> 'status' from outbox_events
+                        where event_type = 'order.vendor-order-status-changed' and aggregate_id = :id order by occurred_at, id""")
+                .param("id", bowlPart.toString()).query(String.class).list();
+        assertThat(steps).containsExactly("ACCEPTED", "DISPATCHED", "DELIVERY_FAILED", "DISPATCHED", "DELIVERED");
+        assertThat(jdbc.sql("""
+                        select payload ->> 'by' from outbox_events
+                        where event_type = 'order.vendor-order-status-changed' and aggregate_id = :id""")
+                .param("id", bookPart.toString()).query(String.class).single()).isEqualTo("SYSTEM");
+        assertThat(jdbc.sql("select jsonb_array_length(payload -> 'vendorOrders') from outbox_events where event_type = 'order.placed' and aggregate_id = :id")
+                .param("id", orderId.toString()).query(Integer.class).single()).isEqualTo(3);
+
+        // History cannot be rewritten, even by the service's own database user.
+        assertThatThrownBy(() -> jdbc.sql("update order_status_history set reason = 'edited'").update()).hasMessageContaining("append-only");
+        assertThatThrownBy(() -> jdbc.sql("delete from delivery_events").update()).hasMessageContaining("append-only");
+    }
+
+    @Test
+    void unpaidPrepaidOrderIsCancelledAtTheDeadlineButCashOnDeliveryIsNot() throws Exception {
+        UUID address = address(ramToken);
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
+        JsonNode prepaid = body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "KHALTI", "2500.00"))
+                .andExpect(status().isCreated()));
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1));
+        JsonNode cod = body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "2500.00"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.paymentDueAt").doesNotExist()));
+        UUID prepaidId = uuid(prepaid.get("data").get("id"));
+        UUID codId = uuid(cod.get("data").get("id"));
+
+        // Cash on delivery can ship once accepted, without payment.
+        UUID codPart = uuid(cod.get("data").get("vendorOrders").get(0).get("id"));
+        call(post(sale(books, codPart) + "/accept"), vendorToken, null).andExpect(jsonPath("$.data.readyToShip").value(true));
+
+        // The deadline passes. (Cash on delivery has none: the database refuses to give it one.)
+        assertThatThrownBy(() -> jdbc.sql("update customer_orders set payment_due_at = now() where id = :id").param("id", codId).update())
+                .hasMessageContaining("check constraint");
+        jdbc.sql("update customer_orders set payment_due_at = now() - interval '1 minute' where id = :id").param("id", prepaidId).update();
+        deadlines.runOnce();
+        call(get("/api/v1/orders/" + prepaidId), ramToken, null).andExpect(jsonPath("$.data.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.cancelReason").value("Payment was not received in time."))
+                .andExpect(jsonPath("$.data.totalPayable").value(0));
+        call(get("/api/v1/orders/" + codId), ramToken, null).andExpect(jsonPath("$.data.status").value("CONFIRMED"));
+        assertThat(stockReleased(prepaid.get("data").get("orderNumber").asString())).isEqualTo(1);
+
+        // A cancelled order cannot be cancelled again, and payments arriving afterwards are only recorded.
+        call(post("/api/v1/orders/" + prepaidId + "/cancel"), ramToken, Map.of("reason", "Too late now."))
+                .andExpect(status().isUnprocessableEntity());
+        orderService.paymentsChanged(prepaidId, new BigDecimal("2500.00"), BigDecimal.ZERO, 1);
+        call(get("/api/v1/orders/" + prepaidId), ramToken, null).andExpect(jsonPath("$.data.paymentStatus").value("OVERPAID"))
+                .andExpect(jsonPath("$.data.refundDue").value(2500.00));
+    }
+
+    @Test
+    void deliveredItemsCanBeReturnedWithinTheirWindowAndLowerWhatTheOrderOwes() throws Exception {
+        UUID address = address(ramToken);
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 3)).andExpect(status().isOk());
+        JsonNode placed = body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "6500.00"))
+                .andExpect(status().isCreated()));
+        UUID orderId = uuid(placed.get("data").get("id"));
+        UUID part = uuid(placed.get("data").get("vendorOrders").get(0).get("id"));
+        Map<String, Object> two = Map.of("vendorOrderId", part, "variantId", novel, "quantity", 2, "reason", "DAMAGED", "details", "Torn cover.");
+
+        // Not before delivery.
+        call(post("/api/v1/orders/returns"), ramToken, two).andExpect(jsonPath("$.code").value("RETURN_NOT_ALLOWED"));
+        call(post(sale(books, part) + "/accept"), vendorToken, null);
+        call(post(sale(books, part) + "/dispatch"), vendorToken, null);
+        call(post("/api/v1/admin/orders/vendor-orders/" + part + "/delivery"), moderatorToken,
+                Map.of("outcome", "DELIVERED", "proofType", "CUSTOMER_CONFIRMATION", "proofReference", "OTP 1111")).andExpect(status().isOk());
+
+        // Only the buyer; never more units than were delivered.
+        call(post("/api/v1/orders/returns"), sitaToken, two).andExpect(status().isNotFound());
+        JsonNode requested = body(call(post("/api/v1/orders/returns"), ramToken, two).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data[0].status").value("REQUESTED"))
+                .andExpect(jsonPath("$.data[0].refundAmount").value(4000.00))
+                .andExpect(jsonPath("$.data[0].productTitle").value("Novel")));
+        UUID damaged = uuid(requested.get("data").get(0).get("id"));
+        call(post("/api/v1/orders/returns"), ramToken, Map.of("vendorOrderId", part, "variantId", novel, "quantity", 2, "reason", "OTHER"))
+                .andExpect(jsonPath("$.code").value("RETURN_QUANTITY_EXCEEDED"));
+        JsonNode second = body(call(post("/api/v1/orders/returns"), ramToken,
+                Map.of("vendorOrderId", part, "variantId", novel, "quantity", 1, "reason", "CHANGED_MIND")).andExpect(status().isCreated()));
+        UUID changedMind = uuid(second.get("data").get(0).get("id"));
+        call(post("/api/v1/orders/returns/" + changedMind + "/cancel"), ramToken, null).andExpect(status().isOk());
+        call(post("/api/v1/orders/returns/" + changedMind + "/cancel"), ramToken, null).andExpect(jsonPath("$.code").value("INVALID_RETURN_TRANSITION"));
+
+        // The store decides, then records what arrived; a rejection needs a reason.
+        String store = "/api/v1/sales/vendors/" + books + "/returns/";
+        call(post(store + damaged + "/reject"), vendorToken, Map.of()).andExpect(status().isBadRequest());
+        call(post(store + damaged + "/received"), vendorToken, Map.of("resaleable", false)).andExpect(jsonPath("$.code").value("INVALID_RETURN_TRANSITION"));
+        call(post(store + damaged + "/approve"), vendorToken, null).andExpect(status().isOk());
+        call(post("/api/v1/sales/vendors/" + tea + "/returns/" + damaged + "/received"), vendorToken, Map.of("resaleable", false))
+                .andExpect(jsonPath("$.code").value("RETURN_NOT_FOUND"));
+        call(post(store + damaged + "/received"), vendorToken, Map.of("resaleable", false)).andExpect(status().isOk());
+        org.mockito.Mockito.verify(inventory).recordReturn(new InventoryClient.ReturnRequest("RET-" + damaged, novel, 2, false));
+
+        // The order now owes 4,000 less; once the cash is in, that shows as a refund due.
+        call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.totalPayable").value(2500.00));
+        orderService.paymentsChanged(orderId, new BigDecimal("6500.00"), BigDecimal.ZERO, 1);
+        call(get("/api/v1/admin/orders/" + orderId), moderatorToken, null).andExpect(jsonPath("$.data.refundDue").value(4000.00));
+        call(get("/api/v1/admin/orders/returns").param("status", "RECEIVED"), moderatorToken, null)
+                .andExpect(jsonPath("$.data.content[?(@.id=='" + damaged + "')].resaleable").value(false));
+        call(get("/api/v1/sales/vendors/" + books + "/returns"), vendorToken, null).andExpect(status().isOk());
+        call(get("/api/v1/orders/returns").param("orderId", orderId.toString()), ramToken, null)
+                .andExpect(jsonPath("$.data", org.hamcrest.Matchers.hasSize(2)));
+
+        // Finance and accounting get the money split: the delivered line with its commission, then each return's share.
+        BigDecimal lineCommission = jdbc.sql("""
+                select (payload -> 'lines' -> 0 ->> 'commission')::numeric from outbox_events
+                where event_type = 'order.vendor-order-delivered' and aggregate_id = :id""").param("id", part.toString()).query(BigDecimal.class).single();
+        int rate = jdbc.sql("select commission_rate_bps from order_items where vendor_order_id = :id").param("id", part).query(Integer.class).single();
+        assertThat(lineCommission).isEqualByComparingTo(new BigDecimal("6000.00").multiply(BigDecimal.valueOf(rate))
+                .divide(BigDecimal.valueOf(10_000), 2, java.math.RoundingMode.HALF_UP));
+        JsonNode back = body(call(post("/api/v1/orders/returns"), ramToken,
+                Map.of("vendorOrderId", part, "variantId", novel, "quantity", 1, "reason", "WRONG_ITEM")).andExpect(status().isCreated()));
+        UUID last = uuid(back.get("data").get(0).get("id"));
+        call(post(store + last + "/approve"), vendorToken, null).andExpect(status().isOk());
+        call(post(store + last + "/received"), vendorToken, Map.of("resaleable", true)).andExpect(status().isOk());
+        var returned = jdbc.sql("""
+                select (payload ->> 'quantity')::int as units, (payload ->> 'goodsAmount')::numeric as goods,
+                       (payload ->> 'refundAmount')::numeric as refund, (payload ->> 'commissionAmount')::numeric as commission
+                from outbox_events where event_type = 'order.return-received' and payload ->> 'vendorOrderId' = :id order by occurred_at, id""")
+                .param("id", part.toString()).query((rs, n) -> new BigDecimal[]{rs.getBigDecimal("units"), rs.getBigDecimal("goods"),
+                        rs.getBigDecimal("refund"), rs.getBigDecimal("commission")}).list();
+        assertThat(returned).hasSize(2);
+        assertThat(returned.get(0)[1]).isEqualByComparingTo("4000.00");
+        assertThat(returned.get(0)[2]).isEqualByComparingTo("4000.00");
+        // Every unit back: the reversed commission adds up to the line's, to the paisa.
+        assertThat(returned.get(0)[3].add(returned.get(1)[3])).isEqualByComparingTo(lineCommission);
+
+        // After the window closes, no new requests.
+        jdbc.sql("update order_items set return_window_ends_at = now() - interval '1 minute' where vendor_order_id = :id").param("id", part).update();
+        call(post("/api/v1/orders/returns"), ramToken, Map.of("vendorOrderId", part, "variantId", novel, "quantity", 1, "reason", "OTHER"))
+                .andExpect(jsonPath("$.code").value("RETURN_NOT_ALLOWED"));
+    }
+
+    @Test
+    void aReportedBankTransferHoldsTheOrderOnceWhileStaffVerifyIt() throws Exception {
+        UUID address = address(ramToken);
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
+        JsonNode placed = body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "BANK_TRANSFER", "2500.00"))
+                .andExpect(status().isCreated()));
+        UUID orderId = uuid(placed.get("data").get("id"));
+        String number = placed.get("data").get("orderNumber").asString();
+        String hold = "/internal/v1/orders/" + orderId + "/payment-verification";
+        String payments = OrderTestSupport.serviceToken("payment-service", "internal orders.read orders.payment-hold");
+        given(inventory.extend(eq(number), any())).willReturn(ApiResponse.ok((Object) Map.of("reference", number), "ok"));
+
+        // Ten minutes left; the customer reports a transfer: the order waits the verification window (48 hours).
+        jdbc.sql("update customer_orders set payment_due_at = now() + interval '10 minutes' where id = :id").param("id", orderId).update();
+        call(post(hold), OrderTestSupport.serviceToken("payment-service", "internal orders.read"), null).andExpect(status().isForbidden());
+        call(post(hold), payments, null).andExpect(status().isOk());
+        Instant due = paymentDue(orderId);
+        assertThat(due).isBetween(Instant.now().plus(java.time.Duration.ofHours(47)), Instant.now().plus(java.time.Duration.ofHours(49)));
+        // The stock is held as long, plus the grace.
+        org.mockito.ArgumentCaptor<InventoryClient.ExtendRequest> until = org.mockito.ArgumentCaptor.forClass(InventoryClient.ExtendRequest.class);
+        org.mockito.Mockito.verify(inventory).extend(eq(number), until.capture());
+        assertThat(until.getValue().until()).isEqualTo(due.plus(java.time.Duration.ofHours(1)));
+
+        // Once per order: reporting again changes nothing (fake reports cannot hold stock for ever).
+        call(post(hold), payments, null).andExpect(status().isOk());
+        assertThat(paymentDue(orderId)).isEqualTo(due);
+        org.mockito.Mockito.verify(inventory, org.mockito.Mockito.times(1)).extend(eq(number), any());
+        deadlines.runOnce();
+        call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.status").value("PLACED"));
+
+        // Verified: paid. Nothing left to pay afterwards.
+        orderService.paymentsChanged(orderId, new BigDecimal("2500.00"), BigDecimal.ZERO, 1);
+        call(post(hold), payments, null).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_NOT_PAYABLE"));
+
+        // Too late: the deadline has passed, or the stock is no longer held.
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1));
+        JsonNode late = body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "QR", "2500.00")));
+        UUID lateId = uuid(late.get("data").get("id"));
+        jdbc.sql("update customer_orders set payment_due_at = now() - interval '1 second' where id = :id").param("id", lateId).update();
+        call(post("/internal/v1/orders/" + lateId + "/payment-verification"), payments, null)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PAYMENT_DEADLINE_PASSED"));
+        jdbc.sql("update customer_orders set payment_due_at = now() + interval '1 hour' where id = :id").param("id", lateId).update();
+        String lateNumber = late.get("data").get("orderNumber").asString();
+        given(inventory.extend(eq(lateNumber), any())).willThrow(new com.multivendor.marketplace.shared.kernel.error.BusinessException(
+                new com.multivendor.marketplace.shared.kernel.error.SimpleErrorCode("RESERVATION_EXPIRED", org.springframework.http.HttpStatus.CONFLICT,
+                        "The items are no longer held for this order."), "The items are no longer held for this order.", List.of()));
+        call(post("/internal/v1/orders/" + lateId + "/payment-verification"), payments, null)
+                .andExpect(jsonPath("$.code").value("PAYMENT_DEADLINE_PASSED"));
+        assertThat(paymentDue(lateId)).isBefore(Instant.now().plus(java.time.Duration.ofHours(2)));
+
+        // Cash on delivery has no deadline to extend.
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1));
+        UUID cod = uuid(body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "2500.00")))
+                .get("data").get("id"));
+        call(post("/internal/v1/orders/" + cod + "/payment-verification"), payments, null).andExpect(jsonPath("$.code").value("ORDER_NOT_PAYABLE"));
+    }
+
+    private Instant paymentDue(UUID orderId) {
+        return jdbc.sql("select payment_due_at from customer_orders where id = :id").param("id", orderId)
+                .query(java.sql.Timestamp.class).single().toInstant();
+    }
+
+    @Test
+    void cartAndCheckoutRefuseWhatCannotBeSold() throws Exception {
+        String token = OrderTestSupport.userToken(UUID.randomUUID(), Role.CUSTOMER);
+        UUID address = address(token);
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "0"))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CART_EMPTY"));
+        call(post("/api/v1/cart/items"), token, Map.of("variantId", UUID.randomUUID(), "quantity", 1))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("PRODUCT_UNAVAILABLE"));
+        call(post("/api/v1/cart/items"), token, Map.of("variantId", bowl, "quantity", 101))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("quantity"));
+
+        // More than is in stock: the cart says so and checkout refuses.
+        call(post("/api/v1/cart/items"), token, Map.of("variantId", bowl, "quantity", 11))
+                .andExpect(jsonPath("$.data.stores[0].lines[0].issue").value("INSUFFICIENT_STOCK"))
+                .andExpect(jsonPath("$.data.blocked").value(true));
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "44500.00"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"));
+
+        // The price went up after it was added: shown in the cart, and the old total is refused.
+        call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/cart/items/" + bowl), token,
+                Map.of("quantity", 1));
+        VariantSnapshot s = products.get(bowl);
+        products.put(bowl, new VariantSnapshot(s.variantId(), s.productId(), s.vendorId(), s.vendorName(), s.sku(), s.productTitle(),
+                s.variantName(), new BigDecimal("4200.00"), s.imageUrl(), s.categoryId(), s.commissionRateBps(), s.returnWindowDays(), true));
+        call(get("/api/v1/cart"), token, null).andExpect(jsonPath("$.data.stores[0].lines[0].issue").value("PRICE_CHANGED"))
+                .andExpect(jsonPath("$.data.stores[0].lines[0].priceAtAdd").value(4000.00));
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "4500.00"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRICE_CHANGED"));
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "4700.00"))
+                .andExpect(status().isCreated());
+
+        // Someone else's address cannot be used.
+        call(post("/api/v1/cart/items"), token, Map.of("variantId", novel, "quantity", 1));
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address(sitaToken), null, "ESEWA", "2500.00"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ADDRESS_NOT_FOUND"));
+
+        // The product is taken off sale while in the cart.
+        products.remove(novel);
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "2500.00"))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("PRODUCT_UNAVAILABLE"));
+        call(delete("/api/v1/cart/items/" + novel), token, null).andExpect(status().isOk());
+    }
+
+    @Test
+    void aSignedOutShoppersCartIsPricedAndMovesIntoTheAccountOnSignIn() throws Exception {
+        // Priced without signing in: duplicates combined, unknown items flagged, a changed price reported.
+        var guest = Map.of("items", java.util.List.of(
+                Map.of("variantId", novel, "quantity", 1, "priceAtAdd", "2400.00"),
+                Map.of("variantId", novel, "quantity", 1),
+                Map.of("variantId", UUID.randomUUID(), "quantity", 1)));
+        mvc.perform(post("/api/v1/cart/guest-quote").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(guest)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.itemCount").value(3))
+                .andExpect(jsonPath("$.data.stores[0].lines[0].quantity").value(2))
+                .andExpect(jsonPath("$.data.stores[0].lines[0].issue").value("PRICE_CHANGED"))
+                .andExpect(jsonPath("$.data.stores[1].lines[0].issue").value("UNAVAILABLE"));
+        mvc.perform(post("/api/v1/cart/guest-quote").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("items", java.util.List.of(Map.of("variantId", novel, "quantity", 101))))))
+                .andExpect(status().isBadRequest());
+        // Merging needs an account; the account keeps the larger quantity and leaves out what cannot be sold.
+        mvc.perform(post("/api/v1/cart/merge").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(guest)))
+                .andExpect(status().isUnauthorized());
+        String token = OrderTestSupport.userToken(UUID.randomUUID(), Role.CUSTOMER);
+        call(post("/api/v1/cart/items"), token, Map.of("variantId", novel, "quantity", 3));
+        call(post("/api/v1/cart/merge"), token, guest).andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("1 item could not be added: no longer on sale, or your cart is full."))
+                .andExpect(jsonPath("$.data.itemCount").value(3));
+        call(post("/api/v1/cart/merge"), token, Map.of("items", java.util.List.of(Map.of("variantId", bowl, "quantity", 2))))
+                .andExpect(jsonPath("$.message").value("Your cart is saved to your account."))
+                .andExpect(jsonPath("$.data.itemCount").value(5));
+    }
+
+    @Test
+    void couponRulesAreEnforcedAndOnlyAdminsManageThem() throws Exception {
+        String code = "TEN" + suffix();
+        call(post("/api/v1/admin/coupons"), moderatorToken, couponBody(code, "FIXED", "1000", null)).andExpect(status().isForbidden());
+        coupon(code, "FIXED", "1000", "5000");
+        call(post("/api/v1/admin/coupons"), adminToken, couponBody(code.toLowerCase(), "FIXED", "1000", "5000"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("COUPON_CODE_TAKEN"));
+
+        String token = OrderTestSupport.userToken(UUID.randomUUID(), Role.CUSTOMER);
+        call(post("/api/v1/cart/items"), token, Map.of("variantId", novel, "quantity", 1));
+        call(post("/api/v1/checkout/preview"), token, Map.of("couponCode", code))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("COUPON_MINIMUM_NOT_MET"));
+        call(post("/api/v1/checkout/preview"), token, Map.of("couponCode", "NOPE" + suffix()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COUPON_NOT_FOUND"));
+        call(post("/api/v1/checkout/preview"), token, Map.of("couponCode", "<script>"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void theMarketplacesPlanDecidesPaymentMethodsCouponsAndMonthlyOrders() throws Exception {
+        String token = OrderTestSupport.userToken(UUID.randomUUID(), Role.CUSTOMER);
+        UUID address = address(token);
+        call(post("/api/v1/cart/items"), token, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
+
+        // A payment method the plan does not include is refused, with the cart untouched.
+        testTenant.without(Feature.PAYMENT_ESEWA, Feature.COUPONS);
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "2500.00"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FEATURE_NOT_IN_PLAN"));
+        call(post("/api/v1/checkout/preview"), token, Map.of("couponCode", "ANY" + suffix()))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FEATURE_NOT_IN_PLAN"));
+        call(get("/api/v1/admin/coupons"), adminToken, null)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FEATURE_NOT_IN_PLAN"));
+        call(get("/api/v1/cart"), token, null).andExpect(jsonPath("$.data.stores[0].lines[0].quantity").value(1));
+
+        // The monthly order allowance is used up: nothing is reserved or created.
+        testTenant.reset();
+        testTenant.limit(Quota.ORDERS_PER_MONTH, quotas.used(Quota.ORDERS_PER_MONTH));
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "2500.00"))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("QUOTA_EXCEEDED"));
+        testTenant.limit(Quota.ORDERS_PER_MONTH, quotas.used(Quota.ORDERS_PER_MONTH) + 1);
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "2500.00")).andExpect(status().isCreated());
+    }
+
+    @Autowired
+    com.multivendor.marketplace.shared.test.TestTenant testTenant;
+    @Autowired
+    com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
+
+    // ---- helpers ------------------------------------------------------------------------------------------
+
+    String lastCoupon;
+
+    private void coupon(String code, String type, String value, String minimum) throws Exception {
+        call(post("/api/v1/admin/coupons"), adminToken, couponBody(code, type, value, minimum)).andExpect(status().isCreated());
+        lastCoupon = code;
+    }
+
+    private Map<String, Object> couponBody(String code, String type, String value, String minimum) {
+        Map<String, Object> body = new HashMap<>(Map.of("code", code, "discountType", type, "discountValue", value,
+                "startsAt", Instant.now().minusSeconds(60).toString(), "endsAt", Instant.now().plusSeconds(86400).toString(),
+                "perCustomerLimit", 1, "active", true));
+        if (minimum != null) {
+            body.put("minOrderValue", minimum);
+        }
+        return body;
+    }
+
+    @Test
+    void reportsShowSalesStoresAndAStoreBuyingFromItself() throws Exception {
+        org.mockito.Mockito.doThrow(new com.multivendor.marketplace.shared.kernel.error.BusinessException(
+                        com.multivendor.marketplace.shared.kernel.vendor.VendorAccessErrorCode.CONFLICT_OF_INTEREST))
+                .when(access).requireNotMember(handicrafts);
+        UUID address = address(vendorToken);
+        fillCart(vendorToken);
+        call(post("/api/v1/orders"), vendorToken, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "9500.00"))
+                .andExpect(status().isCreated());
+        Instant from = Instant.now().minusSeconds(3600);
+        Instant to = Instant.now().plusSeconds(3600);
+
+        call(get("/api/v1/admin/orders/reports/overview"), moderatorToken, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.awaitingStore").value(org.hamcrest.Matchers.greaterThanOrEqualTo(3)));
+        JsonNode byStore = body(call(get("/api/v1/admin/orders/reports/sales").param("from", from.toString()).param("to", to.toString())
+                .param("by", "STORE"), adminToken, null).andExpect(status().isOk()));
+        assertThat(byStore.get("data").findValuesAsString("key")).contains(handicrafts.toString(), tea.toString(), books.toString());
+        call(get("/api/v1/admin/orders/reports/sales").param("from", from.toString()).param("to", to.toString()).param("by", "CATEGORY"),
+                adminToken, null).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].units").isNumber());
+        JsonNode risks = body(call(get("/api/v1/admin/orders/reports/risks").param("from", from.toString()).param("to", to.toString()),
+                adminToken, null));
+        assertThat(risks.get("data")).anyMatch(r -> r.get("kind").asString().equals("SELF_PURCHASE")
+                && r.get("subject").asString().equals(handicrafts.toString()));
+        call(get("/api/v1/admin/orders/reports/stores").param("from", from.toString()).param("to", to.toString()), adminToken, null)
+                .andExpect(jsonPath("$.data[?(@.vendorId == '" + handicrafts + "')].selfPurchases").value(org.hamcrest.Matchers.hasItem(
+                        org.hamcrest.Matchers.greaterThanOrEqualTo(1))));
+        call(get("/api/v1/admin/orders/reports/ageing"), adminToken, null).andExpect(status().isOk());
+        call(get("/api/v1/admin/orders/reports/sales").param("from", to.toString()).param("to", from.toString()), adminToken, null)
+                .andExpect(jsonPath("$.code").value("INVALID_DATE_RANGE"));
+        call(get("/api/v1/admin/orders/reports/overview"), sitaToken, null).andExpect(status().isForbidden());
+    }
+
+    private void fillCart(String token) throws Exception {
+        for (UUID variant : List.of(bowl, teaBox, novel)) {
+            call(post("/api/v1/cart/items"), token, Map.of("variantId", variant, "quantity", 1)).andExpect(status().isOk());
+        }
+    }
+
+    private UUID address(String token) throws Exception {
+        return uuid(body(call(post("/api/v1/addresses"), token, Map.of("recipientName", "Sita Sharma", "phone", "+9779812345678",
+                "province", "Bagmati", "district", "Kathmandu", "city", "Kathmandu", "area", "Baneshwor-10", "makeDefault", true))
+                .andExpect(status().isCreated())).get("data").get("id"));
+    }
+
+    private Map<String, Object> place(UUID checkout, UUID address, String coupon, String method, String total) {
+        Map<String, Object> body = new HashMap<>(Map.of("checkoutId", checkout, "addressId", address, "paymentMethod", method,
+                "expectedTotal", total));
+        if (coupon != null) {
+            body.put("couponCode", coupon);
+        }
+        return body;
+    }
+
+    private UUID product(UUID vendor, String vendorName, String title, String price, int available) {
+        UUID variant = UUID.randomUUID();
+        products.put(variant, new VariantSnapshot(variant, UUID.randomUUID(), vendor, vendorName, "SKU-" + suffix(), title, "Standard",
+                new BigDecimal(price), "https://img.example/" + variant + ".jpg", UUID.randomUUID(), 1000, 7, true));
+        stock.put(variant, available);
+        return variant;
+    }
+
+    private List<String> shares(JsonNode preview) {
+        List<String> out = new ArrayList<>();
+        preview.get("data").get("stores").forEach(s -> s.get("lines").forEach(l -> out.add(l.get("discountShare").decimalValue().setScale(2).toPlainString())));
+        return out;
+    }
+
+    private UUID partOf(JsonNode parts, UUID vendor) {
+        for (JsonNode p : parts) {
+            if (p.get("vendorId").asString().equals(vendor.toString())) {
+                return uuid(p.get("id"));
+            }
+        }
+        throw new AssertionError("no part for " + vendor);
+    }
+
+    private long stockReleased(String reference) {
+        return jdbc.sql("select count(*) from outbox_events where event_type = 'order.stock-released' and payload ->> 'reference' = :ref")
+                .param("ref", reference).query(Long.class).single();
+    }
+
+    private long events(String type, UUID orderId) {
+        return jdbc.sql("select count(*) from outbox_events where event_type = :type and aggregate_id = :id")
+                .param("type", type).param("id", orderId.toString()).query(Long.class).single();
+    }
+
+    private static String sale(UUID vendor, UUID part) {
+        return "/api/v1/sales/vendors/" + vendor + "/orders/" + part;
+    }
+
+    @Test
+    void eachMarketplaceHasItsOwnOrderRulesAndItsDeadlinesRunAsJobs() throws Exception {
+        // The super-admin gave this marketplace a Rs 150 delivery charge and two hours to pay.
+        testTenant.setting(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_DELIVERY_CHARGE, "150")
+                .setting(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_PAYMENT_WINDOW, "PT2H");
+        UUID address = address(ramToken);
+        call(post("/api/v1/cart/items"), ramToken, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
+        JsonNode order = body(call(post("/api/v1/orders"), ramToken, place(UUID.randomUUID(), address, null, "KHALTI", "2150.00"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.deliveryCharge").value(150.00)));
+        UUID orderId = uuid(order.get("data").get("id"));
+        java.time.Instant due = java.time.Instant.parse(order.get("data").get("paymentDueAt").asString());
+        assertThat(java.time.Duration.between(java.time.Instant.now(), due)).isBetween(java.time.Duration.ofMinutes(115), java.time.Duration.ofMinutes(121));
+        // A later change does not move a deadline already given.
+        testTenant.setting(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_PAYMENT_WINDOW, "PT15M");
+        call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.paymentDueAt").value(order.get("data").get("paymentDueAt").asString()));
+        jdbc.sql("update customer_orders set payment_due_at = now() - interval '1 minute' where id = :id").param("id", orderId).update();
+
+        String scheduler = OrderTestSupport.serviceToken("scheduler-service", "internal jobs.run");
+        String job = "/internal/v1/jobs/order.payment-deadlines";
+        Map<String, Object> run = Map.of("runId", UUID.randomUUID(), "trigger", "SCHEDULED", "maxSeconds", 30, "maxItems", 100);
+        call(get("/internal/v1/jobs"), scheduler, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].key").value(org.hamcrest.Matchers.hasItems("order.payment-deadlines", "order.acceptance-deadlines")));
+        // Only scheduler-service (scope jobs.run) may start jobs.
+        call(post(job + "/runs"), ramToken, run).andExpect(status().isForbidden());
+        call(post(job + "/runs"), OrderTestSupport.serviceToken("payment-service", "internal"), run).andExpect(status().isForbidden());
+
+        // Paused by the super-admin: skipped, not failed, and the order is untouched.
+        call(put(job + "/pause"), scheduler, Map.of("paused", true, "reason", "Payment provider outage"))
+                .andExpect(status().isOk());
+        call(post(job + "/runs"), scheduler, run).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("SKIPPED")).andExpect(jsonPath("$.data.note").value("Paused: Payment provider outage"));
+        call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.status").value("PLACED"));
+
+        // Another run still holds the lease (another instance, or a run that has not finished): skipped.
+        call(put(job + "/pause"), scheduler, Map.of("paused", false));
+        jdbc.sql("update job_state set locked_until = now() + interval '1 minute', run_id = :r where job_key = 'order.payment-deadlines'")
+                .param("r", UUID.randomUUID()).update();
+        call(post(job + "/runs"), scheduler, run).andExpect(jsonPath("$.data.outcome").value("SKIPPED"))
+                .andExpect(jsonPath("$.data.note").value("Already running."));
+        // A crashed run's lease simply expires.
+        jdbc.sql("update job_state set locked_until = now() - interval '1 second' where job_key = 'order.payment-deadlines'").update();
+        call(post(job + "/runs"), scheduler, Map.of("runId", UUID.randomUUID(), "trigger", "SCHEDULED", "maxSeconds", 30, "maxItems", 100,
+                "nextExpectedAt", java.time.Instant.now().plusSeconds(60).toString()))
+                .andExpect(jsonPath("$.data.outcome").value("SUCCEEDED")).andExpect(jsonPath("$.data.processed").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+        call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.status").value("CANCELLED"));
+        Map<String, Object> state = jdbc.sql("select last_outcome, last_trigger, locked_until, next_expected_at from job_state where job_key = 'order.payment-deadlines'")
+                .query().singleRow();
+        assertThat(state.get("last_outcome")).isEqualTo("SUCCEEDED");
+        assertThat(state.get("locked_until")).isNull();
+        assertThat(state.get("next_expected_at")).isNotNull();
+
+        // Unknown jobs are skipped, not errors (an old scheduler talking to a newer service, or the reverse).
+        call(post("/internal/v1/jobs/order.no-such-job/runs"), scheduler, run).andExpect(jsonPath("$.data.outcome").value("SKIPPED"));
+        // Deadlines still run while the marketplace is suspended (stock goes back); not once it is terminated.
+        testTenant.status(com.multivendor.marketplace.shared.test.TestTenant.ID, com.multivendor.marketplace.shared.kernel.tenant.TenantStatus.TERMINATED);
+        assertThat(jobs.execute("order.payment-deadlines", new com.multivendor.marketplace.shared.persistence.job.JobRun(UUID.randomUUID(),
+                com.multivendor.marketplace.shared.persistence.job.JobRun.Trigger.MANUAL, java.time.Instant.now().plusSeconds(10), 10), null).outcome())
+                .isEqualTo(com.multivendor.marketplace.shared.persistence.job.JobResult.Outcome.SKIPPED);
+        testTenant.status(com.multivendor.marketplace.shared.test.TestTenant.ID, com.multivendor.marketplace.shared.kernel.tenant.TenantStatus.SUSPENDED);
+        assertThat(jobs.execute("order.payment-deadlines", new com.multivendor.marketplace.shared.persistence.job.JobRun(UUID.randomUUID(),
+                com.multivendor.marketplace.shared.persistence.job.JobRun.Trigger.MANUAL, java.time.Instant.now().plusSeconds(10), 10), null).outcome())
+                .isEqualTo(com.multivendor.marketplace.shared.persistence.job.JobResult.Outcome.SUCCEEDED);
+        testTenant.reset();
+    }
+
+    @Autowired
+    com.multivendor.marketplace.shared.persistence.job.JobExecutor jobs;
+
+    private ResultActions call(MockHttpServletRequestBuilder request, String token, Object body) throws Exception {
+        request.header("Authorization", "Bearer " + token);
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+        }
+        return mvc.perform(request);
+    }
+
+    private JsonNode body(ResultActions result) throws Exception {
+        return json.readTree(result.andReturn().getResponse().getContentAsString());
+    }
+
+    private static UUID uuid(JsonNode node) {
+        return UUID.fromString(node.asString());
+    }
+
+    private static String suffix() {
+        return UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+    }
+}

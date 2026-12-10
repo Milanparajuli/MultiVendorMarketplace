@@ -1,0 +1,111 @@
+package com.multivendor.marketplace.order.address;
+
+import com.multivendor.marketplace.shared.persistence.BaseEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
+
+import java.util.UUID;
+
+/** A saved delivery address. Orders copy it, so changing it never changes a placed order (guide 6.2). */
+@Entity
+@Table(name = "addresses")
+public class Address extends BaseEntity {
+
+    @Column(name = "customer_id", nullable = false, updatable = false)
+    private UUID customerId;
+
+    @Column(name = "label", length = 40)
+    private String label;
+
+    @Column(name = "recipient_name", nullable = false, length = 120)
+    private String recipientName;
+
+    @Column(name = "phone", nullable = false, length = 16)
+    private String phone;
+
+    @Column(name = "province", nullable = false, length = 40)
+    private String province;
+
+    @Column(name = "district", nullable = false, length = 60)
+    private String district;
+
+    @Column(name = "city", nullable = false, length = 80)
+    private String city;
+
+    @Column(name = "area", nullable = false, length = 200)
+    private String area;
+
+    @Column(name = "landmark", length = 200)
+    private String landmark;
+
+    @Column(name = "is_default", nullable = false)
+    private boolean defaultAddress;
+
+    protected Address() {
+    }
+
+    public Address(UUID customerId, Details details) {
+        this.customerId = customerId;
+        update(details);
+    }
+
+    public void update(Details d) {
+        this.label = d.label();
+        this.recipientName = d.recipientName();
+        this.phone = d.phone();
+        this.province = d.province();
+        this.district = d.district();
+        this.city = d.city();
+        this.area = d.area();
+        this.landmark = d.landmark();
+    }
+
+    void setDefault(boolean value) {
+        this.defaultAddress = value;
+    }
+
+    public UUID getCustomerId() {
+        return customerId;
+    }
+
+    public String getLabel() {
+        return label;
+    }
+
+    public String getRecipientName() {
+        return recipientName;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public String getProvince() {
+        return province;
+    }
+
+    public String getDistrict() {
+        return district;
+    }
+
+    public String getCity() {
+        return city;
+    }
+
+    public String getArea() {
+        return area;
+    }
+
+    public String getLandmark() {
+        return landmark;
+    }
+
+    public boolean isDefaultAddress() {
+        return defaultAddress;
+    }
+
+    public record Details(String label, String recipientName, String phone, String province, String district, String city,
+                          String area, String landmark) {
+    }
+}

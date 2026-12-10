@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.multivendor.marketplace.catalog.query.ProductQueryMapper">
+
+    <!-- Visible to customers: approved product of a vendor whose newest known status is ACTIVE. -->
+    <sql id="publicVisible">
+        p.status = 'ACTIVE' and vs.status = 'ACTIVE'
+    </sql>
+
+    <!-- Average of visible reviews to one decimal, or null before the first one. -->
+    <sql id="rating">
+        p.rating_count, case when p.rating_count &gt; 0 then round(p.rating_sum::numeric / p.rating_count, 1) end as rating_average
+    </sql>
+
+    <!-- In stock: any active variant in stock, or for a simple product its own flag. -->
+    <sql id="inStock">
+        (case when p.has_variants
+              then exists (select 1 from product_variants v where v.product_id = p.id and v.active and v.in_stock)
+              else p.in_stock end)
+    </sql>
+
+    <sql id="firstImage">
+        (select i.url from product_images i where i.product_id = p.id order by i.position limit 1)
+    </sql>
+
+    <select id="browse" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$ProductCardRow">
+        select p.id, p.slug, p.title, p.min_price, p.max_price, <include refid="firstImage"/> as image_url,
+               <include refid="inStock"/> as in_stock,
+               p.vendor_id, vs.slug as vendor_slug, vs.display_name as vendor_name, p.category_id, p.published_at,
+               <include refid="rating"/>
+        from products p
+        join vendor_states vs on vs.vendor_id = p.vendor_id
+        <where>
+            <include refid="publicVisible"/>
+            <if test="f.pattern != null">and lower(p.title) like lower(#{f.pattern}) escape '\'</if>
+            <if test="f.vendorId != null">and p.vendor_id = #{f.vendorId}</if>
+            <if test="f.brandId != null">and p.brand_id = #{f.brandId}</if>
+            <if test="f.minPrice != null">and p.min_price &gt;= #{f.minPrice}</if>
+            <if test="f.maxPrice != null">and p.min_price &lt;= #{f.maxPrice}</if>
+            <if test="f.inStockOnly">
+                and <include refid="inStock"/>
+            </if>
+            <if test="f.categoryId != null">
+                and p.category_id in (
+                    select c.id from categories c, categories root
+                    where root.id = #{f.categoryId} and (c.path = root.path or c.path like root.path || '/%'))
+            </if>
+            <choose>
+                <when test="sort == 'price_asc' and afterId != null">
+                    and (p.min_price, p.id) &gt; (#{afterPrice}, #{afterId})
+                </when>
+                <when test="sort == 'price_desc' and afterId != null">
+                    and (p.min_price, p.id) &lt; (#{afterPrice}, #{afterId})
+                </when>
+                <when test="sort == 'newest' and afterId != null">
+                    and (p.published_at, p.id) &lt; (#{afterAt}, #{afterId})
+                </when>
+            </choose>
+        </where>
+        order by
+        <choose>
+            <when test="sort == 'price_asc'">p.min_price asc, p.id asc</when>
+            <when test="sort == 'price_desc'">p.min_price desc, p.id desc</when>
+            <otherwise>p.published_at desc, p.id desc</otherwise>
+        </choose>
+        limit #{limit}
+    </select>
+
+    <select id="findPublicProduct" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$PublicProductRow">
+        select p.id, p.slug, p.title, p.description, p.min_price, p.max_price, p.vendor_id, vs.slug as vendor_slug,
+               vs.display_name as vendor_name, p.category_id, c.name as category_name, c.path as category_path,
+               p.published_at, <include refid="rating"/>, p.has_variants, p.sku, p.in_stock,
+               p.brand_id, b.slug as brand_slug, b.name as brand_name
+        from products p
+        join vendor_states vs on vs.vendor_id = p.vendor_id
+        join categories c on c.id = p.category_id
+        left join brands b on b.id = p.brand_id and b.active
+        where p.slug = #{slug} and <include refid="publicVisible"/>
+    </select>
+
+    <!-- A customer's wishlist, newest first; only products still in the shop window. -->
+    <select id="wishlist" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$ProductCardRow">
+        select p.id, p.slug, p.title, p.min_price, p.max_price, <include refid="firstImage"/> as image_url,
+               <include refid="inStock"/> as in_stock,
+               p.vendor_id, vs.slug as vendor_slug, vs.display_name as vendor_name, p.category_id, p.published_at,
+               <include refid="rating"/>
+        from wishlist_items w
+        join products p on p.id = w.product_id
+        join vendor_states vs on vs.vendor_id = p.vendor_id
+        where w.customer_id = #{customerId} and <include refid="publicVisible"/>
+        order by w.added_at desc, p.id
+    </select>
+
+    <select id="findPublicVariants" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$PublicVariantRow">
+        select v.id, v.sku, v.name, v.price, v.in_stock
+        from product_variants v
+        where v.product_id = #{productId} and v.active
+        order by v.price, v.created_at
+    </select>
+
+    <select id="findImages" resultType="string">
+        select url from product_images where product_id = #{productId} order by position
+    </select>
+
+    <select id="findSpecifications" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$SpecificationRow">
+        select name, value from product_specifications where product_id = #{productId} order by position
+    </select>
+
+    <sql id="backOfficeFilters">
+        <where>
+            <if test="f.vendorId != null">p.vendor_id = #{f.vendorId}</if>
+            <if test="f.status != null">and p.status = #{f.status}</if>
+            <if test="f.pattern != null">and lower(p.title) like lower(#{f.pattern}) escape '\'</if>
+        </where>
+    </sql>
+
+    <select id="searchProducts" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$ProductSummaryRow">
+        select p.id, p.vendor_id, p.slug, p.title, p.status, p.min_price, p.max_price,
+               (select count(*) from product_variants v where v.product_id = p.id)::int as variant_count,
+               <include refid="firstImage"/> as image_url, p.submitted_at, p.updated_at, p.has_variants
+        from products p
+        <include refid="backOfficeFilters"/>
+        order by
+        <choose>
+            <when test="page.sortProperty == 'title'">p.title</when>
+            <when test="page.sortProperty == 'submittedAt'">p.submitted_at</when>
+            <otherwise>p.updated_at</otherwise>
+        </choose>
+        <choose>
+            <when test="page.descending">desc nulls last</when>
+            <otherwise>asc nulls last</otherwise>
+        </choose>, p.id
+        limit #{page.limit} offset #{page.offset}
+    </select>
+
+    <select id="countProducts" resultType="long">
+        select count(*) from products p
+        <include refid="backOfficeFilters"/>
+    </select>
+
+    <select id="findVariantSnapshots" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$VariantSnapshotRow">
+        with items as (
+            select v.id, v.product_id, v.sku, v.name, v.price, v.active from product_variants v
+            where v.id in <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            union all
+            select p.id, p.id, p.sku, '', p.price, true from products p
+            where not p.has_variants and p.id in <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        )
+        select v.id as variant_id, v.product_id, p.vendor_id, vs.display_name as vendor_name, v.sku, p.title as product_title,
+               v.name as variant_name,
+               v.price, <include refid="firstImage"/> as image_url, p.category_id,
+               coalesce(r.rate_bps, c.commission_rate_bps) as commission_rate_bps,
+               c.return_window_days,
+               (p.status = 'ACTIVE' and v.active and coalesce(vs.status = 'ACTIVE', false)) as sellable
+        from items v
+        join products p on p.id = v.product_id
+        join categories c on c.id = p.category_id
+        left join vendor_states vs on vs.vendor_id = p.vendor_id
+        <!-- Commission: the most specific rule in force (store and category, store, category, marketplace), else the
+             category's rate. CommissionQueryMapper.findStoreRates shows stores the same choice. -->
+        left join lateral (
+            select r.rate_bps from commission_rules r
+            where r.starts_at &lt;= #{now} and (r.ends_at is null or r.ends_at &gt; #{now})
+              and (r.vendor_id = p.vendor_id or r.vendor_id is null)
+              and (r.category_id = p.category_id or r.category_id is null)
+            order by (r.vendor_id is not null) desc, (r.category_id is not null) desc, r.starts_at desc
+            limit 1
+        ) r on true
+    </select>
+</mapper>

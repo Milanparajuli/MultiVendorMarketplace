@@ -1,0 +1,133 @@
+package com.multivendor.marketplace.order.coupon;
+
+import com.multivendor.marketplace.shared.persistence.AuditTrail;
+import com.multivendor.marketplace.shared.kernel.error.BusinessException;
+import com.multivendor.marketplace.order.OrderErrorCode;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+/** Coupon administration, validation at checkout, and redemption with its limits. */
+@Service
+@RequiredArgsConstructor
+public class CouponService {
+
+    private final CouponRepository coupons;
+    private final JdbcClient jdbc;
+    private final AuditTrail audit;
+    private final Clock clock;
+
+    public static String normalize(String code) {
+        return code == null ? null : code.strip().toUpperCase(Locale.ROOT);
+    }
+
+    @Transactional
+    public Coupon create(String code, Coupon.Terms terms) {
+        String normalized = normalize(code);
+        validateTerms(terms);
+        if (coupons.existsByCode(normalized)) {
+            throw new BusinessException(OrderErrorCode.COUPON_CODE_TAKEN);
+        }
+        Coupon coupon = coupons.save(new Coupon(normalized, terms));
+        audit.record("COUPON_CREATED", "COUPON", coupon.getId(), Map.of("code", normalized));
+        return coupon;
+    }
+
+    @Transactional
+    public Coupon update(UUID id, Coupon.Terms terms) {
+        validateTerms(terms);
+        Coupon coupon = coupons.findById(id).orElseThrow(() -> new BusinessException(OrderErrorCode.COUPON_NOT_FOUND));
+        coupon.update(terms);
+        audit.record("COUPON_UPDATED", "COUPON", id, Map.of("active", terms.active()));
+        return coupon;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Coupon> list() {
+        return coupons.findAllByOrderByCreatedAtDesc();
+    }
+
+    /**
+     * Checks a coupon for a customer and subtotal without changing anything (preview, and before stock is held).
+     *
+     * @return the discount in whole rupees
+     */
+    @Transactional(readOnly = true)
+    public Applied check(String code, UUID customerId, BigDecimal subtotal) {
+        Coupon coupon = coupons.findByCode(normalize(code)).orElseThrow(() -> new BusinessException(OrderErrorCode.COUPON_NOT_FOUND));
+        verify(coupon, customerId, subtotal);
+        return new Applied(coupon.getId(), coupon.getCode(), coupon.discountFor(subtotal));
+    }
+
+    /** Re-checks under a row lock and records the use. Runs inside the order's transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void redeem(UUID couponId, UUID customerId, UUID orderId, BigDecimal subtotal, BigDecimal discount) {
+        Coupon coupon = coupons.lockById(couponId).orElseThrow(() -> new BusinessException(OrderErrorCode.COUPON_NOT_FOUND));
+        verify(coupon, customerId, subtotal);
+        if (coupon.discountFor(subtotal).compareTo(discount) != 0) {
+            throw new BusinessException(OrderErrorCode.PRICE_CHANGED);
+        }
+        coupon.redeemed();
+        jdbc.sql("""
+                        insert into coupon_redemptions (coupon_id, customer_order_id, customer_id, amount, redeemed_at)
+                        values (:coupon, :order, :customer, :amount, :now)
+                        """)
+                .param("coupon", couponId).param("order", orderId).param("customer", customerId).param("amount", discount)
+                .param("now", Timestamp.from(clock.instant()))
+                .update();
+    }
+
+    /** The whole order was cancelled: the customer may use the coupon again. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void release(UUID couponId, UUID orderId) {
+        int removed = jdbc.sql("delete from coupon_redemptions where coupon_id = :coupon and customer_order_id = :order")
+                .param("coupon", couponId).param("order", orderId).update();
+        if (removed > 0) {
+            coupons.lockById(couponId).ifPresent(Coupon::unredeemed);
+        }
+    }
+
+    private void verify(Coupon coupon, UUID customerId, BigDecimal subtotal) {
+        Instant now = clock.instant();
+        if (!coupon.isUsableAt(now)) {
+            throw new BusinessException(OrderErrorCode.COUPON_NOT_ACTIVE);
+        }
+        if (subtotal.compareTo(coupon.getMinOrderValue()) < 0) {
+            throw new BusinessException(OrderErrorCode.COUPON_MINIMUM_NOT_MET);
+        }
+        if (coupon.isExhausted()) {
+            throw new BusinessException(OrderErrorCode.COUPON_USAGE_LIMIT_REACHED);
+        }
+        long used = jdbc.sql("select count(*) from coupon_redemptions where coupon_id = :coupon and customer_id = :customer")
+                .param("coupon", coupon.getId()).param("customer", customerId).query(Long.class).single();
+        if (used >= coupon.getPerCustomerLimit()) {
+            throw new BusinessException(OrderErrorCode.COUPON_ALREADY_USED);
+        }
+    }
+
+    private static void validateTerms(Coupon.Terms t) {
+        if (!t.endsAt().isAfter(t.startsAt())) {
+            throw BusinessException.invalidField("endsAt", "After", "must be after startsAt");
+        }
+        if (t.discountType() == DiscountType.PERCENT && t.discountValue().compareTo(BigDecimal.valueOf(10_000)) > 0) {
+            throw BusinessException.invalidField("discountValue", "Max", "must be at most 10000 basis points (100%)");
+        }
+        if (t.discountType() == DiscountType.FIXED && t.discountValue().stripTrailingZeros().scale() > 0) {
+            throw BusinessException.invalidField("discountValue", "WholeRupees", "must be a whole number of rupees");
+        }
+    }
+
+    public record Applied(UUID couponId, String code, BigDecimal discount) {
+    }
+}
