@@ -8,6 +8,7 @@ import com.multivendor.marketplace.transfer.TransferErrorCode;
 import com.multivendor.marketplace.transfer.client.InventoryClient;
 import com.multivendor.marketplace.transfer.transfer.Transfer.Arrival;
 import com.multivendor.marketplace.transfer.transfer.Transfer.Route;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -17,6 +18,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -52,18 +54,32 @@ public class TransferService {
         this.tx = new TransactionTemplate(transactionManager);
     }
 
-    public Transfer create(UUID vendorId, Draft draft) {
+    /**
+     * Drafts a transfer. requestId identifies this create action: the same id again (double click, retry, two requests
+     * at once) returns the transfer it created, never a second one.
+     */
+    public Created create(UUID vendorId, UUID requestId, Draft draft) {
         UUID actor = access.require(vendorId, PERMISSION);
+        Optional<Transfer> existing = tx.execute(status -> transfers.findByVendorIdAndRequestId(vendorId, requestId));
+        if (existing.isPresent()) {
+            return new Created(existing.get(), false);
+        }
         Prepared prepared = prepare(vendorId, draft);
-        return tx.execute(status -> {
-            Transfer transfer = new Transfer(vendorId, "TR-%06d".formatted(transfers.nextNumber()), prepared.route(), draft.note(),
-                    actor, prepared.lines());
-            transfers.saveAndFlush(transfer);
-            history.record(transfer, null, actor, null);
-            audit.record("TRANSFER_CREATED", "TRANSFER", transfer.getId(), Map.of("number", transfer.getNumber(),
-                    "lines", prepared.lines().size()));
-            return transfer;
-        });
+        try {
+            return new Created(tx.execute(status -> {
+                Transfer transfer = new Transfer(vendorId, requestId, "TR-%06d".formatted(transfers.nextNumber()), prepared.route(),
+                        draft.note(), actor, prepared.lines());
+                transfers.saveAndFlush(transfer);
+                history.record(transfer, null, actor, null);
+                audit.record("TRANSFER_CREATED", "TRANSFER", transfer.getId(), Map.of("number", transfer.getNumber(),
+                        "lines", prepared.lines().size()));
+                return transfer;
+            }), true);
+        } catch (DataIntegrityViolationException race) {
+            // The same request committed first in parallel: answer with its transfer.
+            return tx.execute(status -> transfers.findByVendorIdAndRequestId(vendorId, requestId)
+                    .map(t -> new Created(t, false)).orElseThrow(() -> race));
+        }
     }
 
     /** Replaces the warehouses, note and lines of a draft. */
@@ -234,6 +250,10 @@ public class TransferService {
     private Transfer own(UUID vendorId, UUID transferId) {
         return transfers.findByIdAndVendorId(transferId, vendorId)
                 .orElseThrow(() -> new BusinessException(TransferErrorCode.TRANSFER_NOT_FOUND));
+    }
+
+    /** created: false when the same requestId had already created it. */
+    public record Created(Transfer transfer, boolean created) {
     }
 
     public record DraftLine(UUID variantId, int quantity) {

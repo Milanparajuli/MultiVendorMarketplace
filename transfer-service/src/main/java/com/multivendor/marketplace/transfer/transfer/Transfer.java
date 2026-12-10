@@ -63,6 +63,9 @@ public class Transfer extends BaseEntity {
     @Column(name = "created_by", nullable = false, updatable = false)
     private UUID createdBy;
 
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
+
     @Column(name = "dispatched_at")
     private Instant dispatchedAt;
 
@@ -95,8 +98,9 @@ public class Transfer extends BaseEntity {
     protected Transfer() {
     }
 
-    public Transfer(UUID vendorId, String number, Route route, String note, UUID createdBy, List<TransferLine> lines) {
+    public Transfer(UUID vendorId, UUID requestId, String number, Route route, String note, UUID createdBy, List<TransferLine> lines) {
         this.vendorId = vendorId;
+        this.requestId = requestId;
         this.number = number;
         this.createdBy = createdBy;
         setDraft(route, note, lines);

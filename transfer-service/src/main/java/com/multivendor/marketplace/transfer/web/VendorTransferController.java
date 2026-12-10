@@ -11,6 +11,7 @@ import com.multivendor.marketplace.transfer.transfer.Transfer;
 import com.multivendor.marketplace.transfer.transfer.TransferService;
 import com.multivendor.marketplace.transfer.transfer.TransferStatus;
 import com.multivendor.marketplace.transfer.web.dto.TransferDtos.CancelRequest;
+import com.multivendor.marketplace.transfer.web.dto.TransferDtos.CreateTransferRequest;
 import com.multivendor.marketplace.transfer.web.dto.TransferDtos.ReceiveRequest;
 import com.multivendor.marketplace.transfer.web.dto.TransferDtos.TransferRequest;
 import com.multivendor.marketplace.transfer.web.dto.TransferDtos.TransferResponse;
@@ -64,11 +65,15 @@ public class VendorTransferController {
         return ApiResponse.ok(queries.search(vendorId, status, warehouseId, q, QueryPage.of(pageable)), "Transfers loaded.");
     }
 
-    /** Prepare a draft transfer between two of the store's open warehouses; no stock moves yet. Needs MANAGE_INVENTORY. */
+    /**
+     * Prepare a draft transfer between two of the store's open warehouses; no stock moves yet. Idempotent on requestId:
+     * sending the same one again answers 200 with the transfer it created. Needs MANAGE_INVENTORY.
+     */
     @PostMapping
-    public ResponseEntity<ApiResponse<TransferResponse>> create(@PathVariable UUID vendorId, @Valid @RequestBody TransferRequest body) {
-        Transfer transfer = transfers.create(vendorId, body.toDraft());
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(response(transfer), "Transfer drafted."));
+    public ResponseEntity<ApiResponse<TransferResponse>> create(@PathVariable UUID vendorId, @Valid @RequestBody CreateTransferRequest body) {
+        TransferService.Created result = transfers.create(vendorId, body.requestId(), body.transfer().toDraft());
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(ApiResponse.ok(response(result.transfer()), result.created() ? "Transfer drafted." : "Transfer already drafted."));
     }
 
     /** One transfer with its lines and status history. Needs MANAGE_INVENTORY. */

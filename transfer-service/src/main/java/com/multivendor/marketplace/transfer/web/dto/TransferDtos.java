@@ -30,6 +30,13 @@ public final class TransferDtos {
     public record LineRequest(@NotNull UUID variantId, @Min(1) @Max(MAX_QUANTITY) int quantity) {
     }
 
+    /**
+     * A new draft. requestId: a new random UUID per create action, the same one when retrying it; a repeat returns
+     * the transfer already created.
+     */
+    public record CreateTransferRequest(@NotNull UUID requestId, @NotNull @Valid TransferRequest transfer) {
+    }
+
     /** A draft: two different warehouses of the store and up to 100 variants, each once. */
     public record TransferRequest(@NotNull UUID fromWarehouseId, @NotNull UUID toWarehouseId,
                                   @Size(max = 500) @Pattern(regexp = SAFE_TEXT) String note,

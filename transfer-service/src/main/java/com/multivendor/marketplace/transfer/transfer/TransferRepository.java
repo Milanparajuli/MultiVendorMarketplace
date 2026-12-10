@@ -11,6 +11,8 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
     /** A store's transfer; another store's is simply absent. */
     Optional<Transfer> findByIdAndVendorId(UUID id, UUID vendorId);
 
+    Optional<Transfer> findByVendorIdAndRequestId(UUID vendorId, UUID requestId);
+
     @Query(value = "select nextval('transfer_number_seq')", nativeQuery = true)
     long nextNumber();
 }

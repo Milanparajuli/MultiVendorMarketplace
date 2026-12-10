@@ -167,13 +167,16 @@ class TransferFlowIntegrationTest {
     @Test
     void draftsAreValidatedAndOnlyDraftsCanBeCancelled() throws Exception {
         draft(Map.of()).andExpect(status().isBadRequest());
-        call(post(base()), body(main, main, Map.of(mug, 1))).andExpect(jsonPath("$.code").value("SAME_WAREHOUSE"));
-        call(post(base()), Map.of("fromWarehouseId", main, "toWarehouseId", pokhara,
-                "lines", List.of(Map.of("variantId", mug, "quantity", 1), Map.of("variantId", mug, "quantity", 2))))
+        call(post(base()), create(body(main, main, Map.of(mug, 1)))).andExpect(jsonPath("$.code").value("SAME_WAREHOUSE"));
+        call(post(base()), create(Map.of("fromWarehouseId", main, "toWarehouseId", pokhara,
+                "lines", List.of(Map.of("variantId", mug, "quantity", 1), Map.of("variantId", mug, "quantity", 2)))))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("lines[1].variantId"));
         draft(Map.of(mug, 0)).andExpect(status().isBadRequest());
-        call(post(base()), Map.of("fromWarehouseId", main, "toWarehouseId", pokhara, "note", "<script>",
-                "lines", List.of(Map.of("variantId", mug, "quantity", 1)))).andExpect(status().isBadRequest());
+        call(post(base()), create(Map.of("fromWarehouseId", main, "toWarehouseId", pokhara, "note", "<script>",
+                "lines", List.of(Map.of("variantId", mug, "quantity", 1))))).andExpect(status().isBadRequest());
+        // No requestId: a create cannot be told apart from its retry, so it is refused.
+        call(post(base()), Map.of("transfer", body(main, pokhara, Map.of(mug, 1)))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("requestId"));
         // inventory's refusal (e.g. a closed warehouse) reaches the user as it is.
         willThrow(new BusinessException(new SimpleErrorCode("WAREHOUSE_INACTIVE", HttpStatus.UNPROCESSABLE_CONTENT, "Closed."),
                 "Closed.", List.of())).given(inventory).check(any());
@@ -242,6 +245,36 @@ class TransferFlowIntegrationTest {
         }
     }
 
+    @Test
+    void theSameCreateSentTwiceOrAtOnceMakesOneTransfer() throws Exception {
+        Map<String, Object> request = Map.of("requestId", UUID.randomUUID(), "transfer", body(main, pokhara, Map.of(mug, 2)));
+        String first = call(post(base()), request).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        call(post(base()), request).andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(id(first).toString()));
+
+        // A double click: eight identical requests at the same moment.
+        Map<String, Object> clicked = Map.of("requestId", UUID.randomUUID(), "transfer", body(main, pokhara, Map.of(cap, 1)));
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<String>> results = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            results.add(pool.submit(() -> {
+                start.await();
+                var response = call(post(base()), clicked).andReturn().getResponse();
+                assertThat(response.getStatus()).isIn(200, 201);
+                return id(response.getContentAsString()).toString();
+            }));
+        }
+        start.countDown();
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (Future<String> f : results) {
+            ids.add(f.get());
+        }
+        pool.shutdown();
+        assertThat(ids).hasSize(1);
+        assertThat(jdbc.sql("select count(*) from transfers where request_id = :r").param("r", clicked.get("requestId"))
+                .query(Long.class).single()).isEqualTo(1);
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private String base() {
@@ -253,11 +286,16 @@ class TransferFlowIntegrationTest {
     }
 
     private ResultActions draft(Map<UUID, Integer> lines) throws Exception {
-        return call(post(base()), body(main, pokhara, lines));
+        return call(post(base()), create(body(main, pokhara, lines)));
     }
 
     private UUID draftId(Map<UUID, Integer> lines) throws Exception {
         return id(draft(lines).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    }
+
+    /** A create request with a new requestId. */
+    private static Map<String, Object> create(Map<String, Object> transfer) {
+        return Map.of("requestId", UUID.randomUUID(), "transfer", transfer);
     }
 
     private Map<String, Object> body(UUID from, UUID to, Map<UUID, Integer> lines) {
