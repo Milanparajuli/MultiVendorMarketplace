@@ -153,6 +153,77 @@ class WarehouseTransferIntegrationTest {
         assertThat(jdbc.sql("select count(*) from stock_movements where reference = :r").param("r", ref).query(Long.class).single()).isEqualTo(1);
     }
 
+    @Test
+    void aTransferAndACustomerReachingForTheLastUnitAtOnceCannotBothGetIt() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            UUID lamp = newVariant("TR-LAMP-" + round);
+            restock(lamp, 1);
+            String transfer = "TR-LAST-" + lamp.toString().substring(0, 8);
+            String order = "HB-LAST-" + lamp.toString().substring(0, 8);
+            CountDownLatch start = new CountDownLatch(1);
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            Future<Integer> sent = pool.submit(() -> {
+                start.await();
+                return dispatch(transfer, Map.of(lamp, 1)).andReturn().getResponse().getStatus();
+            });
+            Future<Integer> bought = pool.submit(() -> {
+                start.await();
+                return call(post("/internal/v1/reservations"), InventoryTestSupport.serviceToken("order-service", "internal inventory.reserve"),
+                        Map.of("reference", order, "lines", List.of(Map.of("variantId", lamp, "quantity", 1)))).andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            int sentStatus = sent.get();
+            int boughtStatus = bought.get();
+            pool.shutdown();
+            // Exactly one wins; the other is told there is nothing left (409), and the numbers stay consistent.
+            assertThat(List.of(sentStatus, boughtStatus)).containsExactlyInAnyOrder(sentStatus == 200 ? 200 : 409, sentStatus == 200 ? 409 : 201);
+            if (sentStatus == 200) {
+                levels(lamp, 0, 0);
+            } else {
+                call(get(items() + "/" + lamp), ownerToken, null).andExpect(jsonPath("$.data.physical").value(1))
+                        .andExpect(jsonPath("$.data.reserved").value(1)).andExpect(jsonPath("$.data.available").value(0));
+            }
+            assertWarehousesAddUp(lamp);
+        }
+    }
+
+    @Test
+    void twoTransfersForTheSameUnitsAtOnceSendThemOnlyOnce() throws Exception {
+        UUID vase = newVariant("TR-VASE");
+        restock(vase, 3);
+        int transfers = 6;
+        ExecutorService pool = Executors.newFixedThreadPool(transfers);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Integer>> results = new ArrayList<>();
+        for (int i = 0; i < transfers; i++) {
+            String ref = "TR-VASE-" + i + "-" + vase.toString().substring(0, 8);
+            results.add(pool.submit(() -> {
+                start.await();
+                return dispatch(ref, Map.of(vase, 2)).andReturn().getResponse().getStatus();
+            }));
+        }
+        start.countDown();
+        List<Integer> statuses = new ArrayList<>();
+        for (Future<Integer> f : results) {
+            statuses.add(f.get());
+        }
+        pool.shutdown();
+        // 3 units, 2 per transfer: only one transfer can go; the others are refused and nothing goes negative.
+        assertThat(statuses.stream().filter(s -> s == 200).count()).isEqualTo(1);
+        assertThat(statuses.stream().filter(s -> s == 409).count()).isEqualTo(transfers - 1);
+        levels(vase, 1, 1);
+        assertWarehousesAddUp(vase);
+    }
+
+    /** The per-warehouse units always add up to the variant's totals. */
+    private void assertWarehousesAddUp(UUID variant) {
+        var totals = jdbc.sql("select physical, damaged from stock_items where variant_id = :v").param("v", variant)
+                .query((rs, n) -> List.of(rs.getInt(1), rs.getInt(2))).single();
+        var inWarehouses = jdbc.sql("select coalesce(sum(physical), 0), coalesce(sum(damaged), 0) from warehouse_stock where variant_id = :v")
+                .param("v", variant).query((rs, n) -> List.of(rs.getInt(1), rs.getInt(2))).single();
+        assertThat(inWarehouses).isEqualTo(totals);
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private ResultActions dispatch(String reference, Map<UUID, Integer> lines) throws Exception {
