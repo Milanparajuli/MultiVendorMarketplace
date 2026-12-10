@@ -35,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Everything is checked first and every problem is reported with its line; nothing is written unless the whole
  * file is clean (a dry run only checks). The products are created as drafts (or sent for review), each exactly as if
- * typed in, in one transaction. Opening stock ({@code MAIN:20|DEPOT:5}, or a bare number for the main warehouse) goes
+ * typed in, in one transaction. Opening stock ({@code MAIN:20|Pokhara shop:5}: each warehouse by the code or name the store gave it; a bare number is the main warehouse) goes
  * to inventory as one event, applied there as RESTOCK movements.
  */
 @Component
@@ -52,7 +52,7 @@ public class ProductImport {
     private static final java.util.regex.Pattern SKU = java.util.regex.Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$");
     private static final java.util.regex.Pattern URL = java.util.regex.Pattern.compile("^https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[^\\s<>\"']{0,480}$");
     private static final java.util.regex.Pattern HANDLE = java.util.regex.Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$");
-    private static final java.util.regex.Pattern WAREHOUSE = java.util.regex.Pattern.compile("^[A-Za-z0-9-]{1,20}$");
+    private static final java.util.regex.Pattern WAREHOUSE = java.util.regex.Pattern.compile("^[\\p{L}\\p{N}][\\p{L}\\p{N} ._&'()-]{0,79}$");
 
     private final JdbcClient jdbc;
     private final ProductService products;
@@ -99,7 +99,7 @@ public class ProductImport {
     public static String template() {
         return String.join(",", COLUMNS) + "\r\n"
                 + "dhaka-topi,Dhaka topi,Hand-woven Palpali dhaka cap.,Fashion > Accessories,,https://example.com/topi.jpg,"
-                + "\"Material: cotton | Origin: Palpa\",TOPI-S,Small,850,MAIN:10|DEPOT:5\r\n"
+                + "\"Material: cotton | Origin: Palpa\",TOPI-S,Small,850,MAIN:10|Pokhara shop:5\r\n"
                 + "dhaka-topi,,,,,,,TOPI-M,Medium,850,MAIN:12\r\n"
                 + "dhaka-topi,,,,,,,TOPI-L,Large,900,8\r\n"
                 + "copper-jug,Copper water jug,Hammered copper jug, 1.5 litres.,Home > Kitchen,,https://example.com/jug.jpg,"
@@ -329,8 +329,8 @@ public class ProductImport {
         }
         Map<String, Integer> stock = new LinkedHashMap<>();
         for (String part : split(cell(header, row, "stock"))) {
-            int colon = part.indexOf(':');
-            String code = colon < 0 ? "MAIN" : part.substring(0, colon).strip().toUpperCase(Locale.ROOT);
+            int colon = part.lastIndexOf(':');
+            String code = colon < 0 ? "MAIN" : part.substring(0, colon).strip().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
             String qty = colon < 0 ? part : part.substring(colon + 1).strip();
             try {
                 int n = Integer.parseInt(qty);
@@ -341,7 +341,7 @@ public class ProductImport {
                     throw new NumberFormatException();
                 }
             } catch (NumberFormatException ex) {
-                problems.add(new Problem(line, "stock", "write 'CODE:quantity' per warehouse, separated by | (e.g. MAIN:20|DEPOT:5): " + abbreviate(part)));
+                problems.add(new Problem(line, "stock", "write 'warehouse:quantity' (its code or name), separated by | (e.g. MAIN:20|Pokhara shop:5): " + abbreviate(part)));
             }
         }
         return new Item(line, sku, name, price, stock);

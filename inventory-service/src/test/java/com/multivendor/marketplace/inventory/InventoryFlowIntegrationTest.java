@@ -341,7 +341,8 @@ class InventoryFlowIntegrationTest {
         Map<String, Object> payload = Map.of("importId", importId, "vendorId", vendor, "actor", owner.toString(), "lines", List.of(
                 Map.of("variantId", cap, "warehouseCode", "MAIN", "quantity", 10),
                 Map.of("variantId", cap, "warehouseCode", code.toLowerCase(), "quantity", 5),
-                Map.of("variantId", jug, "warehouseCode", "NOPE", "quantity", 3)));
+                Map.of("variantId", jug, "warehouseCode", "NOPE", "quantity", 3),
+                Map.of("variantId", jug, "warehouseCode", "DEPOT", "quantity", 2)));   // by its name
         String event = json.writeValueAsString(Map.of("id", UUID.randomUUID(), "type", "catalog.stock-imported", "aggregateId", importId,
                 "source", "catalog-service", "occurredAt", Instant.now().toString(), "payload", payload));
         for (int i = 0; i < 2; i++) {   // delivered twice: counted once
@@ -350,12 +351,14 @@ class InventoryFlowIntegrationTest {
                     .andExpect(status().isOk());
         }
         levels(cap, 15, 0, 15);
-        levels(jug, 3, 0, 3);
+        levels(jug, 5, 0, 5);
+        call(get(items() + "/" + jug + "/warehouses"), ownerToken, null)
+                .andExpect(jsonPath("$.data[?(@.warehouseId == '" + depot + "')].physical").value(2));
         call(get(items() + "/" + cap + "/warehouses"), ownerToken, null)
                 .andExpect(jsonPath("$.data[?(@.warehouseId == '" + depot + "')].physical").value(5));
         call(get(items() + "/" + jug + "/movements"), ownerToken, null)
-                .andExpect(jsonPath("$.data.content[0].movementType").value("RESTOCK"))
-                .andExpect(jsonPath("$.data.content[0].reason").value(org.hamcrest.Matchers.containsString("not found, booked to the main warehouse")));
+                .andExpect(jsonPath("$.data.content[1].movementType").value("RESTOCK"))
+                .andExpect(jsonPath("$.data.content[1].reason").value(org.hamcrest.Matchers.containsString("not found, booked to the main warehouse")));
 
         // An item inventory does not know yet: the whole event fails (and is delivered again later); nothing changes.
         String early = json.writeValueAsString(Map.of("id", UUID.randomUUID(), "type", "catalog.stock-imported", "aggregateId", importId,

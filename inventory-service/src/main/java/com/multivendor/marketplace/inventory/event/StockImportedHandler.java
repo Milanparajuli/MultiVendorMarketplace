@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Opening stock from a catalogue bulk import: a RESTOCK movement per item and warehouse, all in one transaction. The
- * warehouse is named by its code ("MAIN" is the store's main warehouse); a code the store does not have, or a closed
+ * warehouse is named by its code or its name ("MAIN" is the store's main warehouse); one the store does not have, or a closed
  * warehouse, books to the main warehouse and says so in the reason. Should an item's stock record not exist yet
  * (its catalog.variant-created not handled yet), the whole event fails and is delivered again later. Received once
  * (inbox), so never counted twice.
@@ -51,9 +51,12 @@ public class StockImportedHandler implements EventHandler {
         StockImported imported = json.treeToValue(event.payload(), StockImported.class);
         UUID main = warehouses.defaultWarehouse(imported.vendorId());
         Map<String, UUID> byCode = new HashMap<>();
-        jdbc.sql("select upper(code) as code, id from warehouses where vendor_id = :v and active").param("v", imported.vendorId())
-                .query((rs, n) -> Map.entry(rs.getString("code"), rs.getObject("id", UUID.class))).list()
-                .forEach(e -> byCode.put(e.getKey(), e.getValue()));
+        // By the store's own words: a warehouse's code, else its name (spaces collapsed); codes win over names.
+        var open = jdbc.sql("select upper(code) as code, upper(regexp_replace(trim(name), '\\s+', ' ', 'g')) as name, id from warehouses"
+                        + " where vendor_id = :v and active").param("v", imported.vendorId())
+                .query((rs, n) -> new String[]{rs.getString("code"), rs.getString("name"), rs.getString("id")}).list();
+        open.forEach(w -> byCode.putIfAbsent(w[1], UUID.fromString(w[2])));
+        open.forEach(w -> byCode.put(w[0], UUID.fromString(w[2])));
         Map<UUID, StockLevels> items = new HashMap<>(ledger.lock(imported.lines().stream().map(StockLine::variantId).distinct().toList()));
         String reference = "import:" + imported.importId();
         for (StockLine line : imported.lines()) {
@@ -66,7 +69,7 @@ public class StockImportedHandler implements EventHandler {
             String reason = "Opening stock (bulk import)";
             if (warehouse == null) {
                 warehouse = main;
-                reason += "; warehouse " + code + " not found, booked to the main warehouse";
+                reason += "; warehouse '" + line.warehouseCode() + "' not found, booked to the main warehouse";
             }
             StockLevels after = ledger.record(before, line.quantity(), 0, 0, MovementType.RESTOCK, reason, reference, imported.actor(), warehouse);
             items.put(line.variantId(), after);
