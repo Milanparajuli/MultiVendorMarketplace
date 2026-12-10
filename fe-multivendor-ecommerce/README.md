@@ -54,21 +54,29 @@ site to its own pages and sends signed-out visitors of private pages to `/login`
 - **Console** (`admin.<root>`): create a marketplace and follow its provisioning; plan, features, limits and
   business rules; domains; suspend, mark overdue, reinstate or end it; plans; background jobs, both
   everywhere and per marketplace.
-- **Storefront** (`<slug>.<root>`): home, search with filters, product and store pages, cart, and checkout
-  (address, payment method, coupon). Checkout sends a per-attempt id, so a double click cannot order twice.
+- **Storefront** (`<slug>.<root>`): home, search with filters, product and store pages with ratings and
+  reviews, a wishlist heart, cart, and checkout (address, payment method, coupon). Shoppers can fill a cart
+  without signing in (kept in the browser, merged into their account at sign-in); checkout needs an account.
+  Checkout sends a per-attempt id, so a double click cannot order twice.
 - **Account** (`/account`): orders with each store's progress, cancelling an order or one store's part,
   paying by eSewa or Khalti (the wallet returns to `/account/payments/esewa|khalti`), or the bank or QR
-  details with a form to report the transfer. Also addresses, notifications, profile, password, email
-  verification, devices and sign-in history.
+  details with a form to report the transfer. Reviewing delivered products, returning delivered items within
+  their return window, wishlist, addresses, notifications, profile, password, email verification, devices and
+  sign-in history.
 - **Seller** (`/seller`): apply to open a store, pick one, then overview, profile, payout accounts, team,
-  products with variants and review, stock, commission rates, and orders (accept, reject, dispatch).
-- **Back office** (`/admin`): stores, catalogue review, categories, orders and delivery, coupons, payments,
-  manual payments, refunds, payment settings, staff and activity. Recording or verifying money follows the
+  products (in variants, or as a single item with its own SKU and price) and their review, stock by
+  warehouse (several warehouses, moving units between them), commission rates, orders (accept, reject,
+  dispatch), returns (approve, reject, record what arrives) and replies to reviews.
+- **Back office** (`/admin`): stores, catalogue review, categories, review moderation, orders and delivery,
+  returns, coupons, payments, manual payments, refunds, payment settings, staff and activity. Recording or verifying money follows the
   four-eyes rule: the person who records a payment or refund cannot verify or approve it. Money requests
   carry an `Idempotency-Key`.
 
 Push notifications to the browser (`/devices/*/push-token`) are not wired yet: that needs a Firebase web app
 configuration.
+
+A received return lowers what its order owes, so the order shows a refund due; finance pays it with the
+order's refund flow (record, then a second person approves).
 
 ## Code layout
 
