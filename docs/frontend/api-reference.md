@@ -28,6 +28,8 @@ listed at the end of its section.
 - [Notifications (communication-service)](#notifications-communication-service)
 - [Background jobs (scheduler-service)](#background-jobs-scheduler-service)
 - [Warehouse transfers (transfer-service)](#warehouse-transfers-transfer-service)
+- [Store earnings, settlement and payouts (finance-service)](#store-earnings-settlement-and-payouts-finance-service)
+- [Books, VAT, TDS and IRD invoices (accounting-service)](#books-vat-tds-and-ird-invoices-accounting-service)
 
 ## Marketplaces and plans (tenant-service)
 
@@ -10840,3 +10842,2153 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `RECEIPT_LINES_MISMATCH` | List every item of the transfer once, with what arrived. |
 | 422 | `SAME_WAREHOUSE` | Choose two different warehouses. |
+
+## Store earnings, settlement and payouts (finance-service)
+
+### `GET /api/v1/finance/vendors/{vendorId}/earnings`
+
+**Earnings per order part, newest first, optionally one stage.**
+
+Store members with VIEW_FINANCE.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `VIEW_FINANCE` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `stage` | query | string | pattern `^(PENDING\|DELIVERED\|IN_SETTLEMENT\|PAID)$` |  |
+| `page` | query | integer | min 0; max 10000; default `0` |  |
+
+**Response** 200: `data` is `EarningPage`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].orderNumber` | string |  |
+| `content[][].stage` | string |  |
+| `content[][].goods` | number |  |
+| `content[][].commission` | number |  |
+| `content[][].returnedGoods` | number |  |
+| `content[][].returnedCommission` | number |  |
+| `content[][].earning` | number |  |
+| `content[][].placedAt` | string (date-time) |  |
+| `content[][].deliveredAt` | string (date-time) |  |
+| `content[][].holdUntil` | string (date-time) |  |
+| `content[][].orderPaid` | boolean |  |
+| `content[][].statementId` | string (uuid) |  |
+| `page` | integer |  |
+| `more` | boolean |  |
+
+</details>
+
+### `GET /api/v1/finance/vendors/{vendorId}/statements`
+
+**Approved settlement statements, newest first.**
+
+Store members with VIEW_FINANCE.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `VIEW_FINANCE` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `StatementRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].settlementId` | string (uuid) |  |
+| `[].settlementNumber` | string |  |
+| `[].settlementStatus` | string |  |
+| `[].cutoff` | string (date-time) |  |
+| `[].vendorId` | string (uuid) |  |
+| `[].vendorName` | string |  |
+| `[].vendorPan` | string |  |
+| `[].orders` | integer |  |
+| `[].sales` | number |  |
+| `[].commission` | number |  |
+| `[].adjustmentEarning` | number |  |
+| `[].adjustmentCommission` | number |  |
+| `[].vatRateBps` | integer |  |
+| `[].vatOnCommission` | number |  |
+| `[].carriedIn` | number |  |
+| `[].grossPayable` | number |  |
+| `[].tdsRateBps` | integer |  |
+| `[].status` | string |  |
+| `[].holdReason` | string |  |
+| `[].paidGross` | number |  |
+| `[].payoutMethod` | string |  |
+| `[].payoutAccount` | string |  |
+| `[].approvedAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/finance/vendors/{vendorId}/statements/{statementId}`
+
+**One statement with the orders, adjustments and payouts behind it.**
+
+Store members with VIEW_FINANCE.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `VIEW_FINANCE` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `statementId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `StatementDetail`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `statement` | object |  |
+| `statement.id` | string (uuid) |  |
+| `statement.settlementId` | string (uuid) |  |
+| `statement.settlementNumber` | string |  |
+| `statement.settlementStatus` | string |  |
+| `statement.cutoff` | string (date-time) |  |
+| `statement.vendorId` | string (uuid) |  |
+| `statement.vendorName` | string |  |
+| `statement.vendorPan` | string |  |
+| `statement.orders` | integer |  |
+| `statement.sales` | number |  |
+| `statement.commission` | number |  |
+| `statement.adjustmentEarning` | number |  |
+| `statement.adjustmentCommission` | number |  |
+| `statement.vatRateBps` | integer |  |
+| `statement.vatOnCommission` | number |  |
+| `statement.carriedIn` | number |  |
+| `statement.grossPayable` | number |  |
+| `statement.tdsRateBps` | integer |  |
+| `statement.status` | string |  |
+| `statement.holdReason` | string |  |
+| `statement.paidGross` | number |  |
+| `statement.payoutMethod` | string |  |
+| `statement.payoutAccount` | string |  |
+| `statement.approvedAt` | string (date-time) |  |
+| `earnings` | object[] |  |
+| `earnings[][].id` | string (uuid) |  |
+| `earnings[][].orderNumber` | string |  |
+| `earnings[][].stage` | string |  |
+| `earnings[][].goods` | number |  |
+| `earnings[][].commission` | number |  |
+| `earnings[][].returnedGoods` | number |  |
+| `earnings[][].returnedCommission` | number |  |
+| `earnings[][].earning` | number |  |
+| `earnings[][].placedAt` | string (date-time) |  |
+| `earnings[][].deliveredAt` | string (date-time) |  |
+| `earnings[][].holdUntil` | string (date-time) |  |
+| `earnings[][].orderPaid` | boolean |  |
+| `earnings[][].statementId` | string (uuid) |  |
+| `adjustments` | object[] |  |
+| `adjustments[][].id` | string (uuid) |  |
+| `adjustments[][].kind` | string |  |
+| `adjustments[][].earning` | number |  |
+| `adjustments[][].commission` | number |  |
+| `adjustments[][].description` | string |  |
+| `adjustments[][].createdBy` | string |  |
+| `adjustments[][].createdAt` | string (date-time) |  |
+| `payouts` | object[] |  |
+| `payouts[][].id` | string (uuid) |  |
+| `payouts[][].statementId` | string (uuid) |  |
+| `payouts[][].gross` | number |  |
+| `payouts[][].tds` | number |  |
+| `payouts[][].net` | number |  |
+| `payouts[][].method` | string |  |
+| `payouts[][].reference` | string |  |
+| `payouts[][].paidOn` | string (date) |  |
+| `payouts[][].status` | string |  |
+| `payouts[][].recordedBy` | string |  |
+| `payouts[][].failedReason` | string |  |
+| `payouts[][].createdAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/finance/vendors/{vendorId}/summary`
+
+**Pending, on hold, eligible, in settlement and paid amounts, and the balance owed.**
+
+Store members with VIEW_FINANCE.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `VIEW_FINANCE` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Summary`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `pending` | number | ordered, not yet delivered (an estimate: price less commission) |
+| `onHold` | number | delivered; waiting for the return window to end or the order to be paid |
+| `eligible` | number | ready for the next settlement |
+| `openAdjustments` | number |  |
+| `inSettlement` | number | on statements not yet fully paid, after VAT on commission and adjustments |
+| `paid` | number | paid out, before TDS; tdsWithheld of it went to IRD for the store |
+| `tdsWithheld` | number |  |
+| `balance` | number | everything delivered and not yet paid, as the books show it (negative: the store owes) |
+
+</details>
+
+### `POST /api/v1/admin/finance/adjustments`
+
+**A penalty (negative) or correction to what a store is owed, settled in its next statement.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`AdjustmentRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `vendorId` | string (uuid) | **required** |  |
+| `kind` | string | **required**; min length 1; pattern `^(PENALTY\|CORRECTION)$` |  |
+| `earning` | number | **required** |  |
+| `description` | string | **required**; max length 300; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "vendorId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "kind": "text",
+  "earning": 100.0,
+  "description": "text"
+}
+```
+
+**Response** 200: `data` is `IdResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+
+</details>
+
+### `POST /api/v1/admin/finance/payouts/{payoutId}/failed`
+
+**Marks a payout as failed (e.g.**
+
+a wrong account): the amount is owed again. Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `payoutId` | path | string (uuid) | **required** |  |
+
+**Request body** (`ReasonRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `reason` | string | **required**; max length 300; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "reason": "Explain why, at least five characters"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/finance/reconciliation`
+
+**The golden control (guide 12.7): what finance says each store is owed against the books' store payables.**
+
+Any difference must be found before the next payout. Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Reconciliation`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `matches` | boolean |  |
+| `financeTotal` | number |  |
+| `booksTotal` | number |  |
+| `differences` | object[] |  |
+| `differences[][].vendorId` | string (uuid) |  |
+| `differences[][].vendorName` | string |  |
+| `differences[][].finance` | number |  |
+| `differences[][].books` | number |  |
+| `differences[][].difference` | number |  |
+
+</details>
+
+### `GET /api/v1/admin/finance/settlements`
+
+**Settlements, newest first (50 a page).**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `page` | query | integer | min 0; max 10000; default `0` |  |
+
+**Response** 200: `data` is `SettlementRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].number` | string |  |
+| `[].cutoff` | string (date-time) |  |
+| `[].status` | string |  |
+| `[].preparedBy` | string |  |
+| `[].approvedBy` | string |  |
+| `[].approvedAt` | string (date-time) |  |
+| `[].createdAt` | string (date-time) |  |
+| `[].statements` | integer |  |
+| `[].grossPayable` | number |  |
+| `[].paid` | number |  |
+
+</details>
+
+### `POST /api/v1/admin/finance/settlements`
+
+**Prepares a settlement of everything eligible now: delivered, paid, return window over.**
+
+One at a time; a second person approves it. Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `IdResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+
+</details>
+
+### `GET /api/v1/admin/finance/settlements/{settlementId}`
+
+**A settlement with each store's statement.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `settlementId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `SettlementDetail`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `settlement` | object |  |
+| `settlement.id` | string (uuid) |  |
+| `settlement.number` | string |  |
+| `settlement.cutoff` | string (date-time) |  |
+| `settlement.status` | string |  |
+| `settlement.preparedBy` | string |  |
+| `settlement.approvedBy` | string |  |
+| `settlement.approvedAt` | string (date-time) |  |
+| `settlement.createdAt` | string (date-time) |  |
+| `settlement.statements` | integer |  |
+| `settlement.grossPayable` | number |  |
+| `settlement.paid` | number |  |
+| `statements` | object[] |  |
+| `statements[][].id` | string (uuid) |  |
+| `statements[][].settlementId` | string (uuid) |  |
+| `statements[][].settlementNumber` | string |  |
+| `statements[][].settlementStatus` | string |  |
+| `statements[][].cutoff` | string (date-time) |  |
+| `statements[][].vendorId` | string (uuid) |  |
+| `statements[][].vendorName` | string |  |
+| `statements[][].vendorPan` | string |  |
+| `statements[][].orders` | integer |  |
+| `statements[][].sales` | number |  |
+| `statements[][].commission` | number |  |
+| `statements[][].adjustmentEarning` | number |  |
+| `statements[][].adjustmentCommission` | number |  |
+| `statements[][].vatRateBps` | integer |  |
+| `statements[][].vatOnCommission` | number |  |
+| `statements[][].carriedIn` | number |  |
+| `statements[][].grossPayable` | number |  |
+| `statements[][].tdsRateBps` | integer |  |
+| `statements[][].status` | string |  |
+| `statements[][].holdReason` | string |  |
+| `statements[][].paidGross` | number |  |
+| `statements[][].payoutMethod` | string |  |
+| `statements[][].payoutAccount` | string |  |
+| `statements[][].approvedAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/admin/finance/settlements/{settlementId}/approve`
+
+**Approves a prepared settlement; never by the person who prepared it.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `settlementId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/admin/finance/settlements/{settlementId}/cancel`
+
+**Cancels a prepared settlement, freeing its earnings for the next one.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `settlementId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/finance/statements`
+
+**Statements with money left to pay, or held.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `StatementRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].settlementId` | string (uuid) |  |
+| `[].settlementNumber` | string |  |
+| `[].settlementStatus` | string |  |
+| `[].cutoff` | string (date-time) |  |
+| `[].vendorId` | string (uuid) |  |
+| `[].vendorName` | string |  |
+| `[].vendorPan` | string |  |
+| `[].orders` | integer |  |
+| `[].sales` | number |  |
+| `[].commission` | number |  |
+| `[].adjustmentEarning` | number |  |
+| `[].adjustmentCommission` | number |  |
+| `[].vatRateBps` | integer |  |
+| `[].vatOnCommission` | number |  |
+| `[].carriedIn` | number |  |
+| `[].grossPayable` | number |  |
+| `[].tdsRateBps` | integer |  |
+| `[].status` | string |  |
+| `[].holdReason` | string |  |
+| `[].paidGross` | number |  |
+| `[].payoutMethod` | string |  |
+| `[].payoutAccount` | string |  |
+| `[].approvedAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/admin/finance/statements/{statementId}`
+
+**One statement with its orders, adjustments and payouts.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `statementId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `StatementDetail`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `statement` | object |  |
+| `statement.id` | string (uuid) |  |
+| `statement.settlementId` | string (uuid) |  |
+| `statement.settlementNumber` | string |  |
+| `statement.settlementStatus` | string |  |
+| `statement.cutoff` | string (date-time) |  |
+| `statement.vendorId` | string (uuid) |  |
+| `statement.vendorName` | string |  |
+| `statement.vendorPan` | string |  |
+| `statement.orders` | integer |  |
+| `statement.sales` | number |  |
+| `statement.commission` | number |  |
+| `statement.adjustmentEarning` | number |  |
+| `statement.adjustmentCommission` | number |  |
+| `statement.vatRateBps` | integer |  |
+| `statement.vatOnCommission` | number |  |
+| `statement.carriedIn` | number |  |
+| `statement.grossPayable` | number |  |
+| `statement.tdsRateBps` | integer |  |
+| `statement.status` | string |  |
+| `statement.holdReason` | string |  |
+| `statement.paidGross` | number |  |
+| `statement.payoutMethod` | string |  |
+| `statement.payoutAccount` | string |  |
+| `statement.approvedAt` | string (date-time) |  |
+| `earnings` | object[] |  |
+| `earnings[][].id` | string (uuid) |  |
+| `earnings[][].orderNumber` | string |  |
+| `earnings[][].stage` | string |  |
+| `earnings[][].goods` | number |  |
+| `earnings[][].commission` | number |  |
+| `earnings[][].returnedGoods` | number |  |
+| `earnings[][].returnedCommission` | number |  |
+| `earnings[][].earning` | number |  |
+| `earnings[][].placedAt` | string (date-time) |  |
+| `earnings[][].deliveredAt` | string (date-time) |  |
+| `earnings[][].holdUntil` | string (date-time) |  |
+| `earnings[][].orderPaid` | boolean |  |
+| `earnings[][].statementId` | string (uuid) |  |
+| `adjustments` | object[] |  |
+| `adjustments[][].id` | string (uuid) |  |
+| `adjustments[][].kind` | string |  |
+| `adjustments[][].earning` | number |  |
+| `adjustments[][].commission` | number |  |
+| `adjustments[][].description` | string |  |
+| `adjustments[][].createdBy` | string |  |
+| `adjustments[][].createdAt` | string (date-time) |  |
+| `payouts` | object[] |  |
+| `payouts[][].id` | string (uuid) |  |
+| `payouts[][].statementId` | string (uuid) |  |
+| `payouts[][].gross` | number |  |
+| `payouts[][].tds` | number |  |
+| `payouts[][].net` | number |  |
+| `payouts[][].method` | string |  |
+| `payouts[][].reference` | string |  |
+| `payouts[][].paidOn` | string (date) |  |
+| `payouts[][].status` | string |  |
+| `payouts[][].recordedBy` | string |  |
+| `payouts[][].failedReason` | string |  |
+| `payouts[][].createdAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/admin/finance/statements/{statementId}/hold`
+
+**Holds a statement's payouts with the reason the store sees.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `statementId` | path | string (uuid) | **required** |  |
+
+**Request body** (`ReasonRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `reason` | string | **required**; max length 300; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "reason": "Explain why, at least five characters"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/admin/finance/statements/{statementId}/payouts`
+
+**Records a payout (all or part of what is left), with the bank or wallet reference; TDS is withheld.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `statementId` | path | string (uuid) | **required** |  |
+
+**Request body** (`PayoutRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `gross` | number | **required**; min 0.01 |  |
+| `method` | string | **required**; min length 1; pattern `^(BANK_TRANSFER\|ESEWA\|KHALTI)$` |  |
+| `reference` | string | **required**; max length 60; pattern `^[A-Za-z0-9/_.-]+$` |  |
+| `paidOn` | string (date) | **required** |  |
+
+```json
+{
+  "gross": 100.0,
+  "method": "text",
+  "reference": "text",
+  "paidOn": "2026-12-09"
+}
+```
+
+**Response** 200: `data` is `IdResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+
+</details>
+
+### `POST /api/v1/admin/finance/statements/{statementId}/release`
+
+**Releases a held statement for payment.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `statementId` | path | string (uuid) | **required** |  |
+
+**Request body** (`NoteRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `note` | string | max length 300; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "note": "Optional note"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/finance/tds-rates`
+
+**TDS rates on payouts to stores, newest first.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `TdsRate`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].effectiveFrom` | string (date) |  |
+| `[].rateBps` | integer |  |
+| `[].section` | string |  |
+| `[].setBy` | string |  |
+| `[].createdAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/admin/finance/tds-rates`
+
+**Sets the TDS rate from a date (today or later).**
+
+Administrators only.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`TdsRateRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `effectiveFrom` | string (date) | **required** |  |
+| `rateBps` | integer | min 0; max 5000 |  |
+| `section` | string | **required**; max length 60; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "effectiveFrom": "2026-12-09",
+  "rateBps": 1,
+  "section": "text"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/finance/vendors/{vendorId}/summary`
+
+**A store's money summary, as the store sees it.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Summary`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `pending` | number | ordered, not yet delivered (an estimate: price less commission) |
+| `onHold` | number | delivered; waiting for the return window to end or the order to be paid |
+| `eligible` | number | ready for the next settlement |
+| `openAdjustments` | number |  |
+| `inSettlement` | number | on statements not yet fully paid, after VAT on commission and adjustments |
+| `paid` | number | paid out, before TDS; tdsWithheld of it went to IRD for the store |
+| `tdsWithheld` | number |  |
+| `balance` | number | everything delivered and not yet paid, as the books show it (negative: the store owes) |
+
+</details>
+
+### Error codes of finance-service
+
+Besides the common ones in the README. Each endpoint's description names the codes it is known for;
+switch on `code`, and show `message` (it is written for the user).
+
+| HTTP | `code` | Message |
+|---|---|---|
+| 403 | `CONFLICT_OF_INTEREST` | You cannot review or moderate a vendor you belong to. |
+| 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
+| 403 | `SAME_PERSON` | A second person must approve what you prepared. |
+| 403 | `VENDOR_PERMISSION_DENIED` | You do not have permission to do this for this vendor. |
+| 404 | `PAYOUT_NOT_FOUND` | Payout not found. |
+| 404 | `SETTLEMENT_NOT_FOUND` | Settlement not found. |
+| 404 | `STATEMENT_NOT_FOUND` | Statement not found. |
+| 404 | `VENDOR_NOT_FOUND` | Vendor not found. |
+| 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
+| 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
+| 409 | `PAYOUT_ALREADY_FAILED` | This payout is already marked as failed. |
+| 409 | `PAYOUT_REFERENCE_TAKEN` | Another payout already has this reference. |
+| 409 | `SETTLEMENT_IN_PROGRESS` | Another settlement is being prepared; approve or cancel it first. |
+| 409 | `SETTLEMENT_NOT_DRAFT` | This settlement has already been approved or cancelled. |
+| 409 | `TDS_RATE_DATE_TAKEN` | A TDS rate already starts on this date. |
+| 409 | `VENDOR_NOT_ACTIVE` | The vendor is not active. |
+| 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
+| 422 | `NOTHING_TO_SETTLE` | No store has anything eligible to settle yet. |
+| 422 | `PAYOUT_DATE_INVALID` | The payout date cannot be in the future or before the settlement. |
+| 422 | `PAYOUT_EXCEEDS_BALANCE` | This is more than is left to pay on the statement. |
+| 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
+| 422 | `STATEMENT_NOT_HELD` | This statement is not held. |
+| 422 | `STATEMENT_NOT_PAYABLE` | This statement cannot be paid now: it is held, paid, has nothing to pay or is not approved. |
+| 422 | `TDS_RATE_IN_USE` | A TDS rate can only be set from today onwards. |
+
+## Books, VAT, TDS and IRD invoices (accounting-service)
+
+### `GET /api/v1/admin/accounting/accounts`
+
+**The chart of accounts with each account's balance (debit-positive).**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `AccountRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].code` | string |  |
+| `[].name` | string |  |
+| `[].type` | string |  |
+| `[].system` | boolean |  |
+| `[].active` | boolean |  |
+| `[].description` | string |  |
+| `[].balance` | number |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/accounts`
+
+**Adds an account to the chart.**
+
+Codes are unique and never reused. Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`AccountRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `code` | string | **required**; min length 1; pattern `^[0-9]{4,10}$` |  |
+| `name` | string | **required**; max length 120; pattern `^[^<>]*$` |  |
+| `type` | string | **required**; min length 1; pattern `^(ASSET\|LIABILITY\|EQUITY\|INCOME\|EXPENSE)$` |  |
+| `description` | string | max length 300; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "code": "CODE1",
+  "name": "Some name",
+  "type": "text",
+  "description": "text"
+}
+```
+
+**Response** 200: `data` is `IdResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+
+</details>
+
+### `PUT /api/v1/admin/accounting/accounts/{code}`
+
+**Renames, closes or reopens an account; control accounts cannot be changed and an account with a balance cannot close.**
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `code` | path | string | **required**; pattern `^[0-9]{4,10}$` |  |
+
+**Request body** (`AccountUpdateRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `name` | string | **required**; max length 120; pattern `^[^<>]*$` |  |
+| `description` | string | max length 300; pattern `^[^<>]*$` |  |
+| `active` | boolean |  |  |
+
+```json
+{
+  "name": "Some name",
+  "description": "text",
+  "active": true
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/accounting/calendar/today`
+
+**Today's date in Nepal in both calendars, and its fiscal year.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `TodayResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `date` | string (date) |  |
+| `bsDate` | string |  |
+| `bsMonthName` | string |  |
+| `fiscalYear` | string |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/fiscal-years/{fiscalYearId}/close`
+
+**Closes a fiscal year whose months are closed, moving its result to retained earnings.**
+
+Administrators only.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `fiscalYearId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/accounting/journal`
+
+**Journal entries dated in the range (at most about a year), newest first.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date) | **required** |  |
+| `to` | query | string (date) | **required** |  |
+| `kind` | query | string | pattern `^(AUTO\|MANUAL\|REVERSAL\|CLOSING)$` |  |
+| `q` | query | string | max length 60 |  |
+| `page` | query | integer | min 0; max 10000; default `0` |  |
+| `size` | query | integer | min 1; max 100; default `50` |  |
+
+**Response** 200: `data` is `EntryPage`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].number` | string |  |
+| `content[][].entryDate` | string (date) |  |
+| `content[][].entryDateBs` | string |  |
+| `content[][].kind` | string |  |
+| `content[][].sourceType` | string |  |
+| `content[][].reference` | string |  |
+| `content[][].description` | string |  |
+| `content[][].amount` | number |  |
+| `content[][].preparedBy` | string |  |
+| `content[][].approvedBy` | string |  |
+| `content[][].reversesId` | string (uuid) |  |
+| `content[][].reversedBy` | string (uuid) |  |
+| `content[][].postedAt` | string (date-time) |  |
+| `content[][].lines` | object[] |  |
+| `content[][].lines[][].lineNo` | integer |  |
+| `content[][].lines[][].accountCode` | string |  |
+| `content[][].lines[][].accountName` | string |  |
+| `content[][].lines[][].debit` | number |  |
+| `content[][].lines[][].credit` | number |  |
+| `content[][].lines[][].partyType` | string |  |
+| `content[][].lines[][].partyId` | string (uuid) |  |
+| `content[][].lines[][].partyName` | string |  |
+| `content[][].lines[][].memo` | string |  |
+| `page` | integer |  |
+| `more` | boolean |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/journal/{entryId}`
+
+**One entry with its lines.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `entryId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `EntryResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `number` | string |  |
+| `entryDate` | string (date) |  |
+| `entryDateBs` | string |  |
+| `kind` | string |  |
+| `sourceType` | string |  |
+| `reference` | string |  |
+| `description` | string |  |
+| `amount` | number |  |
+| `preparedBy` | string |  |
+| `approvedBy` | string |  |
+| `reversesId` | string (uuid) |  |
+| `reversedBy` | string (uuid) |  |
+| `postedAt` | string (date-time) |  |
+| `lines` | object[] |  |
+| `lines[][].lineNo` | integer |  |
+| `lines[][].accountCode` | string |  |
+| `lines[][].accountName` | string |  |
+| `lines[][].debit` | number |  |
+| `lines[][].credit` | number |  |
+| `lines[][].partyType` | string |  |
+| `lines[][].partyId` | string (uuid) |  |
+| `lines[][].partyName` | string |  |
+| `lines[][].memo` | string |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/journal/{entryId}/reverse`
+
+**Corrects an entry with its mirror image dated in an open period; once per entry.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `entryId` | path | string (uuid) | **required** |  |
+
+**Request body** (`ReverseRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `date` | string (date) | **required** |  |
+| `reason` | string | **required**; max length 200; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "date": "2026-12-09",
+  "reason": "Explain why, at least five characters"
+}
+```
+
+**Response** 200: `data` is `IdResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/periods`
+
+**Fiscal years' months (BS), newest first, with their status; the current year always included.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `PeriodResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].fiscalYearId` | string (uuid) |  |
+| `[].fiscalYear` | string |  |
+| `[].fiscalYearStatus` | string |  |
+| `[].number` | integer |  |
+| `[].name` | string |  |
+| `[].startsOn` | string (date) |  |
+| `[].endsOn` | string (date) |  |
+| `[].status` | string |  |
+| `[].closedAt` | string (date-time) |  |
+| `[].closedBy` | string |  |
+| `[].entries` | integer |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/periods/{periodId}/close`
+
+**Closes a month that has ended, after the earlier ones and once no voucher waits in it.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `periodId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/admin/accounting/periods/{periodId}/reopen`
+
+**Reopens the latest closed month of an open fiscal year, with a reason.**
+
+Administrators only.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `periodId` | path | string (uuid) | **required** |  |
+
+**Request body** (`ReasonRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `reason` | string | **required**; max length 300; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "reason": "Explain why, at least five characters"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/accounting/reports/balance-sheet`
+
+**Assets, liabilities and equity at the end of a day.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `asOf` | query | string (date) | **required** |  |
+
+**Response** 200: `data` is `BalanceSheet`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `asOf` | string (date) |  |
+| `assets` | object[] |  |
+| `assets[][].code` | string |  |
+| `assets[][].name` | string |  |
+| `assets[][].amount` | number |  |
+| `totalAssets` | number |  |
+| `liabilities` | object[] |  |
+| `liabilities[][].code` | string |  |
+| `liabilities[][].name` | string |  |
+| `liabilities[][].amount` | number |  |
+| `totalLiabilities` | number |  |
+| `equity` | object[] |  |
+| `equity[][].code` | string |  |
+| `equity[][].name` | string |  |
+| `equity[][].amount` | number |  |
+| `totalEquity` | number |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/reports/cash-flow`
+
+**Money in and out of cash, bank and wallet accounts, by cause.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date) | **required** |  |
+| `to` | query | string (date) | **required** |  |
+
+**Response** 200: `data` is `CashFlow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `lines` | object[] |  |
+| `lines[][].code` | string |  |
+| `lines[][].name` | string |  |
+| `lines[][].amount` | number |  |
+| `opening` | number |  |
+| `net` | number |  |
+| `closing` | number |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/reports/funds`
+
+**How much of the cash is the marketplace's own, after what it holds for stores, customers and taxes.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `asOf` | query | string (date) | **required** |  |
+
+**Response** 200: `data` is `Funds`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `asOf` | string (date) |  |
+| `cash` | number |  |
+| `heldForStores` | number |  |
+| `heldForCustomers` | number |  |
+| `taxesDue` | number |  |
+| `marketplaceMoney` | number |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/reports/ledger`
+
+**One account's lines with a running balance, optionally for one store, order or supplier.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `account` | query | string | **required**; pattern `^[0-9]{4,10}$` |  |
+| `from` | query | string (date) | **required** |  |
+| `to` | query | string (date) | **required** |  |
+| `partyId` | query | string (uuid) |  |  |
+| `page` | query | integer | min 0; max 10000; default `0` |  |
+| `size` | query | integer | min 1; max 500; default `100` |  |
+
+**Response** 200: `data` is `Ledger`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `code` | string |  |
+| `name` | string |  |
+| `type` | string |  |
+| `opening` | number |  |
+| `lines` | object[] |  |
+| `lines[][].entryId` | string (uuid) |  |
+| `lines[][].number` | string |  |
+| `lines[][].entryDate` | string (date) |  |
+| `lines[][].description` | string |  |
+| `lines[][].reference` | string |  |
+| `lines[][].partyName` | string |  |
+| `lines[][].memo` | string |  |
+| `lines[][].debit` | number |  |
+| `lines[][].credit` | number |  |
+| `lines[][].balance` | number |  |
+| `closing` | number |  |
+| `more` | boolean |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/reports/profit-and-loss`
+
+**Income and expenses for the range and the net profit or loss.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date) | **required** |  |
+| `to` | query | string (date) | **required** |  |
+
+**Response** 200: `data` is `ProfitAndLoss`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `income` | object[] |  |
+| `income[][].code` | string |  |
+| `income[][].name` | string |  |
+| `income[][].amount` | number |  |
+| `totalIncome` | number |  |
+| `expenses` | object[] |  |
+| `expenses[][].code` | string |  |
+| `expenses[][].name` | string |  |
+| `expenses[][].amount` | number |  |
+| `totalExpenses` | number |  |
+| `netProfit` | number |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/reports/store-balances`
+
+**What each store is owed (positive) or owes back (negative) in the books at the end of a day.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `asOf` | query | string (date) | **required** |  |
+
+**Response** 200: `data` is `PartyBalance`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].partyId` | string (uuid) |  |
+| `[].partyName` | string |  |
+| `[].balance` | number |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/reports/trial-balance`
+
+**Opening balance, debits, credits and closing balance of every account (debit-positive).**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date) | **required** |  |
+| `to` | query | string (date) | **required** |  |
+
+**Response** 200: `data` is `TrialBalanceRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].code` | string |  |
+| `[].name` | string |  |
+| `[].type` | string |  |
+| `[].opening` | number |  |
+| `[].debit` | number |  |
+| `[].credit` | number |  |
+| `[].closing` | number |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/settings/channels`
+
+**Which cash, bank or wallet account each payment channel is booked to.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `ChannelRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].channel` | string |  |
+| `[].accountCode` | string |  |
+| `[].accountName` | string |  |
+
+</details>
+
+### `PUT /api/v1/admin/accounting/settings/channels/{channel}`
+
+**Books a channel (ESEWA, KHALTI, BANK_TRANSFER, QR, CASH_ON_DELIVERY, PAYOUT) to another cash, bank or wallet account.**
+
+Administrators only.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `channel` | path | string | **required**; pattern `^(ESEWA\|KHALTI\|BANK_TRANSFER\|QR\|CASH_ON_DELIVERY\|PAYOUT)$` |  |
+
+**Request body** (`ChannelRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `accountCode` | string | **required**; min length 1; pattern `^[0-9]{4,10}$` |  |
+
+```json
+{
+  "accountCode": "CODE1"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/accounting/settings/tax`
+
+**The marketplace's PAN, VAT registration and rate, and invoice prefix.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Settings`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `businessName` | string |  |
+| `businessAddress` | string |  |
+| `pan` | string |  |
+| `vatRegistered` | boolean |  |
+| `vatRateBps` | integer | 1300 = 13% |
+| `invoicePrefix` | string | the start of every invoice number, e.g. HB in HB-2082/83-000123 |
+| `cbmsEnabled` | boolean |  |
+| `updatedAt` | string (date-time) |  |
+| `updatedBy` | string |  |
+
+</details>
+
+### `PUT /api/v1/admin/accounting/settings/tax`
+
+**Changes the tax identity; a VAT-registered business needs its PAN.**
+
+Administrators only.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`TaxSettingsRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `businessName` | string | **required**; max length 150; pattern `^[^<>]*$` |  |
+| `businessAddress` | string | **required**; max length 300; pattern `^[^<>]*$` |  |
+| `pan` | string | pattern `^([0-9]{9})?$` |  |
+| `vatRegistered` | boolean |  |  |
+| `vatRateBps` | integer | min 0; max 5000 |  |
+| `invoicePrefix` | string | **required**; min length 1; pattern `^[A-Z]{2,6}$` |  |
+| `cbmsEnabled` | boolean |  |  |
+
+```json
+{
+  "businessName": "Some name",
+  "businessAddress": "text",
+  "pan": "text",
+  "vatRegistered": true,
+  "vatRateBps": 1,
+  "invoicePrefix": "text",
+  "cbmsEnabled": true
+}
+```
+
+**Response** 200: `data` is `Settings`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `businessName` | string |  |
+| `businessAddress` | string |  |
+| `pan` | string |  |
+| `vatRegistered` | boolean |  |
+| `vatRateBps` | integer | 1300 = 13% |
+| `invoicePrefix` | string | the start of every invoice number, e.g. HB in HB-2082/83-000123 |
+| `cbmsEnabled` | boolean |  |
+| `updatedAt` | string (date-time) |  |
+| `updatedBy` | string |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/tax/bills`
+
+**Records a supplier's bill when it arrives.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`BillRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `supplierId` | string (uuid) | **required** |  |
+| `billNumber` | string | **required**; max length 40; pattern `^[A-Za-z0-9/_.-]+$` |  |
+| `billDate` | string (date) | **required** |  |
+| `expenseAccount` | string | **required**; min length 1; pattern `^[0-9]{4}$` |  |
+| `description` | string | **required**; max length 300; pattern `^[^<>]*$` |  |
+| `taxableAmount` | number | **required**; min 0.01 |  |
+| `vatAmount` | number | **required**; min 0 |  |
+| `tdsRule` | string | pattern `^[A-Z_]{1,30}$` |  |
+
+```json
+{
+  "supplierId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "billNumber": "text",
+  "billDate": "2026-12-09",
+  "expenseAccount": "text",
+  "description": "text",
+  "taxableAmount": 100.0,
+  "vatAmount": 100.0,
+  "tdsRule": "text"
+}
+```
+
+**Response** 200: `data` is `IdResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/tax/bills/{billId}/pay`
+
+**Pays a bill, withholding TDS; never by whoever recorded it.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `billId` | path | string (uuid) | **required** |  |
+
+**Request body** (`PayBillRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `paymentAccount` | string | **required**; min length 1; pattern `^[0-9]{4}$` |  |
+| `paidOn` | string (date) | **required** |  |
+| `reference` | string | **required**; max length 60; pattern `^[A-Za-z0-9/_.-]+$` |  |
+
+```json
+{
+  "paymentAccount": "text",
+  "paidOn": "2026-12-09",
+  "reference": "text"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/accounting/tax/deposits`
+
+**VAT and TDS deposits with IRD.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Deposit`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].kind` | string |  |
+| `[].periodId` | string (uuid) |  |
+| `[].amount` | number |  |
+| `[].challan` | string |  |
+| `[].depositedOn` | string (date) |  |
+| `[].recordedBy` | string |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/tax/deposits`
+
+**Records a VAT or TDS deposit with its challan number.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`DepositRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `kind` | string | **required**; min length 1; pattern `^(VAT\|TDS)$` |  |
+| `periodId` | string (uuid) | **required** |  |
+| `amount` | number | **required**; min 0.01 |  |
+| `challan` | string | **required**; max length 40; pattern `^[A-Za-z0-9/_.-]+$` |  |
+| `depositedOn` | string (date) | **required** |  |
+| `bankAccount` | string | **required**; min length 1; pattern `^[0-9]{4}$` |  |
+
+```json
+{
+  "kind": "text",
+  "periodId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "amount": 100.0,
+  "challan": "text",
+  "depositedOn": "2026-12-09",
+  "bankAccount": "text"
+}
+```
+
+**Response** 200: `data` is `IdResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/tax/invoices/{invoiceId}`
+
+**An invoice or credit note with everything printed on it.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `invoiceId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `PrintableInvoice`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `invoice` | object |  |
+| `invoice.id` | string (uuid) |  |
+| `invoice.kind` | string |  |
+| `invoice.number` | string |  |
+| `invoice.fiscalYear` | string |  |
+| `invoice.issueDate` | string (date) |  |
+| `invoice.buyerType` | string |  |
+| `invoice.buyerId` | string (uuid) |  |
+| `invoice.buyerName` | string |  |
+| `invoice.buyerPan` | string |  |
+| `invoice.taxableAmount` | number |  |
+| `invoice.vatAmount` | number |  |
+| `invoice.total` | number |  |
+| `invoice.status` | string |  |
+| `invoice.printCount` | integer |  |
+| `invoice.cbmsStatus` | string |  |
+| `invoice.originalInvoiceId` | string (uuid) |  |
+| `invoice.originalNumber` | string |  |
+| `sellerName` | string |  |
+| `sellerAddress` | string |  |
+| `sellerPan` | string |  |
+| `issueDateBs` | string |  |
+| `buyerAddress` | string |  |
+| `paymentMethod` | string |  |
+| `reason` | string |  |
+| `issuedAt` | string (date-time) |  |
+| `enteredBy` | string |  |
+| `lines` | object[] |  |
+| `lines[][].lineNo` | integer |  |
+| `lines[][].description` | string |  |
+| `lines[][].quantity` | number |  |
+| `lines[][].rate` | number |  |
+| `lines[][].amount` | number |  |
+| `amountInWords` | string |  |
+| `copyLabel` | string |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/tax/invoices/{invoiceId}/credit-notes`
+
+**Credits part or all of a delivery invoice; the customer is owed the amount.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `invoiceId` | path | string (uuid) | **required** |  |
+
+**Request body** (`CreditNoteRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `taxableAmount` | number | **required**; min 0.01 |  |
+| `reason` | string | **required**; max length 300; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "taxableAmount": 100.0,
+  "reason": "Explain why, at least five characters"
+}
+```
+
+**Response** 200: `data` is `IdResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/tax/invoices/{invoiceId}/print`
+
+**Counts a print; prints after the first are copies.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `invoiceId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `PrintResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `printCount` | integer |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/tax/periods/{periodId}/return`
+
+**A BS month's VAT return and TDS to deposit, due on the 25th of the next month.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `periodId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `VatReturn`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `periodId` | string (uuid) |  |
+| `from` | string (date) |  |
+| `to` | string (date) |  |
+| `dueOn` | string (date) |  |
+| `outputVat` | number | VAT on the month's invoices less credit notes |
+| `inputVat` | number | VAT on the month's purchase bills |
+| `payable` | number | what the return shows as due (negative: carried forward as a credit) |
+| `vatDeposited` | number |  |
+| `tdsWithheld` | number | TDS withheld in the month, still to deposit (tdsDeposited already deposited) |
+| `tdsDeposited` | number |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/tax/purchase-book`
+
+**The Purchase Book for a date range.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date) | **required** |  |
+| `to` | query | string (date) | **required** |  |
+
+**Response** 200: `data` is `BillRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].supplierId` | string (uuid) |  |
+| `[].supplierName` | string |  |
+| `[].supplierPan` | string |  |
+| `[].supplierBillNo` | string |  |
+| `[].billDate` | string (date) |  |
+| `[].expenseAccount` | string |  |
+| `[].description` | string |  |
+| `[].taxableAmount` | number |  |
+| `[].vatAmount` | number |  |
+| `[].total` | number |  |
+| `[].tdsRule` | string |  |
+| `[].status` | string |  |
+| `[].recordedBy` | string |  |
+| `[].paidBy` | string |  |
+| `[].paidOn` | string (date) |  |
+| `[].tdsAmount` | number |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/tax/sales-book`
+
+**The Sales Book: invoices and credit notes issued in a date range, optionally to stores or customers.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date) | **required** |  |
+| `to` | query | string (date) | **required** |  |
+| `buyerType` | query | string | pattern `^(VENDOR\|CUSTOMER)$` |  |
+
+**Response** 200: `data` is `InvoiceRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].kind` | string |  |
+| `[].number` | string |  |
+| `[].fiscalYear` | string |  |
+| `[].issueDate` | string (date) |  |
+| `[].buyerType` | string |  |
+| `[].buyerId` | string (uuid) |  |
+| `[].buyerName` | string |  |
+| `[].buyerPan` | string |  |
+| `[].taxableAmount` | number |  |
+| `[].vatAmount` | number |  |
+| `[].total` | number |  |
+| `[].status` | string |  |
+| `[].printCount` | integer |  |
+| `[].cbmsStatus` | string |  |
+| `[].originalInvoiceId` | string (uuid) |  |
+| `[].originalNumber` | string |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/tax/suppliers`
+
+**Suppliers the marketplace buys from.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Supplier`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].name` | string |  |
+| `[].pan` | string |  |
+| `[].vatRegistered` | boolean |  |
+| `[].address` | string |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/tax/suppliers`
+
+**Adds a supplier; a VAT-registered one needs a PAN.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`SupplierRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `name` | string | **required**; max length 150; pattern `^[^<>]*$` |  |
+| `pan` | string | pattern `^([0-9]{9})?$` |  |
+| `vatRegistered` | boolean |  |  |
+| `address` | string | max length 300; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "name": "Some name",
+  "pan": "text",
+  "vatRegistered": true,
+  "address": "text"
+}
+```
+
+**Response** 200: `data` is `IdResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/tax/tds-register`
+
+**The TDS register for the e-TDS return.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date) | **required** |  |
+| `to` | query | string (date) | **required** |  |
+
+**Response** 200: `data` is `TdsRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].payeeType` | string |  |
+| `[].payeeId` | string (uuid) |  |
+| `[].payeeName` | string |  |
+| `[].payeePan` | string |  |
+| `[].rule` | string |  |
+| `[].rateBps` | integer |  |
+| `[].gross` | number |  |
+| `[].tds` | number |  |
+| `[].deductedOn` | string (date) |  |
+| `[].status` | string |  |
+| `[].depositId` | string (uuid) |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/tax/tds-rules`
+
+**TDS rules by type of payment.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `TdsRule`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].code` | string |  |
+| `[].description` | string |  |
+| `[].section` | string |  |
+| `[].rateBps` | integer |  |
+| `[].active` | boolean |  |
+
+</details>
+
+### `GET /api/v1/admin/accounting/vouchers`
+
+**Manual vouchers, newest first, optionally by status (PENDING, POSTED, REJECTED).**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `status` | query | string | pattern `^(PENDING\|POSTED\|REJECTED)$` |  |
+| `page` | query | integer | min 0; max 10000; default `0` |  |
+
+**Response** 200: `data` is `VoucherResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].entryDate` | string (date) |  |
+| `[].entryDateBs` | string |  |
+| `[].reference` | string |  |
+| `[].description` | string |  |
+| `[].lines` | object[] |  |
+| `[].lines[][].accountCode` | string |  |
+| `[].lines[][].debit` | number |  |
+| `[].lines[][].credit` | number |  |
+| `[].lines[][].memo` | string |  |
+| `[].status` | string |  |
+| `[].preparedBy` | string |  |
+| `[].decidedBy` | string |  |
+| `[].decidedAt` | string (date-time) |  |
+| `[].decisionNote` | string |  |
+| `[].entryId` | string (uuid) |  |
+| `[].createdAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/vouchers`
+
+**Prepares a manual voucher (balanced; not to control accounts); a second person approves it.**
+
+Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`VoucherRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `date` | string (date) | **required** |  |
+| `reference` | string | max length 60; pattern `^[^<>]*$` |  |
+| `description` | string | **required**; max length 300; pattern `^[^<>]*$` |  |
+| `lines` | object[] | **required**; min items 2; max items 100 |  |
+| `lines[][].accountCode` | string | **required**; min length 1; pattern `^[0-9]{4,10}$` |  |
+| `lines[][].debit` | number | **required**; min 0 |  |
+| `lines[][].credit` | number | **required**; min 0 |  |
+| `lines[][].memo` | string | max length 300; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "date": "2026-12-09",
+  "reference": "text",
+  "description": "text",
+  "lines": [
+    {
+      "accountCode": "CODE1",
+      "debit": 100.0,
+      "credit": 100.0,
+      "memo": "text"
+    }
+  ]
+}
+```
+
+**Response** 200: `data` is `IdResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/vouchers/{voucherId}/approve`
+
+**Approves and posts a voucher.**
+
+Never by the person who prepared it. Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `voucherId` | path | string (uuid) | **required** |  |
+
+**Request body** (`DecisionRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `note` | string | max length 300; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "note": "Optional note"
+}
+```
+
+**Response** 200: `data` is `IdResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+
+</details>
+
+### `POST /api/v1/admin/accounting/vouchers/{voucherId}/reject`
+
+**Rejects a voucher with an optional note.**
+
+Never by the person who prepared it. Administrators and finance.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `voucherId` | path | string (uuid) | **required** |  |
+
+**Request body** (`DecisionRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `note` | string | max length 300; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "note": "Optional note"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### Error codes of accounting-service
+
+Besides the common ones in the README. Each endpoint's description names the codes it is known for;
+switch on `code`, and show `message` (it is written for the user).
+
+| HTTP | `code` | Message |
+|---|---|---|
+| 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
+| 403 | `SAME_PERSON` | A second person must approve what you prepared. |
+| 404 | `ACCOUNT_NOT_FOUND` | Account not found. |
+| 404 | `BILL_NOT_FOUND` | Bill not found. |
+| 404 | `DRAFT_NOT_FOUND` | Journal voucher not found. |
+| 404 | `ENTRY_NOT_FOUND` | Journal entry not found. |
+| 404 | `FISCAL_YEAR_NOT_FOUND` | Fiscal year not found. |
+| 404 | `INVOICE_NOT_FOUND` | Invoice not found. |
+| 404 | `PERIOD_NOT_FOUND` | Period not found. |
+| 404 | `SUPPLIER_NOT_FOUND` | Supplier not found. |
+| 404 | `TDS_RULE_NOT_FOUND` | TDS rule not found. |
+| 409 | `ACCOUNT_CODE_TAKEN` | Another account already uses this code. |
+| 409 | `BILL_ALREADY_PAID` | This bill has already been paid. |
+| 409 | `BILL_NUMBER_TAKEN` | This supplier's bill with this number is already recorded. |
+| 409 | `CHALLAN_TAKEN` | This challan number is already recorded. |
+| 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
+| 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
+| 409 | `DRAFT_ALREADY_DECIDED` | This voucher has already been approved or rejected. |
+| 409 | `ENTRY_ALREADY_REVERSED` | This entry has already been reversed. |
+| 409 | `SUPPLIER_PAN_TAKEN` | Another supplier already has this PAN. |
+| 422 | `ACCOUNT_HAS_BALANCE` | An account with a balance cannot be closed. |
+| 422 | `ACCOUNT_INACTIVE` | This account is closed; reopen it or choose another. |
+| 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
+| 422 | `CREDIT_EXCEEDS_INVOICE` | A credit note cannot exceed what is left on the invoice. |
+| 422 | `DATE_OUTSIDE_CALENDAR` | This date is outside the Bikram Sambat calendar the books know (2070 to 2088 BS). |
+| 422 | `DEPOSIT_EXCEEDS_DUE` | The deposit is more than is owed for this period. |
+| 422 | `EARLIER_PERIOD_OPEN` | Close the earlier periods first. |
+| 422 | `ENTRY_NOT_BALANCED` | Debits and credits must be equal, with at least two lines. |
+| 422 | `ENTRY_NOT_REVERSIBLE` | Reversals and year-end closing entries cannot be reversed. |
+| 422 | `EXPENSE_ACCOUNT_INVALID` | Choose an active expense or asset account that is not a control account. |
+| 422 | `FISCAL_YEAR_CLOSED` | This fiscal year is closed. |
+| 422 | `INPUT_VAT_NOT_ALLOWED` | VAT can be claimed only on a VAT-registered supplier's bill. |
+| 422 | `INVALID_DATE_RANGE` | The start date must be on or before the end date, at most one fiscal year apart. |
+| 422 | `LATER_PERIOD_CLOSED` | Reopen the later periods first. |
+| 422 | `NOTHING_TO_DEPOSIT` | Nothing is owed to IRD for this period. |
+| 422 | `NOT_CREDITABLE` | Only an active tax invoice can be credited. |
+| 422 | `PAN_REQUIRED` | A VAT-registered business needs its 9-digit PAN. |
+| 422 | `PAYMENT_ACCOUNT_INVALID` | Choose an active cash, bank or wallet account. |
+| 422 | `PERIOD_CLOSED` | This period is closed; nothing can be posted into it. |
+| 422 | `PERIOD_NOT_OVER` | A period can be closed only after it has ended. |
+| 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
+| 422 | `SYSTEM_ACCOUNT_LOCKED` | This control account is kept by the system and cannot be changed or posted to by hand. |
+| 422 | `VOUCHERS_PENDING` | Approve or reject the vouchers waiting in this period first. |

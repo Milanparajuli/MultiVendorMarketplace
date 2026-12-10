@@ -40,8 +40,11 @@ public class AdminAccountingController {
     private final TaxSettings tax;
     private final JsonMapper json;
     private final Clock clock;
+    private final com.multivendor.marketplace.accounting.calendar.FiscalCalendar calendar;
 
-    public AdminAccountingController(Bookkeeping books, JournalQueries queries, TaxSettings tax, JsonMapper json, Clock clock) {
+    public AdminAccountingController(Bookkeeping books, JournalQueries queries, TaxSettings tax, JsonMapper json, Clock clock,
+                                     com.multivendor.marketplace.accounting.calendar.FiscalCalendar calendar) {
+        this.calendar = calendar;
         this.books = books;
         this.queries = queries;
         this.tax = tax;
@@ -144,9 +147,10 @@ public class AdminAccountingController {
         return ApiResponse.ok(null, "Voucher rejected.");
     }
 
-    /** Fiscal years' months (BS), newest first, with their status. Administrators and finance. */
+    /** Fiscal years' months (BS), newest first, with their status; the current year always included. Administrators and finance. */
     @GetMapping("/periods")
     public ApiResponse<List<PeriodResponse>> periods() {
+        calendar.today();
         return ApiResponse.ok(queries.periods().stream().map(PeriodResponse::from).toList(), "Periods listed.");
     }
 

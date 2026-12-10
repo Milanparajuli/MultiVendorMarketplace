@@ -56,6 +56,13 @@ class TaxAndSettlementIntegrationTest {
     }
 
     @Test
+    void theCurrentFiscalYearIsListedBeforeAnythingIsPosted() throws Exception {
+        JsonNode periods = data(call(get("/api/v1/admin/accounting/periods"), financeA, null));
+        assertThat(periods.valueStream().anyMatch(p -> !LocalDate.parse(p.get("startsOn").asString()).isAfter(today)
+                && !LocalDate.parse(p.get("endsOn").asString()).isBefore(today))).isTrue();
+    }
+
+    @Test
     void amountsAreWrittenInLakhAndCrore() {
         assertThat(AmountInWords.of(new BigDecimal("113.00"))).isEqualTo("Rupees One Hundred Thirteen Only");
         assertThat(AmountInWords.of(new BigDecimal("123456.50")))
