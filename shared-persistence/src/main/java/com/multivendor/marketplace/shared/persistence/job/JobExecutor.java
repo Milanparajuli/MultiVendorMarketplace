@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
  * Runs a {@link TenantJob} for the current marketplace, whoever asked (scheduler-service, the super-admin, the
  * fallback). Whatever the job may not do is skipped with a reason, never thrown: a paused job, a marketplace
  * whose status or plan does not allow it, a run already in progress. One run per marketplace and job at a time,
- * across every instance, through a lease in {@code public.job_state}; a crashed run's lease simply expires.
+ * across every instance, through a lease in {@code job_state}; a crashed run's lease simply expires.
  */
 public class JobExecutor {
 
@@ -58,6 +58,11 @@ public class JobExecutor {
      *                       only once this has passed. Null: unknown.
      */
     public JobResult execute(String jobKey, JobRun run, Instant nextExpectedAt) {
+        // A run is a visit: its connections to the marketplace's database close when it ends.
+        return com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource.visiting(() -> executeHere(jobKey, run, nextExpectedAt));
+    }
+
+    private JobResult executeHere(String jobKey, JobRun run, Instant nextExpectedAt) {
         TenantJob job = jobs.get(jobKey);
         if (job == null) {
             return JobResult.skipped("This service has no job " + jobKey + ".");
@@ -69,7 +74,7 @@ public class JobExecutor {
         }
         Instant now = clock.instant();
         ensureRow(tenant, jobKey);
-        String paused = jdbc.sql("select paused_reason from public.job_state where tenant_id = :t and job_key = :k and paused")
+        String paused = jdbc.sql("select paused_reason from job_state where tenant_id = :t and job_key = :k and paused")
                 .param("t", tenant).param("k", jobKey).query(String.class).optional().orElse(null);
         if (paused != null) {
             return expect(tenant, jobKey, nextExpectedAt, JobResult.skipped("Paused: " + paused));
@@ -87,7 +92,7 @@ public class JobExecutor {
             return expect(tenant, jobKey, nextExpectedAt, JobResult.skipped("Not in the marketplace's plan: " + job.requires() + "."));
         }
         int claimed = jdbc.sql("""
-                        update public.job_state set run_id = :run, locked_until = :until, last_started_at = :now, last_trigger = :trigger
+                        update job_state set run_id = :run, locked_until = :until, last_started_at = :now, last_trigger = :trigger
                         where tenant_id = :t and job_key = :k and (locked_until is null or locked_until < :now)""")
                 .param("run", run.runId()).param("until", Timestamp.from(run.deadline().plus(LEASE_MARGIN)))
                 .param("now", Timestamp.from(now)).param("trigger", run.trigger().name()).param("t", tenant).param("k", jobKey).update();
@@ -104,7 +109,7 @@ public class JobExecutor {
         }
         long millis = (System.nanoTime() - started) / 1_000_000;
         jdbc.sql("""
-                        update public.job_state set locked_until = null, run_id = null, last_finished_at = :now, last_outcome = :o,
+                        update job_state set locked_until = null, run_id = null, last_finished_at = :now, last_outcome = :o,
                             last_processed = :p, last_note = :note, last_millis = :ms,
                             last_succeeded_at = case when :o = 'SUCCEEDED' then :now else last_succeeded_at end,
                             next_expected_at = coalesce(:next, next_expected_at)
@@ -123,7 +128,7 @@ public class JobExecutor {
     public void paused(String jobKey, boolean paused, String reason) {
         String tenant = TenantContext.requireTenantId().toString();
         ensureRow(tenant, jobKey);
-        jdbc.sql("update public.job_state set paused = :p, paused_reason = :r where tenant_id = :t and job_key = :k")
+        jdbc.sql("update job_state set paused = :p, paused_reason = :r where tenant_id = :t and job_key = :k")
                 .param("p", paused).param("r", paused ? reason : null).param("t", tenant).param("k", jobKey).update();
     }
 
@@ -131,7 +136,7 @@ public class JobExecutor {
     boolean overdue(String jobKey, Instant startedAt, Duration grace) {
         String tenant = TenantContext.requireTenantId().toString();
         Instant now = clock.instant();
-        return jdbc.sql("select next_expected_at, last_started_at from public.job_state where tenant_id = :t and job_key = :k")
+        return jdbc.sql("select next_expected_at, last_started_at from job_state where tenant_id = :t and job_key = :k")
                 .param("t", tenant).param("k", jobKey)
                 .query((rs, n) -> {
                     Timestamp next = rs.getTimestamp(1);
@@ -146,14 +151,14 @@ public class JobExecutor {
 
     private JobResult expect(String tenant, String jobKey, Instant nextExpectedAt, JobResult result) {
         if (nextExpectedAt != null) {
-            jdbc.sql("update public.job_state set next_expected_at = :n where tenant_id = :t and job_key = :k")
+            jdbc.sql("update job_state set next_expected_at = :n where tenant_id = :t and job_key = :k")
                     .param("n", Timestamp.from(nextExpectedAt)).param("t", tenant).param("k", jobKey).update();
         }
         return result;
     }
 
     private void ensureRow(String tenant, String jobKey) {
-        jdbc.sql("insert into public.job_state (tenant_id, job_key, paused) values (:t, :k, false) on conflict do nothing")
+        jdbc.sql("insert into job_state (tenant_id, job_key, paused) values (:t, :k, false) on conflict do nothing")
                 .param("t", tenant).param("k", jobKey).update();
     }
 

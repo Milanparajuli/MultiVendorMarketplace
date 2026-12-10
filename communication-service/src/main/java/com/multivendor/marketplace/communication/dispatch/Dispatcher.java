@@ -24,8 +24,13 @@ public class Dispatcher {
     private final Expander expander;
     private final Sender sender;
     private final CommunicationProperties properties;
+    static final java.time.Duration FULL_SWEEP = java.time.Duration.ofSeconds(30);
+    private volatile java.time.Instant nextFullSweep = java.time.Instant.MIN;
+    private final com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas marketplaces;
 
-    Dispatcher(WorkQueue queue, Expander expander, Sender sender, CommunicationProperties properties) {
+    Dispatcher(WorkQueue queue, Expander expander, Sender sender, CommunicationProperties properties,
+               com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas marketplaces) {
+        this.marketplaces = marketplaces;
         this.queue = queue;
         this.expander = expander;
         this.sender = sender;
@@ -34,14 +39,37 @@ public class Dispatcher {
 
     @Scheduled(fixedDelayString = "${mvm.communication.dispatch.every}", initialDelayString = "${mvm.communication.dispatch.initial-delay}")
     public void tick() {
-        int handled;
-        do {
-            handled = runOnce();
-        } while (handled == properties.dispatch().batch());
+        // Marketplaces that just queued work, at once; every marketplace every 30 s, for retries that came due.
+        java.time.Instant now = java.time.Instant.now();
+        boolean full = !now.isBefore(nextFullSweep);
+        if (full) {
+            nextFullSweep = now.plus(FULL_SWEEP);
+        }
+        List<String> keys = full ? marketplaces.marketplaces() : queue.drainPending();
+        for (String key : keys) {
+            try {
+                int handled;
+                do {
+                    handled = full ? com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource.visiting(
+                            () -> TenantContext.call(key, this::runHere)) : TenantContext.call(key, this::runHere);
+                } while (handled == properties.dispatch().batch());
+            } catch (RuntimeException ex) {
+                log.warn("Could not dispatch the work of marketplace {}; trying again later", key, ex);
+            }
+        }
     }
 
-    /** Claims and works one batch; returns how many items it claimed. Public for tests. */
+    /** Claims and works one batch in every marketplace; returns how many items it claimed. Public for tests. */
     public int runOnce() {
+        int claimed = 0;
+        for (String key : marketplaces.marketplaces()) {
+            claimed += TenantContext.call(key, this::runHere);
+        }
+        return claimed;
+    }
+
+    /** One batch of the current marketplace (its queue is in its own database). */
+    private int runHere() {
         List<WorkQueue.Item> items = queue.claim(properties.dispatch().batch());
         try (ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<?>> running = items.stream().<Future<?>>map(item -> workers.submit(() -> work(item))).toList();

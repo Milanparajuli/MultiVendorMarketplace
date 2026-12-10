@@ -62,6 +62,8 @@ mvm:
     services: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service,
                 communication-service, transfer-service, finance-service, accounting-service ]
     reserved-slugs: [ www, admin, api, app, platform, docs, mail, static, cdn, gateway, auth, status, help, support, blog ]
+    # Each marketplace gets its own database; these logins (one per service above) may open it, each in its own schema.
+    database-logins: ${TENANT_DATABASE_LOGINS:mvm_auth,mvm_vendor,mvm_catalog,mvm_inventory,mvm_device,mvm_order,mvm_payment,mvm_communication,mvm_transfer,mvm_finance,mvm_accounting}
   outbox:
     source: tenant-service
     subscribers:

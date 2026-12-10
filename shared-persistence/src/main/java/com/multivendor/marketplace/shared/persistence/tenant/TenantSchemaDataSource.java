@@ -3,40 +3,93 @@ package com.multivendor.marketplace.shared.persistence.tenant;
 import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 
 /**
- * Points every borrowed connection at the current tenant's schema ({@code search_path = t_<id>, public}).
- * Without a current tenant it points at {@code no_tenant}, an empty schema: platform tables in {@code public}
- * (outbox, inbox, tenant registry) still work, tenant tables do not exist, so a missing tenant fails instead
- * of reaching another tenant's rows. The path is set on every borrow, never trusted from the pool.
- * JPA, MyBatis and JdbcClient all use this data source, so none can bypass it.
+ * Hands out connections for the current marketplace only:
+ * <ul>
+ *   <li>a marketplace: a connection to <em>its own database</em> ({@code mvm_t_<id>}), with {@code search_path} set to
+ *       this service's schema there. Another marketplace's rows are in another database, out of reach;</li>
+ *   <li>the platform super-admin: the service's own database, schema {@code platform};</li>
+ *   <li>no marketplace: the service's own database, schema {@code no_tenant} (empty), so platform tables in
+ *       {@code public} (outbox, inbox, marketplace list) work and a forgotten tenant fails instead of reaching data.</li>
+ * </ul>
+ * The path is set on every borrow, never trusted from the pool. JPA, MyBatis and JdbcClient all use this data
+ * source, so none can bypass it. A transaction keeps the connection it started with.
  */
-public class TenantSchemaDataSource extends DelegatingDataSource {
+public class TenantSchemaDataSource extends DelegatingDataSource implements AutoCloseable {
 
     public static final String NO_TENANT = "no_tenant";
+    /** The marketplaces the current visit used (null outside a visit). */
+    private static final ThreadLocal<java.util.Set<String>> VISITING = new ThreadLocal<>();
+    private static final java.util.Set<TenantSchemaDataSource> INSTANCES = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    public TenantSchemaDataSource(DataSource target) {
-        super(target);
+    private final TenantDatabases databases;
+
+    public TenantSchemaDataSource(TenantDatabases databases) {
+        super(databases.base());
+        this.databases = databases;
+        INSTANCES.add(this);
+    }
+
+    public TenantDatabases databases() {
+        return databases;
+    }
+
+    /**
+     * Runs work that visits marketplaces one after the other (sweeps, purges, job runs): it uses their pools as
+     * usual, and when it ends their idle connections are closed, instead of each marketplace keeping one open
+     * between visits.
+     */
+    public static <T> T visiting(java.util.function.Supplier<T> work) {
+        if (VISITING.get() != null) {
+            return work.get();
+        }
+        java.util.Set<String> used = new java.util.HashSet<>();
+        VISITING.set(used);
+        try {
+            return work.get();
+        } finally {
+            VISITING.remove();
+            for (TenantSchemaDataSource ds : INSTANCES) {
+                used.forEach(ds.databases::release);
+            }
+        }
+    }
+
+    public static void visiting(Runnable work) {
+        visiting(() -> {
+            work.run();
+            return null;
+        });
     }
 
     @Override
     public Connection getConnection() throws SQLException {
-        return route(super.getConnection());
+        String tenant = TenantContext.current();
+        if (tenant == null) {
+            return route(super.getConnection(), NO_TENANT);
+        }
+        if (TenantContext.PLATFORM.equals(tenant)) {
+            return route(super.getConnection(), TenantContext.PLATFORM);
+        }
+        java.util.Set<String> visit = VISITING.get();
+        if (visit != null) {
+            visit.add(tenant);
+        }
+        return route(databases.pool(tenant).getConnection(), databases.schema());
     }
 
+    /** Other logins are not supported: every connection uses the service's own login. */
     @Override
     public Connection getConnection(String username, String password) throws SQLException {
-        return route(super.getConnection(username, password));
+        throw new SQLException("Connections with another login are not supported");
     }
 
-    private static Connection route(Connection connection) throws SQLException {
-        String tenant = TenantContext.current();
-        // Schema names come only from TenantContext.schemaOf (a UUID or "platform"), never from input text.
-        String schema = tenant == null ? NO_TENANT : TenantContext.schemaOf(tenant);
+    private static Connection route(Connection connection, String schema) throws SQLException {
+        // Schema names are this service's name, "platform" or "no_tenant": never input text.
         try (Statement statement = connection.createStatement()) {
             statement.execute("set search_path to \"" + schema + "\", public");
         } catch (SQLException ex) {
@@ -44,5 +97,12 @@ public class TenantSchemaDataSource extends DelegatingDataSource {
             throw ex;
         }
         return connection;
+    }
+
+    @Override
+    public void close() {
+        INSTANCES.remove(this);
+        databases.close();
+        databases.base().close();
     }
 }

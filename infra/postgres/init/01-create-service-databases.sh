@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs automatically when the Postgres volume is first created. Each service gets its own database and its own
-# user, which owns only that database: a compromised service cannot read another service's data. Owning it lets the
-# service create one schema per marketplace in it.
+# user, which owns only that database: a compromised service cannot read another service's data. A service's own
+# database holds only platform tables; each marketplace's data is in the marketplace's own database.
 # Safe to run again (existing roles and databases are left alone), to add the databases of new services:
 #   docker compose -f infra/docker-compose.yml --env-file .env up -d postgres
 #   docker compose -f infra/docker-compose.yml --env-file .env exec -T postgres bash /docker-entrypoint-initdb.d/01-create-service-databases.sh
@@ -37,3 +37,8 @@ create_service_db mvm_tenant    mvm_tenant    "${TENANT_DB_PASSWORD:?TENANT_DB_P
 create_service_db mvm_transfer  mvm_transfer  "${TRANSFER_DB_PASSWORD:?TRANSFER_DB_PASSWORD is required}"
 create_service_db mvm_finance   mvm_finance   "${FINANCE_DB_PASSWORD:?FINANCE_DB_PASSWORD is required}"
 create_service_db mvm_accounting mvm_accounting "${ACCOUNTING_DB_PASSWORD:?ACCOUNTING_DB_PASSWORD is required}"
+
+# Each marketplace gets its own database (mvm_t_<id>), created by tenant-service at onboarding: its login may create
+# databases, and nothing more. The services' logins may only open the marketplace databases they are granted.
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres -c 'ALTER ROLE mvm_tenant CREATEDB'
+

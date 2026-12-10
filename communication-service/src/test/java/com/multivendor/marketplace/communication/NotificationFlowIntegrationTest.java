@@ -79,7 +79,7 @@ class NotificationFlowIntegrationTest {
     @BeforeEach
     void people() {
         jdbc.sql("delete from notification_requests").update();   // each test counts only its own
-        jdbc.sql("delete from public.work_items").update();
+        jdbc.sql("delete from work_items").update();
         reset(mail, push, users, vendors, devices);
         when(push.enabled()).thenReturn(true);
         when(push.send(anyString(), anyString(), anyString(), anyMap())).thenReturn(PushGateway.PushResult.SENT);
@@ -168,14 +168,14 @@ class NotificationFlowIntegrationTest {
                 .andExpect(status().isOk());
         drain();
         assertThat(count("select count(*) from deliveries where channel = 'EMAIL' and status = 'PENDING'")).isEqualTo(1);
-        assertThat(count("select count(*) from public.work_items where task = 'SEND' and attempts = 1")).isEqualTo(1);
+        assertThat(count("select count(*) from work_items where task = 'SEND' and attempts = 1")).isEqualTo(1);
 
         reset(mail);
-        jdbc.sql("update public.work_items set next_attempt_at = now()").update();
+        jdbc.sql("update work_items set next_attempt_at = now()").update();
         drain();
         verify(mail).send(any());
         assertThat(count("select count(*) from deliveries where channel = 'EMAIL' and status = 'SENT'")).isEqualTo(1);
-        assertThat(count("select count(*) from public.work_items")).isZero();
+        assertThat(count("select count(*) from work_items")).isZero();
     }
 
     @Test

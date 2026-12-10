@@ -12,7 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * The cross-marketplace list of due work ({@code public.work_items}). Claiming moves an item's due time past a lease,
+ * The current marketplace's due work ({@code work_items}, in its own database). Claiming moves an item's due time past a lease,
  * so two dispatchers (two instances) never take the same item, and an item whose worker died is taken again later.
  */
 @Component
@@ -27,6 +27,8 @@ public class WorkQueue {
 
     private final JdbcClient jdbc;
     private final Clock clock;
+    /** Marketplaces that queued work since the dispatcher last looked (marked after commit). */
+    private final java.util.Set<String> pending = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public WorkQueue(JdbcClient jdbc, Clock clock) {
         this.jdbc = jdbc;
@@ -36,18 +38,37 @@ public class WorkQueue {
     /** In the caller's transaction, for the current marketplace. */
     public void add(Task task, UUID refId) {
         jdbc.sql("""
-                        insert into public.work_items (id, tenant_key, task, ref_id, next_attempt_at, created_at)
+                        insert into work_items (id, tenant_key, task, ref_id, next_attempt_at, created_at)
                         values (:id, :tenant, :task, :ref, :now, :now) on conflict (task, ref_id) do nothing""")
                 .param("id", UuidV7.generate()).param("tenant", TenantContext.current()).param("task", task.name())
                 .param("ref", refId).param("now", Timestamp.from(clock.instant()))
                 .update();
+        String tenant = TenantContext.current();
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            pending.add(tenant);
+                        }
+                    });
+        } else {
+            pending.add(tenant);
+        }
+    }
+
+    /** The marketplaces that queued work since the last call. */
+    List<String> drainPending() {
+        List<String> keys = List.copyOf(pending);
+        keys.forEach(pending::remove);
+        return keys;
     }
 
     public List<Item> claim(int max) {
         Instant now = clock.instant();
         return jdbc.sql("""
-                        update public.work_items set next_attempt_at = :lease
-                        where id in (select id from public.work_items where next_attempt_at <= :now
+                        update work_items set next_attempt_at = :lease
+                        where id in (select id from work_items where next_attempt_at <= :now
                                      order by next_attempt_at limit :n for update skip locked)
                         returning id, tenant_key, task, ref_id, attempts""")
                 .param("lease", Timestamp.from(now.plus(LEASE))).param("now", Timestamp.from(now)).param("n", max)
@@ -57,7 +78,7 @@ public class WorkQueue {
     }
 
     public void done(Item item) {
-        jdbc.sql("delete from public.work_items where id = :id").param("id", item.id()).update();
+        jdbc.sql("delete from work_items where id = :id").param("id", item.id()).update();
     }
 
     /** @return false when the work has used every retry: the caller marks it failed and calls {@link #done}. */
@@ -65,7 +86,7 @@ public class WorkQueue {
         if (item.attempts() >= BACKOFF.size()) {
             return false;
         }
-        jdbc.sql("update public.work_items set attempts = attempts + 1, next_attempt_at = :at, last_error = :error where id = :id")
+        jdbc.sql("update work_items set attempts = attempts + 1, next_attempt_at = :at, last_error = :error where id = :id")
                 .param("at", Timestamp.from(clock.instant().plus(BACKOFF.get(item.attempts()))))
                 .param("error", error.length() > 300 ? error.substring(0, 300) : error).param("id", item.id())
                 .update();

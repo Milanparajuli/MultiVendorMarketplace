@@ -25,8 +25,12 @@ public class InboundEventService {
     private final JdbcClient jdbc;
     private final Map<String, EventHandler> handlers;
     private final Clock clock;
+    private final java.util.function.Supplier<List<String>> marketplaces;
 
-    public InboundEventService(JdbcClient jdbc, List<EventHandler> handlers, Clock clock) {
+    /** @param marketplaces the marketplaces whose databases have an inbox (empty for a service without tenancy) */
+    public InboundEventService(JdbcClient jdbc, List<EventHandler> handlers, Clock clock,
+                               java.util.function.Supplier<List<String>> marketplaces) {
+        this.marketplaces = marketplaces;
         this.jdbc = jdbc;
         this.handlers = handlers.stream().collect(Collectors.toUnmodifiableMap(EventHandler::eventType, Function.identity()));
         this.clock = clock;
@@ -37,8 +41,19 @@ public class InboundEventService {
      * arriving later than that is practically impossible; handlers still compare {@code occurredAt} to be safe.
      */
     @Scheduled(cron = "${mvm.inbox.purge-cron:0 23 * * * *}")
-    @Transactional
     public void purgeOld() {
+        purgeHere();
+        for (String key : marketplaces.get()) {
+            try {
+                com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource.visiting(
+                        () -> com.multivendor.marketplace.shared.kernel.tenant.TenantContext.run(key, this::purgeHere));
+            } catch (RuntimeException ex) {
+                log.warn("Could not purge the inbox of marketplace {}", key, ex);
+            }
+        }
+    }
+
+    private void purgeHere() {
         jdbc.sql("delete from inbox_events where received_at < :cutoff")
                 .param("cutoff", Timestamp.from(clock.instant().minus(Duration.ofDays(30))))
                 .update();

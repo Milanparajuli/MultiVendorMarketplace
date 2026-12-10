@@ -16,9 +16,12 @@ import com.multivendor.marketplace.shared.kernel.error.CommonErrorCode;
 public class InboundEventController {
 
     private final InboundEventService service;
+    private final org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas;
 
-    public InboundEventController(InboundEventService service) {
+    public InboundEventController(InboundEventService service,
+                                  org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas) {
         this.service = service;
+        this.schemas = schemas;
     }
 
     @PostMapping("/internal/v1/events")
@@ -27,6 +30,10 @@ public class InboundEventController {
         // A service may only deliver its own events: its token subject is its client id, which is also its event source.
         if (!event.source().equals(caller.getName())) {
             throw new BusinessException(CommonErrorCode.FORBIDDEN);
+        }
+        // A new marketplace: its schema (with the inbox that records this event) must exist before the event is recorded.
+        if ("tenant.created".equals(event.type()) && "tenant-service".equals(event.source()) && event.tenant() != null) {
+            schemas.ifAvailable(s -> s.prepare(event.tenant()));
         }
         // The handler works in the event's marketplace, whatever header the call carried.
         boolean processed = event.tenant() == null ? service.receive(event)

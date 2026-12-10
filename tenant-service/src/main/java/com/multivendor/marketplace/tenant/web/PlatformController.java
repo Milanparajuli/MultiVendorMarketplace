@@ -62,6 +62,7 @@ public class PlatformController {
 
     private static final Set<String> SORTS = Set.of("createdAt", "name", "slug");
 
+    private final com.multivendor.marketplace.tenant.tenant.TenantDatabaseProvisioner databases;
     private final PlanService plans;
     private final TenantAdminService tenants;
     private final TenantQueryMapper queries;
@@ -126,8 +127,10 @@ public class PlatformController {
     @PostMapping("/tenants")
     public ResponseEntity<ApiResponse<TenantResponse>> create(@Valid @RequestBody CreateTenantRequest body) {
         var admin = new TenantAdminService.FirstAdmin(body.admin().email(), body.admin().fullName(), body.admin().phone(), body.admin().password());
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(
-                TenantResponse.from(tenants.create(body.slug(), body.profile().profile(), body.planCode(), admin)), "Marketplace created."));
+        var created = tenants.create(body.slug(), body.profile().profile(), body.planCode(), admin);
+        // Its own database, after the marketplace is committed (a database cannot be created inside a transaction).
+        databases.provisionQuietly(created.tenant().getId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(TenantResponse.from(created), "Marketplace created."));
     }
 
     /** One marketplace: plan, effective features and limits, overrides, set-up progress, domains. SUPER_ADMIN only. */

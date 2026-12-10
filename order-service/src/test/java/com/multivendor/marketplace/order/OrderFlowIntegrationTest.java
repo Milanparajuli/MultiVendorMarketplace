@@ -705,17 +705,17 @@ class OrderFlowIntegrationTest {
 
         // Another run still holds the lease (another instance, or a run that has not finished): skipped.
         call(put(job + "/pause"), scheduler, Map.of("paused", false));
-        jdbc.sql("update public.job_state set locked_until = now() + interval '1 minute', run_id = :r where job_key = 'order.payment-deadlines'")
+        jdbc.sql("update job_state set locked_until = now() + interval '1 minute', run_id = :r where job_key = 'order.payment-deadlines'")
                 .param("r", UUID.randomUUID()).update();
         call(post(job + "/runs"), scheduler, run).andExpect(jsonPath("$.data.outcome").value("SKIPPED"))
                 .andExpect(jsonPath("$.data.note").value("Already running."));
         // A crashed run's lease simply expires.
-        jdbc.sql("update public.job_state set locked_until = now() - interval '1 second' where job_key = 'order.payment-deadlines'").update();
+        jdbc.sql("update job_state set locked_until = now() - interval '1 second' where job_key = 'order.payment-deadlines'").update();
         call(post(job + "/runs"), scheduler, Map.of("runId", UUID.randomUUID(), "trigger", "SCHEDULED", "maxSeconds", 30, "maxItems", 100,
                 "nextExpectedAt", java.time.Instant.now().plusSeconds(60).toString()))
                 .andExpect(jsonPath("$.data.outcome").value("SUCCEEDED")).andExpect(jsonPath("$.data.processed").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
         call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.status").value("CANCELLED"));
-        Map<String, Object> state = jdbc.sql("select last_outcome, last_trigger, locked_until, next_expected_at from public.job_state where job_key = 'order.payment-deadlines'")
+        Map<String, Object> state = jdbc.sql("select last_outcome, last_trigger, locked_until, next_expected_at from job_state where job_key = 'order.payment-deadlines'")
                 .query().singleRow();
         assertThat(state.get("last_outcome")).isEqualTo("SUCCEEDED");
         assertThat(state.get("locked_until")).isNull();

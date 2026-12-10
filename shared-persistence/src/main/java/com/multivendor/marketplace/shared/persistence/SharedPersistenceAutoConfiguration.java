@@ -57,16 +57,25 @@ public class SharedPersistenceAutoConfiguration {
     static class OutboxConfiguration {
 
         @Bean
-        OutboxPublisher outboxPublisher(JdbcClient jdbc, JsonMapper jsonMapper, OutboxProperties properties, Clock clock) {
-            return new OutboxPublisher(jdbc, jsonMapper, properties, clock);
+        com.multivendor.marketplace.shared.persistence.event.OutboxSignals outboxSignals() {
+            return new com.multivendor.marketplace.shared.persistence.event.OutboxSignals();
+        }
+
+        @Bean
+        OutboxPublisher outboxPublisher(JdbcClient jdbc, JsonMapper jsonMapper, OutboxProperties properties, Clock clock,
+                                        com.multivendor.marketplace.shared.persistence.event.OutboxSignals signals) {
+            return new OutboxPublisher(jdbc, jsonMapper, properties, clock, signals);
         }
 
         @Bean
         @ConditionalOnBean(InternalRestClientFactory.class)
         @ConditionalOnProperty(prefix = "mvm.outbox", name = "relay-enabled", havingValue = "true", matchIfMissing = true)
         OutboxRelay outboxRelay(JdbcClient jdbc, JsonMapper jsonMapper, OutboxProperties properties,
-                                InternalRestClientFactory clients, PlatformTransactionManager transactionManager, Clock clock) {
-            return new OutboxRelay(jdbc, jsonMapper, properties, clients, new TransactionTemplate(transactionManager), clock);
+                                InternalRestClientFactory clients, PlatformTransactionManager transactionManager, Clock clock,
+                                com.multivendor.marketplace.shared.persistence.event.OutboxSignals signals,
+                                org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas) {
+            return new OutboxRelay(jdbc, jsonMapper, properties, clients, new TransactionTemplate(transactionManager), clock,
+                    signals, marketplaces(schemas));
         }
     }
 
@@ -77,14 +86,25 @@ public class SharedPersistenceAutoConfiguration {
     static class InboxConfiguration {
 
         @Bean
-        InboundEventService inboundEventService(JdbcClient jdbc, List<EventHandler> handlers, Clock clock) {
-            return new InboundEventService(jdbc, handlers, clock);
+        InboundEventService inboundEventService(JdbcClient jdbc, List<EventHandler> handlers, Clock clock,
+                                                org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas) {
+            return new InboundEventService(jdbc, handlers, clock, marketplaces(schemas));
         }
 
         @Bean
-        InboundEventController inboundEventController(InboundEventService service) {
-            return new InboundEventController(service);
+        InboundEventController inboundEventController(InboundEventService service,
+                                                      org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas) {
+            return new InboundEventController(service, schemas);
         }
+    }
+
+    /** The marketplaces whose own databases this service uses; none without schema-per-tenant. */
+    static java.util.function.Supplier<List<String>> marketplaces(
+            org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas) {
+        return () -> {
+            var s = schemas.getIfAvailable();
+            return s == null ? List.of() : s.marketplaces();
+        };
     }
 
     static class ReceivesEvents extends org.springframework.boot.autoconfigure.condition.AnyNestedCondition {
@@ -113,21 +133,29 @@ public class SharedPersistenceAutoConfiguration {
     }
 
     /**
-     * Schema per tenant ({@code mvm.tenancy.schema-per-tenant=true}): the data source follows the current tenant,
-     * each tenant's schema is created when the tenant is announced and migrated at every start.
+     * Database per marketplace ({@code mvm.tenancy.schema-per-tenant=true}): the data source connects to the current
+     * marketplace's own database, in this service's schema there ({@link com.multivendor.marketplace.shared.persistence.tenant.TenantDatabases});
+     * the schema is created when the marketplace is announced and migrated at every start.
+     * {@code mvm.tenancy.pool-size}: most connections one instance keeps to one marketplace's database (default 3).
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(prefix = "mvm.tenancy", name = "schema-per-tenant", havingValue = "true")
     static class SchemaPerTenantConfiguration {
 
         @Bean
-        static org.springframework.beans.factory.config.BeanPostProcessor tenantSchemaDataSourceWrapper() {
+        static org.springframework.beans.factory.config.BeanPostProcessor tenantSchemaDataSourceWrapper(org.springframework.core.env.Environment env) {
             return new org.springframework.beans.factory.config.BeanPostProcessor() {
                 @Override
                 public Object postProcessAfterInitialization(Object bean, String beanName) {
                     if (bean instanceof javax.sql.DataSource ds
                             && !(bean instanceof com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource)) {
-                        return new com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource(ds);
+                        if (!(ds instanceof com.zaxxer.hikari.HikariDataSource hikari)) {
+                            throw new IllegalStateException("A database per marketplace needs the Hikari pool; got " + ds.getClass().getName());
+                        }
+                        String service = env.getRequiredProperty("spring.application.name");
+                        int poolSize = env.getProperty("mvm.tenancy.pool-size", Integer.class, 3);
+                        return new com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource(
+                                new com.multivendor.marketplace.shared.persistence.tenant.TenantDatabases(hikari, service, poolSize));
                     }
                     return bean;
                 }
@@ -136,9 +164,10 @@ public class SharedPersistenceAutoConfiguration {
 
         @Bean
         com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas tenantSchemas(javax.sql.DataSource dataSource, Clock clock) {
-            javax.sql.DataSource raw = dataSource instanceof com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource routed
-                    ? routed.getTargetDataSource() : dataSource;
-            return new com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas(raw, clock);
+            if (!(dataSource instanceof com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource routed)) {
+                throw new IllegalStateException("The data source is not routed by marketplace");
+            }
+            return new com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas(routed.databases(), clock);
         }
 
         /** Runs after Flyway has created the platform tables, before the service takes traffic. */

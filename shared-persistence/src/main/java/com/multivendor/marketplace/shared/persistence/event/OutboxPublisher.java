@@ -22,8 +22,10 @@ public class OutboxPublisher {
     private final JsonMapper jsonMapper;
     private final OutboxProperties properties;
     private final Clock clock;
+    private final OutboxSignals signals;
 
-    public OutboxPublisher(JdbcClient jdbc, JsonMapper jsonMapper, OutboxProperties properties, Clock clock) {
+    public OutboxPublisher(JdbcClient jdbc, JsonMapper jsonMapper, OutboxProperties properties, Clock clock, OutboxSignals signals) {
+        this.signals = signals;
         this.jdbc = jdbc;
         this.jsonMapper = jsonMapper;
         this.properties = properties;
@@ -55,6 +57,17 @@ public class OutboxPublisher {
                             """)
                     .param("id", id).param("subscriber", subscriber).param("now", now)
                     .update();
+        }
+        String tenant = com.multivendor.marketplace.shared.kernel.tenant.TenantContext.current();
+        if (tenant != null && !com.multivendor.marketplace.shared.kernel.tenant.TenantContext.PLATFORM.equals(tenant)
+                && org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            signals.published(tenant);
+                        }
+                    });
         }
         return id;
     }

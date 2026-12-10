@@ -25,6 +25,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * ({@code FOR UPDATE SKIP LOCKED}), so several instances can relay in parallel without sending the same
  * delivery twice at the same time, and no database connection is held during the HTTP call.
  * Failed deliveries are retried with exponential backoff (2 s doubling, capped at 10 minutes), forever.
+ *
+ * <p>Events of a marketplace are in its own database. Each poll relays the service's own database and the
+ * marketplaces that published since the last poll ({@link OutboxSignals}); every {@link #FULL_SWEEP} it goes
+ * through all of them, for retries and for events another instance recorded.
  */
 public class OutboxRelay {
 
@@ -32,6 +36,7 @@ public class OutboxRelay {
     private static final Duration MAX_BACKOFF = Duration.ofMinutes(10);
     private static final int WARN_AFTER_ATTEMPTS = 10;
     private static final Duration RETENTION = Duration.ofDays(7);
+    static final Duration FULL_SWEEP = Duration.ofSeconds(30);
 
     private final JdbcClient jdbc;
     private final JsonMapper jsonMapper;
@@ -40,9 +45,16 @@ public class OutboxRelay {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final Map<String, RestClient> clientBySubscriber = new ConcurrentHashMap<>();
+    private final OutboxSignals signals;
+    private final java.util.function.Supplier<List<String>> marketplaces;
+    private volatile Instant nextFullSweep = Instant.MIN;
 
+    /** @param marketplaces the marketplaces whose databases hold events (empty for a service without tenancy) */
     public OutboxRelay(JdbcClient jdbc, JsonMapper jsonMapper, OutboxProperties properties,
-                       InternalRestClientFactory clients, TransactionTemplate tx, Clock clock) {
+                       InternalRestClientFactory clients, TransactionTemplate tx, Clock clock,
+                       OutboxSignals signals, java.util.function.Supplier<List<String>> marketplaces) {
+        this.signals = signals;
+        this.marketplaces = marketplaces;
         this.jdbc = jdbc;
         this.jsonMapper = jsonMapper;
         this.properties = properties;
@@ -53,14 +65,41 @@ public class OutboxRelay {
 
     @Scheduled(fixedDelayString = "${mvm.outbox.poll-interval:1s}", initialDelayString = "${mvm.outbox.initial-delay:5s}")
     public void relay() {
-        List<Claimed> batch = claim();
-        for (Claimed delivery : batch) {
-            deliver(delivery);
+        Instant now = clock.instant();
+        boolean full = !now.isBefore(nextFullSweep);
+        if (full) {
+            nextFullSweep = now.plus(FULL_SWEEP);
         }
+        sweep(full);
     }
 
-    /** Delivers everything due now; returns how many deliveries were attempted. For tests and manual runs. */
+    /** Delivers everything due now, in every database; returns how many deliveries were attempted. For tests and manual runs. */
     public int relayOnce() {
+        return sweep(true);
+    }
+
+    private int sweep(boolean all) {
+        int attempted = relayHere();
+        List<String> keys = all ? marketplaces.get() : signals.drain();
+        for (String key : keys) {
+            try {
+                // A full sweep visits every marketplace: short-lived connections. Ones that just published use their pool.
+                int n = all ? com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource.visiting(
+                        () -> com.multivendor.marketplace.shared.kernel.tenant.TenantContext.call(key, this::relayHere))
+                        : com.multivendor.marketplace.shared.kernel.tenant.TenantContext.call(key, this::relayHere);
+                attempted += n;
+                if (n >= properties.batchSize()) {
+                    signals.published(key);    // more waiting: next poll, not next sweep
+                }
+            } catch (RuntimeException ex) {
+                log.warn("Could not relay events of marketplace {}; trying again later", key, ex);
+            }
+        }
+        return attempted;
+    }
+
+    /** One batch from the current database (the marketplace's, or the service's own without one). */
+    private int relayHere() {
         List<Claimed> batch = claim();
         batch.forEach(this::deliver);
         return batch.size();
@@ -131,6 +170,18 @@ public class OutboxRelay {
     /** Delivered events are kept for a week for troubleshooting, then removed. Undelivered ones are never removed. */
     @Scheduled(cron = "${mvm.outbox.purge-cron:0 17 * * * *}")
     public void purgeDelivered() {
+        purgeHere();
+        for (String key : marketplaces.get()) {
+            try {
+                com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource.visiting(
+                        () -> com.multivendor.marketplace.shared.kernel.tenant.TenantContext.run(key, this::purgeHere));
+            } catch (RuntimeException ex) {
+                log.warn("Could not purge delivered events of marketplace {}", key, ex);
+            }
+        }
+    }
+
+    private void purgeHere() {
         int removed = jdbc.sql("""
                         delete from outbox_events e
                         where e.occurred_at < :cutoff

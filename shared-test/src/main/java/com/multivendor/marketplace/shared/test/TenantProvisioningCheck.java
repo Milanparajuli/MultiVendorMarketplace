@@ -1,5 +1,6 @@
 package com.multivendor.marketplace.shared.test;
 
+import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -13,7 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Every service must set up a new marketplace when tenant-service announces it: receive the event (it needs an
- * inbox), create and migrate the schema, run its initialisers, and report ready. Each service's tests call
+ * inbox), create and migrate its schema in the marketplace's own database, run its initialisers, and report ready. Each service's tests call
  * {@link #newMarketplaceIsSetUp} so a missing table or migration fails the build, not the first real marketplace.
  */
 public final class TenantProvisioningCheck {
@@ -35,11 +36,14 @@ public final class TenantProvisioningCheck {
             mvc.perform(post("/internal/v1/events").header(HttpHeaders.AUTHORIZATION, "Bearer " + tenantServiceToken)
                     .contentType(MediaType.APPLICATION_JSON).content(event)).andExpect(status().is2xxSuccessful());
         }
-        String schema = "t_" + tenant.toString().replace("-", "");
-        Long tables = jdbc.sql("select count(*) from information_schema.tables where table_schema = :schema and table_name = :table")
-                .param("schema", schema).param("table", tenantTable).query(Long.class).single();
-        if (tables != 1) {
-            throw new AssertionError("Schema " + schema + " has no table " + tenantTable + " after tenant.created");
+        // The marketplace has its own database; this service's schema there must have the table.
+        Long tables = TenantContext.call(tenant.toString(), () -> jdbc.sql("""
+                        select count(*) from information_schema.tables
+                        where table_catalog = current_database() and table_schema = current_schema() and table_name = :table""")
+                .param("table", tenantTable).query(Long.class).single());
+        String database = TenantContext.call(tenant.toString(), () -> jdbc.sql("select current_database()").query(String.class).single());
+        if (tables != 1 || !database.equals("mvm_t_" + tenant.toString().replace("-", ""))) {
+            throw new AssertionError("Marketplace " + tenant + " has no table " + tenantTable + " in its own database after tenant.created");
         }
     }
 }

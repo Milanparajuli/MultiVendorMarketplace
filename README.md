@@ -34,9 +34,27 @@ see `docs/architecture/finance-and-accounting.md`.
 
 ## Marketplaces (multi-tenancy)
 
-One deployment runs many marketplaces (HimalBazaar is the first). Each has its own users, stores, products and
-orders in its **own schema** (`t_<uuid>`) inside every service's database; shared tables (outbox, inbox, the
-list of schemas) stay in `public`. Design and edge cases: `docs/architecture/tenancy-plans-payments.md`.
+One deployment runs many marketplaces (HimalBazaar is the first). **Each marketplace has its own database**
+(`mvm_t_<uuid>`), so no database ever holds two businesses' records. Inside it every service has its own schema
+(`order_service`, `catalog_service`, ...), owned by that service's login: one service cannot read another's tables
+there either. tenant-service's database (`mvm_tenant`) is the master: marketplaces, plans and onboarding. Each
+service's own database (`mvm_order`, ...) keeps only platform tables: the list of marketplaces it holds, platform
+events, and the super-admin's schema. Design and edge cases: `docs/architecture/tenancy-plans-payments.md`.
+
+- **Which database a request uses**: the gateway resolves the marketplace (below) and sets `X-Tenant-Id`; the
+  service checks it against the token and makes it current (`TenantContext`). Every connection the service
+  borrows then comes from that marketplace's pool, to its own database, with `search_path` set to the service's
+  schema there. JPA, MyBatis and JdbcClient all go through it; without a marketplace a query finds no tables.
+- **Onboarding**: tenant-service creates the marketplace's database (its login has CREATEDB and nothing more),
+  grants the services' logins (`mvm.tenant.database-logins`) access to it, then announces the marketplace; each
+  service creates and migrates its schema there and reports ready.
+- **Events and jobs** of a marketplace are recorded in its database (outbox, inbox and job state live with its
+  data, so an event commits with the change). Work that visits every marketplace (outbox sweep, purges, job runs)
+  closes its connections afterwards, so connections grow with the marketplaces in use, not with those that exist.
+  Each instance keeps at most `mvm.tenancy.pool-size` (3) connections per marketplace; put PgBouncer (session
+  mode) in front of Postgres before running many hundreds of marketplaces.
+- **Upgrading** from the earlier one-schema-per-marketplace layout: `scripts/move-tenants-to-own-databases.sh`
+  (see its header) copies each marketplace into its own database; `--drop-old` removes the old schemas after.
 
 - **Super-admin** (the bootstrap account) signs in with `X-Tenant: platform` and manages plans and
   marketplaces at `/api/v1/platform/**`. Creating a marketplace names its plan and first administrator;
@@ -364,8 +382,8 @@ workflow, `scripts/new-service.sh <name> <port> "<description>"` generates a cor
 
 ## Not built yet (known gaps)
 
-* Tenant isolation is by schema and search_path inside each service's database; per-tenant Postgres roles (so the
-  database itself refuses cross-tenant reads) are planned.
+* Marketplace databases are created and grants kept by tenant-service, but not removed when a marketplace is
+  terminated (its data is kept); dropping one is a manual step after the retention period.
 * Categories have no images yet; the storefront picks an icon from the category's name.
 * Media service. Payment proofs are links for now (no upload until media-service).
 * IRD CBMS (real-time invoice sync) is modelled but switched off: invoices are marked for sync, no adapter calls IRD yet.

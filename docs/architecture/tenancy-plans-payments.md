@@ -53,14 +53,20 @@ get its own database by changing that entry, without code changes.
    (`TENANT_MISMATCH`, 403). Super-admin tokens carry no `tid` and only work on `/api/v1/platform/**`.
 3. **Status.** Each service checks the tenant's status from the same cache as entitlements: SUSPENDED blocks
    all calls; OVERDUE blocks writes except billing. No database call is needed.
-4. **Isolate.** The shared libraries' tenancy support (shared-persistence) wraps the DataSource. Every borrowed connection runs
-   `set search_path to "t_<id>"`, and every returned connection is reset to an empty `no_tenant` schema. JPA,
-   MyBatis and JdbcClient all share that DataSource, so none can skip it. Without a tenant context the query
-   finds no tables and fails: it fails closed.
-5. **Events.** Outbox events carry `tenantId`. The inbox sets the tenant before calling a handler. Schedulers
-   (deadlines, expiry, outbox poller) loop over active tenants.
-6. **Provisioning.** tenant-service publishes `tenant.provisioned`. Each service creates the schema and runs
-   its Flyway migrations, then reports ready. A tenant goes ACTIVE only when every service is ready.
+4. **Isolate.** Each marketplace has its own database (`mvm_t_<id>`); no database holds two marketplaces'
+   records. The shared libraries' tenancy support (shared-persistence `TenantSchemaDataSource`) wraps the
+   DataSource: every borrowed connection comes from the current marketplace's pool, to its own database, with
+   `search_path` set to the service's schema there (`order_service`, owned by order-service's login only).
+   Without a marketplace the connection goes to the service's own database, schema `no_tenant` (empty), so the
+   query finds no tables and fails: it fails closed. JPA, MyBatis and JdbcClient all share that DataSource.
+5. **Events.** Outbox, inbox and job state are in the marketplace's database, next to its data, so an event
+   commits with the change. Outbox events carry `tenantId`; the inbox sets the marketplace before calling a
+   handler. The relay delivers a marketplace's events right after they commit and sweeps every marketplace every
+   30 s; sweeps, purges and job runs close their connections when done.
+6. **Provisioning.** tenant-service creates the marketplace's database (CREATEDB is its login's only extra
+   right) and grants each service's login CONNECT and CREATE on it, then publishes `tenant.created`. Each
+   service creates its schema there, runs its Flyway migrations, then reports ready. A tenant goes ACTIVE only
+   when every service is ready.
 7. **Caches and keys.** Every cache key and lock key starts with the tenant id. Order numbers are per tenant
    (`HB-1001` in each marketplace).
 

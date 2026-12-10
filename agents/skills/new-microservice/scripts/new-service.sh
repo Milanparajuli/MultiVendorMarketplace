@@ -146,8 +146,9 @@ public class ApiDocsConfig {
 EOF
 
 # ---- Schema -----------------------------------------------------------------------------------------
-# Schema per marketplace: db/migration/platform runs once at start-up in "public" (shared tables only);
-# db/migration/tenant runs in every marketplace's schema t_<uuid> (shared-persistence TenantSchemas), when the
+# Database per marketplace: db/migration/platform runs once at start-up in "public" of the service's own database
+# (platform tables only); db/migration/tenant runs in the service's schema inside every marketplace's own database
+# mvm_t_<uuid> (shared-persistence TenantSchemas), when the
 # marketplace is created and at every start-up. Domain tables go in the tenant migrations, never in public.
 cat > "$RES/db/migration/platform/V1__platform.sql" <<'EOF'
 -- __SVC__: tables shared by all marketplaces, in the public schema (do not change; add domain tables to

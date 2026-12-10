@@ -32,6 +32,32 @@ class TenantProvisioningTest {
     @Autowired
     com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas;
 
+    /**
+     * Each marketplace is in its own database: a connection for one marketplace opens that database (in this
+     * service's schema), so another marketplace's rows are not there to read, whatever the query.
+     */
+    @Test
+    void eachMarketplaceHasItsOwnDatabase() {
+        String a = com.multivendor.marketplace.shared.persistence.UuidV7.generate().toString();
+        String b = com.multivendor.marketplace.shared.persistence.UuidV7.generate().toString();
+        schemas.prepare(a);
+        schemas.prepare(b);
+        java.util.function.Function<String, String> where = key -> com.multivendor.marketplace.shared.kernel.tenant.TenantContext.call(key,
+                () -> jdbc.sql("select current_database() || '.' || current_schema()").query(String.class).single());
+        org.assertj.core.api.Assertions.assertThat(where.apply(a)).isEqualTo("mvm_t_" + a.replace("-", "") + ".payment_service");
+        org.assertj.core.api.Assertions.assertThat(where.apply(b)).isEqualTo("mvm_t_" + b.replace("-", "") + ".payment_service");
+
+        com.multivendor.marketplace.shared.kernel.tenant.TenantContext.run(a, () -> jdbc.sql(
+                "insert into audit_log (id, action, entity_type, entity_id, actor, occurred_at) values (gen_random_uuid(), 'ISOLATION_CHECK', 'TEST', 'x', 'test', now())").update());
+        java.util.function.Function<String, Long> rows = key -> com.multivendor.marketplace.shared.kernel.tenant.TenantContext.call(key,
+                () -> jdbc.sql("select count(*) from audit_log where action = 'ISOLATION_CHECK'").query(Long.class).single());
+        org.assertj.core.api.Assertions.assertThat(rows.apply(a)).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(rows.apply(b)).isZero();
+        // Nor does the service's own database hold any marketplace table.
+        org.assertj.core.api.Assertions.assertThat(com.multivendor.marketplace.shared.kernel.tenant.TenantContext.call(null, () -> jdbc.sql(
+                "select count(*) from information_schema.tables where table_name = 'payment_attempts'").query(Long.class).single())).isZero();
+    }
+
     /** Marketplaces created before this service existed (or whose event it missed) are set up by the catch-up. */
     @Test
     void marketplacesThatPredateTheServiceAreSetUpAndTheirJobsSkipUntilThen() throws Exception {
@@ -83,8 +109,9 @@ class TenantProvisioningTest {
         // Closed: left alone. Still being set up: its own event does it.
         org.assertj.core.api.Assertions.assertThat(schemas.holds(closed.toString())).isFalse();
         org.assertj.core.api.Assertions.assertThat(schemas.holds(settingUp.toString())).isFalse();
-        org.assertj.core.api.Assertions.assertThat(jdbc.sql("select count(*) from information_schema.tables where table_schema = :s and table_name = 'manual_payments'")
-                .param("s", com.multivendor.marketplace.shared.kernel.tenant.TenantContext.schemaOf(old.toString())).query(Long.class).single()).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(com.multivendor.marketplace.shared.kernel.tenant.TenantContext.call(old.toString(), () -> jdbc.sql(
+                "select count(*) from information_schema.tables where table_schema = current_schema() and table_name = 'manual_payments'")
+                .query(Long.class).single())).isEqualTo(1);
         // Nothing left to do the second time.
         org.assertj.core.api.Assertions.assertThat(catchUp.run()).isZero();
     }
