@@ -17,7 +17,4 @@ public interface CustomerOrderRepository extends JpaRepository<CustomerOrder, UU
 
     @Query("select v.customerOrder.id from VendorOrder v where v.id = :vendorOrderId")
     Optional<UUID> findIdByVendorOrderId(@Param("vendorOrderId") UUID vendorOrderId);
-
-    @Query(value = "select nextval('customer_order_number_seq')", nativeQuery = true)
-    long nextOrderNumber();
 }

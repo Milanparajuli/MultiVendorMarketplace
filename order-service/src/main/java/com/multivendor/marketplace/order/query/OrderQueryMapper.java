@@ -32,7 +32,7 @@ public interface OrderQueryMapper {
 
     long countReturns(@Param("vendorId") UUID vendorId, @Param("status") String status);
 
-    /** All optional. {@code orderNumber} matches exactly (HB-1001) or the customer part of a vendor number. */
+    /** All optional. {@code orderNumber} matches exactly (2083/84-000001, or HB-1001 from before fiscal-year numbers) or the customer part of a vendor number. */
     record AdminFilter(String status, String paymentStatus, String orderNumber, UUID customerId, Instant from, Instant to) {
     }
 }

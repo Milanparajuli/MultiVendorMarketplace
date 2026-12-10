@@ -164,6 +164,10 @@ class OrderFlowIntegrationTest {
                 .andExpect(jsonPath("$.data.vendorOrders[0].items[0].commissionRateBps").doesNotExist()));
         UUID orderId = uuid(order.get("data").get("id"));
         String number = order.get("data").get("orderNumber").asString();
+        // Numbered by Nepal's fiscal year: 2083/84-000001, from 1 again each Shrawan.
+        assertThat(number).matches("^[0-9]{4}/[0-9]{2}-[0-9]{6}$")
+                .startsWith(com.multivendor.marketplace.order.orders.NepalFiscalYear.label(
+                        java.time.LocalDate.now(com.multivendor.marketplace.order.orders.NepalFiscalYear.NEPAL)) + "-");
         assertThat(order.get("data").get("vendorOrders").get(0).get("orderNumber").asString()).isEqualTo(number + "-A");
 
         // A double click returns the same order, no second reservation, and the cart is now empty.

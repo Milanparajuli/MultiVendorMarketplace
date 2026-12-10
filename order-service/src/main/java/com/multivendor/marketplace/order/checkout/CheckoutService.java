@@ -50,6 +50,7 @@ public class CheckoutService {
     private final Pricing pricing;
     private final InventoryClient inventory;
     private final CustomerOrderRepository orders;
+    private final com.multivendor.marketplace.order.orders.OrderNumbers orderNumbers;
     private final CouponService coupons;
     private final OrderWorkflow workflow;
     private final OrderEvents events;
@@ -61,7 +62,7 @@ public class CheckoutService {
     private final com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
 
     public CheckoutService(CartService cart, AddressService addresses, Pricing pricing, InventoryClient inventory,
-                           CustomerOrderRepository orders, CouponService coupons, OrderWorkflow workflow, OrderEvents events,
+                           CustomerOrderRepository orders, com.multivendor.marketplace.order.orders.OrderNumbers orderNumbers, CouponService coupons, OrderWorkflow workflow, OrderEvents events,
                            OrderProperties properties, Clock clock, PlatformTransactionManager transactionManager,
                            com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements, com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas) {
         this.entitlements = entitlements;
@@ -71,6 +72,7 @@ public class CheckoutService {
         this.pricing = pricing;
         this.inventory = inventory;
         this.orders = orders;
+        this.orderNumbers = orderNumbers;
         this.coupons = coupons;
         this.workflow = workflow;
         this.events = events;
@@ -115,7 +117,7 @@ public class CheckoutService {
             throw new BusinessException(OrderErrorCode.PRICE_CHANGED);
         }
 
-        String number = "HB-" + orders.nextOrderNumber();
+        String number = orderNumbers.next();
         Instant now = clock.instant();
         // The marketplace's own rules, read once so this order is decided with one consistent set.
         com.multivendor.marketplace.shared.kernel.tenant.Entitlements rules = entitlements.current();
