@@ -1,7 +1,7 @@
 # Multi-tenancy, plan features, payment idempotency and edge cases
 
 Status: proposal. It reconciles `docs/proposed-concept.txt` with the microservice platform already built
-(`server/`). Where they differ, the built platform's rules win: one envelope, outbox and inbox events,
+(this repository). Where they differ, the built platform's rules win: one envelope, outbox and inbox events,
 HTTP interface clients, JPA writes with MyBatis reads, and one database per service.
 
 ## 1. What we take from the proposed concept, and what we change

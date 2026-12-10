@@ -1,11 +1,11 @@
 ---
 name: new-microservice
-description: Build a new backend microservice (order, payment, finance, accounting, media, notification, or any other) under server/ in this marketplace, or add endpoints, events, internal calls or tables to an existing one, so it follows the platform architecture exactly. Use whenever work creates or changes a Java service in server/, even for a "quick" endpoint.
+description: Build a new backend microservice (order, payment, finance, accounting, media, notification, or any other) at the root of this repository, or add endpoints, events, internal calls or tables to an existing one, so it follows the platform architecture exactly. Use whenever work creates or changes a Java service in this repository, even for a "quick" endpoint.
 ---
 
 # Building a microservice on this platform
 
-The backend in `server/` is a set of standalone Spring Boot 4.2 / Java 25 services sharing three libraries,
+The backend in this repository is a set of standalone Spring Boot 4.2 / Java 25 services sharing three libraries,
 `shared-kernel`, `shared-persistence` and `shared-test` (installed in that order by `scripts/install-shared.sh`). Each service has its own `pom.xml`, Maven wrapper, Dockerfile, PostgreSQL database and
 port. A new service must be indistinguishable in structure from the existing ones: the frontend, the
 gateway, Swagger and the other services all rely on these conventions.
@@ -24,11 +24,11 @@ not with clean-up later. Make the smallest correct change.
      another service synchronously only when the answer is needed before replying.
    - its error codes.
    `docs/working.txt` is the product specification; check the relevant section.
-2. **Scaffold.** Pick the next free port (see the services table in `server/README.md`), then from the repo root:
+2. **Scaffold.** Pick the next free port (see the services table in `README.md`), then from the repo root:
    ```bash
    agents/skills/new-microservice/scripts/new-service.sh <name> <port> "<one-line description>"
    ```
-   It creates `server/<name>-service` with the pom, Dockerfile, profiles, security, an empty error-code enum,
+   It creates `<name>-service` with the pom, Dockerfile, profiles, security, an empty error-code enum,
    Swagger configuration, schema-per-marketplace migrations (`db/migration/platform`: outbox, inbox and
    tenant_schemas in `public`; `db/migration/tenant`: audit and quota tables in each marketplace's schema),
    tenancy settings, a MyBatis mapper, and passing tests (including the new-marketplace provisioning check). It refuses to overwrite anything. Never copy a service by hand instead.
@@ -42,7 +42,6 @@ not with clean-up later. Make the smallest correct change.
    secrets, gateway routes, the Swagger list, and the README.
 6. **Verify.** All of these must pass before you report the work done:
    ```bash
-   cd server
    scripts/install-shared.sh
    for s in *-service; do (cd "$s" && ./mvnw -q verify); done
    scripts/generate-dev-secrets.sh          # adds the new keys to .env, never changes existing ones
@@ -131,6 +130,6 @@ not with clean-up later. Make the smallest correct change.
 - [ ] Every state change is audited; every cross-service effect is an event or an idempotent internal call.
 - [ ] All service suites pass, the Compose stack starts, and the new endpoints work through the gateway.
 - [ ] Every feature is committed on the feature branch; `git status` shows nothing left over.
-- [ ] `server/README.md` lists the service; `.env.example` and the secrets script hold its secrets.
+- [ ] `README.md` lists the service; `.env.example` and the secrets script hold its secrets.
 - [ ] Anything not built (a provider, a later integration) is stated plainly in the reply and the README's
       "Not built yet" section.

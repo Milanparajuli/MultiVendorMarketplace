@@ -1,0 +1,139 @@
+# Auth service: users, roles, sign-in, refresh tokens, JWT signing and service tokens.
+# This file holds what is true in every environment. Environment-specific values have no default here:
+# application-<local|development|uat|production>.yaml supplies them, or the environment does. See .env.example.
+server:
+  port: ${AUTH_PORT:8081}
+  shutdown: graceful
+  forward-headers-strategy: native
+  error:
+    whitelabel:
+      enabled: false
+
+spring:
+  application:
+    name: auth-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${AUTH_DB_URL}
+    username: ${AUTH_DB_USERNAME:mvm_auth}
+    password: ${AUTH_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Tables live in tenant schemas, created by db/migration/tenant per marketplace; nothing to validate at start-up.
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    # Start-up migrates the shared tables only; each marketplace's schema is migrated by TenantSchemas.
+    locations: classpath:db/migration/platform
+    schemas: public
+    default-schema: public
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+
+mvm:
+  tenancy:
+    enabled: true
+    schema-per-tenant: true
+    allow-platform: true
+    tenant-url: ${TENANT_URL}
+  http:
+    max-request-size: 64KB
+  support:
+    contact-email: ${SUPPORT_EMAIL}
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER}
+      audiences: [ mvm-api, mvm-internal ]
+  auth:
+    signing-key-path: ${JWT_PRIVATE_KEY_PATH}
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+    session-max-lifetime: 30d
+    service-token-ttl: 10m
+    max-failed-logins: 5
+    lockout-duration: 15m
+    communication-url: ${COMMUNICATION_URL}
+    bootstrap-admin:
+      email: ${BOOTSTRAP_ADMIN_EMAIL:}
+      password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+      full-name: ${BOOTSTRAP_ADMIN_NAME:Administrator}
+    # Each service's credentials and what it may do. A scope is checked by the service being called.
+    service-clients:
+      vendor-service:
+        secret: ${VENDOR_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, auth.users.read, auth.vendor-roles, events.deliver, tenant.read, tenant.provisioning ]
+      catalog-service:
+        secret: ${CATALOG_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, vendor.read, events.deliver, tenant.read, tenant.provisioning ]
+      inventory-service:
+        secret: ${INVENTORY_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, vendor.read, events.deliver, tenant.read, tenant.provisioning ]
+      device-service:
+        secret: ${DEVICE_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, auth.sessions.revoke, tenant.read, tenant.provisioning ]
+      order-service:
+        secret: ${ORDER_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, vendor.read, catalog.read, inventory.reserve, inventory.read, events.deliver, tenant.read, tenant.provisioning ]
+      # eSewa and Khalti: reads what an order owes and tells order-service what was paid.
+      payment-service:
+        secret: ${PAYMENT_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, orders.read, orders.payment-hold, events.deliver, tenant.read, tenant.provisioning ]
+      # Runs each marketplace's background jobs in the services that own them; reads the marketplace list.
+      scheduler-service:
+        secret: ${SCHEDULER_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, jobs.run, tenant.read ]
+      # Marketplaces, plans and features; tells every service about changes.
+      tenant-service:
+        secret: ${TENANT_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, events.deliver ]
+      # Resolves the marketplace of each request from its host name or header.
+      communication-service:
+        secret: ${COMMUNICATION_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, auth.users.read, vendor.read, devices.push-tokens, tenant.read, tenant.provisioning ]
+      gateway-service:
+        secret: ${GATEWAY_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, tenant.read ]
+      # auth-service itself, to deliver its own events (it fetches its token from itself like any service).
+      auth-service:
+        secret: ${AUTH_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, events.deliver, tenant.read, tenant.provisioning, communication.codes ]
+  internal-client:
+    token-uri: ${AUTH_URL}/internal/v1/auth/service-token
+    client-id: auth-service
+    client-secret: ${AUTH_SERVICE_CLIENT_SECRET}
+  outbox:
+    source: auth-service
+    subscribers:
+      auth.signed-in: [ device-service ]
+      auth.sign-in-failed: [ device-service ]
+      auth.session-refreshed: [ device-service ]
+      auth.signed-out: [ device-service ]
+      auth.password-changed: [ communication-service ]
+    endpoints:
+      device-service: ${DEVICE_URL}
+      communication-service: ${COMMUNICATION_URL}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  pattern:
+    correlation: "[%X{traceId:-}] "

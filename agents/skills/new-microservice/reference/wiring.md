@@ -138,7 +138,7 @@ another service's paths, make both explicit; the first matching route wins.
 Every service that calls the new one (synchronously or with events) needs `ORDER_URL: http://localhost:8086` in
 its `application-local.yaml`, and `ORDER_URL: http://localhost:1` in its `application-test.yaml`.
 
-## 7. README (`server/README.md`)
+## 7. README (`README.md`)
 
 Add a row to the services table (project, port, what it owns, database), and move the service out of the
 "Planned next" line and the "Not built yet" list.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scaffolds a new standalone microservice under server/, following the platform architecture:
+# Scaffolds a new standalone microservice at the repository root, following the platform architecture:
 # own pom/mvnw/Dockerfile/database, profiles, security, error codes, Swagger, audit/outbox/inbox tables, tests.
 # Usage: new-service.sh <name> <port> "<one-line description>"
 #   name: lower-case word(s) without the -service suffix, e.g. order, payment, notification
@@ -16,8 +16,8 @@ NAME="$1"; PORT="$2"; DESC="$3"
 [[ "$PORT" =~ ^[0-9]{4,5}$ ]] || { echo "port must be a number" >&2; exit 2; }
 [[ "$DESC" != *'"'* && "$DESC" != *'<'* && "$DESC" != *'&'* ]] || { echo "description must not contain \" < &" >&2; exit 2; }
 
-SERVER="$(cd "$(dirname "$0")/../../../.." && pwd)/server"
-[[ -d "$SERVER/shared-kernel" ]] || { echo "cannot find server/shared-kernel from $SERVER" >&2; exit 1; }
+SERVER="$(cd "$(dirname "$0")/../../../.." && pwd)"
+[[ -d "$SERVER/shared-kernel" ]] || { echo "cannot find shared-kernel in $SERVER" >&2; exit 1; }
 TEMPLATE="$SERVER/device-service"
 SVC="$NAME-service"
 DIR="$SERVER/$SVC"
@@ -354,7 +354,7 @@ EOF
 cat > "$RES/application-local.yaml" <<EOF
 # Local development against infra/docker-compose.yml (Postgres on localhost:5433, services on localhost).
 # The keys below are defaults for the variables that application.yaml requires; a real environment
-# variable with the same name still wins. Secrets are never defaulted: export them from server/.env.
+# variable with the same name still wins. Secrets are never defaulted: export them from .env.
 ${ENV}_DB_URL: jdbc:postgresql://localhost:5433/$DB
 JWT_ISSUER: mvm-auth
 SUPPORT_EMAIL: acc@xyz.com
@@ -508,9 +508,9 @@ EOF
 # ---- Next steps -------------------------------------------------------------------------------------
 cat <<EOF
 
-Created server/$SVC (package com.multivendor.marketplace.$PKG, port $PORT, database $DB).
+Created $SVC (package com.multivendor.marketplace.$PKG, port $PORT, database $DB).
 
-Build it:   server/scripts/install-shared.sh && (cd server/$SVC && ./mvnw verify)
+Build it:   scripts/install-shared.sh && (cd $SVC && ./mvnw verify)
 
 Wire it into the platform (see the skill's reference/wiring.md for exact snippets):
   1. auth-service application.yaml  mvm.auth.service-clients.$SVC (secret \${${ENV}_SERVICE_CLIENT_SECRET}, scopes

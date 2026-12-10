@@ -12,7 +12,7 @@ Every endpoint below goes through the gateway and is documented in Swagger: **ht
 the service from the drop-down at the top right.
 
 Two companions:
-- [`server/README.md` → Frontend integration](../../server/README.md#frontend-integration): every header, tokens,
+- [`README.md` → Frontend integration](../../README.md#frontend-integration): every header, tokens,
   paging, data formats and error handling;
 - [`api-reference.md`](api-reference.md): each endpoint's exact contract (who may call it, headers, parameters,
   body fields with their rules and an example, response fields, error codes).
