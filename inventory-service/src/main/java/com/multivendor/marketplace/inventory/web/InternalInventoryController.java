@@ -101,6 +101,20 @@ public class InternalInventoryController {
         return ApiResponse.ok(reservations.extend(reference, body.until()), "Reservation extended.");
     }
 
+    /**
+     * The same as {@code /reservations/{reference}/extend}, with the reference in the body: order numbers contain "/"
+     * (2083/84-000123), which a path cannot carry. Scope inventory.reserve.
+     */
+    @PostMapping("/reservations/extend")
+    @PreAuthorize("hasAuthority('SCOPE_inventory.reserve')")
+    public ApiResponse<Reservation> extendByBody(@Valid @RequestBody ExtendHold body) {
+        return ApiResponse.ok(reservations.extend(body.reference(), body.until()), "Reservation extended.");
+    }
+
+    public record ExtendHold(@jakarta.validation.constraints.NotBlank @Pattern(regexp = InventoryDtos.REFERENCE) String reference,
+                             @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Future java.time.Instant until) {
+    }
+
     /** @param until when the hold ends now; at most 30 days ahead */
     public record ExtendRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Future java.time.Instant until) {
     }

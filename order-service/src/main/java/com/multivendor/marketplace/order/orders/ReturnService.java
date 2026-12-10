@@ -117,6 +117,12 @@ public class ReturnService {
             move(r, "REQUESTED", approve ? "APPROVED" : "REJECTED", Map.of("decision_note", note == null ? "" : note,
                     "decided_by", actor, "decided_at", Timestamp.from(clock.instant())));
             audit.record(approve ? "RETURN_APPROVED" : "RETURN_REJECTED", "RETURN", returnId, Map.of("note", note == null ? "" : note));
+            var names = jdbc.sql("""
+                            select o.order_number, v.vendor_name from customer_orders o join vendor_orders v on v.customer_order_id = o.id
+                            where v.id = :part""").param("part", r.vendorOrderId())
+                    .query((rs, n) -> new String[]{rs.getString("order_number"), rs.getString("vendor_name")}).single();
+            events.returnDecided(new OrderEvents.ReturnDecided(returnId, r.customerOrderId(), names[0], r.customerId(), vendorId,
+                    names[1], approve ? "APPROVED" : "REJECTED", note));
         });
     }
 

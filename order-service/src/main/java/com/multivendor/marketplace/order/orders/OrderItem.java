@@ -62,6 +62,9 @@ public class OrderItem extends BaseEntity {
     @Column(name = "return_window_days", nullable = false, updatable = false)
     private int returnWindowDays;
 
+    @Column(name = "category_id", updatable = false)
+    private UUID categoryId;
+
     @Column(name = "return_window_ends_at")
     private Instant returnWindowEndsAt;
 
@@ -72,6 +75,7 @@ public class OrderItem extends BaseEntity {
         this.vendorOrder = vendorOrder;
         this.variantId = line.variantId();
         this.productId = line.productId();
+        this.categoryId = line.categoryId();
         this.sku = line.sku();
         this.productTitle = line.productTitle();
         this.variantName = line.variantName();
@@ -173,7 +177,7 @@ public class OrderItem extends BaseEntity {
     /** A priced line ready to be ordered. */
     public record Line(UUID variantId, UUID productId, UUID vendorId, String vendorName, String sku, String productTitle,
                        String variantName, String imageUrl, BigDecimal unitPrice, int quantity, BigDecimal discountShare,
-                       int commissionRateBps, int returnWindowDays) {
+                       int commissionRateBps, int returnWindowDays, UUID categoryId) {
 
         public BigDecimal lineTotal() {
             return unitPrice.multiply(BigDecimal.valueOf(quantity));

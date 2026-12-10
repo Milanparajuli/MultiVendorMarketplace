@@ -5,7 +5,10 @@ import com.multivendor.marketplace.shared.kernel.security.Role;
 import com.multivendor.marketplace.auth.authentication.AuthService;
 import com.multivendor.marketplace.auth.user.UserService;
 import jakarta.validation.constraints.Pattern;
+import java.util.List;
 import java.util.Map;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
 import com.multivendor.marketplace.auth.web.dto.UserDtos.RoleRequest;
 import com.multivendor.marketplace.auth.web.dto.UserDtos.UserResponse;
 import jakarta.validation.Valid;
@@ -34,6 +37,18 @@ public class InternalUserController {
 
     private final UserService userService;
     private final AuthService authService;
+    private final JdbcClient jdbc;
+
+    /** Active accounts holding a marketplace staff role (ADMIN, MODERATOR, FINANCE), e.g. to notify finance. Scope auth.users.read. */
+    @GetMapping("/by-role")
+    @PreAuthorize("hasAuthority('SCOPE_auth.users.read')")
+    @Transactional(readOnly = true)
+    public ApiResponse<List<UUID>> withRole(@RequestParam @Pattern(regexp = "^(ADMIN|MODERATOR|FINANCE)$") String role) {
+        return ApiResponse.ok(jdbc.sql("""
+                        select u.id from users u join user_roles r on r.user_id = u.id
+                        where r.role = :role and u.status = 'ACTIVE' order by u.id limit 200""")
+                .param("role", role).query(UUID.class).list(), "Users listed.");
+    }
 
     /** An account's id, email, name, status and roles. Scope auth.users.read. */
     @GetMapping("/{id}")

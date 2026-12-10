@@ -34,6 +34,7 @@
             <include refid="publicVisible"/>
             <if test="f.pattern != null">and lower(p.title) like lower(#{f.pattern}) escape '\'</if>
             <if test="f.vendorId != null">and p.vendor_id = #{f.vendorId}</if>
+            <if test="f.brandId != null">and p.brand_id = #{f.brandId}</if>
             <if test="f.minPrice != null">and p.min_price &gt;= #{f.minPrice}</if>
             <if test="f.maxPrice != null">and p.min_price &lt;= #{f.maxPrice}</if>
             <if test="f.inStockOnly">
@@ -68,10 +69,12 @@
     <select id="findPublicProduct" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$PublicProductRow">
         select p.id, p.slug, p.title, p.description, p.min_price, p.max_price, p.vendor_id, vs.slug as vendor_slug,
                vs.display_name as vendor_name, p.category_id, c.name as category_name, c.path as category_path,
-               p.published_at, <include refid="rating"/>, p.has_variants, p.sku, p.in_stock
+               p.published_at, <include refid="rating"/>, p.has_variants, p.sku, p.in_stock,
+               p.brand_id, b.slug as brand_slug, b.name as brand_name
         from products p
         join vendor_states vs on vs.vendor_id = p.vendor_id
         join categories c on c.id = p.category_id
+        left join brands b on b.id = p.brand_id and b.active
         where p.slug = #{slug} and <include refid="publicVisible"/>
     </select>
 

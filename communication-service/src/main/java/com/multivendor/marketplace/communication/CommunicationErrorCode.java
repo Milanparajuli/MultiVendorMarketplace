@@ -13,7 +13,9 @@ public enum CommunicationErrorCode implements ErrorCode {
     CODE_SEND_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "Too many codes were requested. Please try again in an hour."),
     CODE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "The code is wrong or has expired."),
     CODE_ATTEMPTS_EXCEEDED(HttpStatus.UNPROCESSABLE_CONTENT, "Too many wrong codes. Please request a new code."),
-    NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Notification not found.");
+    NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Notification not found."),
+    CAMPAIGN_NOT_FOUND(HttpStatus.NOT_FOUND, "Campaign not found."),
+    CAMPAIGN_DATES_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "A campaign must end after it starts, and run at most 90 days.");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

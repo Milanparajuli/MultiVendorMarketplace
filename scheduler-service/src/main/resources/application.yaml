@@ -107,6 +107,13 @@ mvm:
         min-every: 1h
         timeout: 2m
         max-items: 100000
+      "[payment.verification-reminders]":
+        service: payment-service
+        description: Tells finance staff about payments waiting more than a day to be checked.
+        every: 15m
+        min-every: 5m
+        timeout: 50s
+        max-items: 500
       "[communication.cleanup]":
         service: communication-service
         description: Deletes used and expired one-time codes after a day, and notifications after 180 days.

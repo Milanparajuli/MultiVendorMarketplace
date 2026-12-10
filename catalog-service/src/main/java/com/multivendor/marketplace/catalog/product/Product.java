@@ -31,6 +31,9 @@ public class Product extends BaseEntity {
     @Column(name = "category_id", nullable = false)
     private UUID categoryId;
 
+    @Column(name = "brand_id")
+    private UUID brandId;
+
     @Column(nullable = false, length = 150)
     private String title;
 
@@ -234,6 +237,15 @@ public class Product extends BaseEntity {
 
     public UUID getCategoryId() {
         return categoryId;
+    }
+
+    public UUID getBrandId() {
+        return brandId;
+    }
+
+    /** Set with the content; a brand change on an approved product goes back to review with it. */
+    public void assignBrand(UUID brandId) {
+        this.brandId = brandId;
     }
 
     public String getTitle() {

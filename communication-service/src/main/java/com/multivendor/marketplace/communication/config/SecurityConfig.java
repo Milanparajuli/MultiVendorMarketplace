@@ -3,6 +3,7 @@ package com.multivendor.marketplace.communication.config;
 import com.multivendor.marketplace.shared.kernel.security.ApiSecurity;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 
@@ -16,7 +17,6 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ApiSecurity apiSecurity) throws Exception {
-        return apiSecurity.build(http, registry -> {
-        });
+        return apiSecurity.build(http, registry -> registry.requestMatchers(HttpMethod.GET, "/api/v1/campaigns/offers").permitAll());
     }
 }

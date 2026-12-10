@@ -169,6 +169,8 @@ class OrderFlowIntegrationTest {
                 .startsWith(com.multivendor.marketplace.order.orders.NepalFiscalYear.label(
                         java.time.LocalDate.now(com.multivendor.marketplace.order.orders.NepalFiscalYear.NEPAL)) + "-");
         assertThat(order.get("data").get("vendorOrders").get(0).get("orderNumber").asString()).isEqualTo(number + "-A");
+        // The number is inventory's reservation reference: it must pass inventory-service's InventoryDtos.REFERENCE.
+        assertThat(number).matches("^[A-Za-z0-9][A-Za-z0-9._:/-]{2,99}$");
 
         // A double click returns the same order, no second reservation, and the cart is now empty.
         call(post("/api/v1/orders"), sitaToken, place(checkout, address, code, "ESEWA", "9050.00"))
@@ -576,6 +578,38 @@ class OrderFlowIntegrationTest {
             body.put("minOrderValue", minimum);
         }
         return body;
+    }
+
+    @Test
+    void reportsShowSalesStoresAndAStoreBuyingFromItself() throws Exception {
+        org.mockito.Mockito.doThrow(new com.multivendor.marketplace.shared.kernel.error.BusinessException(
+                        com.multivendor.marketplace.shared.kernel.vendor.VendorAccessErrorCode.CONFLICT_OF_INTEREST))
+                .when(access).requireNotMember(handicrafts);
+        UUID address = address(vendorToken);
+        fillCart(vendorToken);
+        call(post("/api/v1/orders"), vendorToken, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "9500.00"))
+                .andExpect(status().isCreated());
+        Instant from = Instant.now().minusSeconds(3600);
+        Instant to = Instant.now().plusSeconds(3600);
+
+        call(get("/api/v1/admin/orders/reports/overview"), moderatorToken, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.awaitingStore").value(org.hamcrest.Matchers.greaterThanOrEqualTo(3)));
+        JsonNode byStore = body(call(get("/api/v1/admin/orders/reports/sales").param("from", from.toString()).param("to", to.toString())
+                .param("by", "STORE"), adminToken, null).andExpect(status().isOk()));
+        assertThat(byStore.get("data").findValuesAsString("key")).contains(handicrafts.toString(), tea.toString(), books.toString());
+        call(get("/api/v1/admin/orders/reports/sales").param("from", from.toString()).param("to", to.toString()).param("by", "CATEGORY"),
+                adminToken, null).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].units").isNumber());
+        JsonNode risks = body(call(get("/api/v1/admin/orders/reports/risks").param("from", from.toString()).param("to", to.toString()),
+                adminToken, null));
+        assertThat(risks.get("data")).anyMatch(r -> r.get("kind").asString().equals("SELF_PURCHASE")
+                && r.get("subject").asString().equals(handicrafts.toString()));
+        call(get("/api/v1/admin/orders/reports/stores").param("from", from.toString()).param("to", to.toString()), adminToken, null)
+                .andExpect(jsonPath("$.data[?(@.vendorId == '" + handicrafts + "')].selfPurchases").value(org.hamcrest.Matchers.hasItem(
+                        org.hamcrest.Matchers.greaterThanOrEqualTo(1))));
+        call(get("/api/v1/admin/orders/reports/ageing"), adminToken, null).andExpect(status().isOk());
+        call(get("/api/v1/admin/orders/reports/sales").param("from", to.toString()).param("to", from.toString()), adminToken, null)
+                .andExpect(jsonPath("$.code").value("INVALID_DATE_RANGE"));
+        call(get("/api/v1/admin/orders/reports/overview"), sitaToken, null).andExpect(status().isForbidden());
     }
 
     private void fillCart(String token) throws Exception {

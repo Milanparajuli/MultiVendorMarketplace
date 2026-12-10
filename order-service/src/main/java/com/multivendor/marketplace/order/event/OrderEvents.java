@@ -27,6 +27,8 @@ public class OrderEvents {
     public static final String VENDOR_ORDER_DELIVERED = "order.vendor-order-delivered";
     /** For finance and accounting: returned units arrived back, with the money each party gives back. */
     public static final String RETURN_RECEIVED = "order.return-received";
+    /** For communication-service: the store approved or rejected a customer's return request. */
+    public static final String RETURN_DECIDED = "order.return-decided";
     /** For communication-service: every change of a store's part the customer or the store should hear about. */
     public static final String VENDOR_ORDER_STATUS_CHANGED = "order.vendor-order-status-changed";
 
@@ -99,6 +101,10 @@ public class OrderEvents {
         outbox.publish(RETURN_RECEIVED, event.returnId(), event);
     }
 
+    public void returnDecided(ReturnDecided event) {
+        outbox.publish(RETURN_DECIDED, event.returnId(), event);
+    }
+
     private static BigDecimal commission(VendorOrder part) {
         return part.getItems().stream().map(OrderItem::commission).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
@@ -152,6 +158,11 @@ public class OrderEvents {
     public record MoneyLine(UUID orderItemId, UUID variantId, String sku, String description, int quantity, BigDecimal unitPrice,
                             BigDecimal lineTotal, BigDecimal discountShare, BigDecimal netAmount, int commissionRateBps,
                             BigDecimal commission, Instant returnWindowEndsAt) {
+    }
+
+    /** status: APPROVED or REJECTED; note: the store's reason when rejecting. */
+    public record ReturnDecided(UUID returnId, UUID orderId, String orderNumber, UUID customerId, UUID vendorId, String vendorName,
+                                String status, String note) {
     }
 
     public record ReturnReceived(UUID returnId, UUID customerOrderId, String customerOrderNumber, UUID vendorOrderId,

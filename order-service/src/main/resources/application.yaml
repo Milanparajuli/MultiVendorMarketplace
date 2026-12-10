@@ -73,6 +73,7 @@ mvm:
       order.vendor-order-dispatched: [ inventory-service ]
       order.vendor-order-delivered: [ catalog-service, finance-service, accounting-service ]
       order.return-received: [ finance-service, accounting-service ]
+      order.return-decided: [ communication-service ]
       order.vendor-order-status-changed: [ communication-service, finance-service ]
     endpoints:
       inventory-service: ${INVENTORY_URL}

@@ -36,7 +36,7 @@ spring:
             - id: inventory
               uri: ${INVENTORY_URL}
               predicates:
-                - Path=/api/v1/inventory/**
+                - Path=/api/v1/inventory/**,/api/v1/admin/inventory/**
             - id: device
               uri: ${DEVICE_URL}
               predicates:
@@ -61,7 +61,7 @@ spring:
             - id: communication
               uri: ${COMMUNICATION_URL}
               predicates:
-                - Path=/api/v1/notifications/**
+                - Path=/api/v1/notifications/**,/api/v1/campaigns/**,/api/v1/admin/campaigns/**
             - id: transfer
               uri: ${TRANSFER_URL}
               predicates:

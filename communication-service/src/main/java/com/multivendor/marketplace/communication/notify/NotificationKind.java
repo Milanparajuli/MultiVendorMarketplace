@@ -14,6 +14,9 @@ public enum NotificationKind {
     ORDER_CANCELLED(true, "View order"),
     PAYMENT_VERIFIED(true, "View order"),
     PAYMENT_REJECTED(true, "View order"),
+    RETURN_APPROVED(true, "View order"),
+    RETURN_REJECTED(true, "View order"),
+    REFUND_SENT(true, "View order"),
     // store teams
     NEW_STORE_ORDER(true, "Open order"),
     STORE_ORDER_CANCELLED(true, "Open order"),
@@ -21,6 +24,9 @@ public enum NotificationKind {
     PRODUCT_REJECTED(true, "Edit product"),
     PRODUCT_REMOVED(true, "View product"),
     LOW_STOCK(false, "Open stock"),
+    STATEMENT_APPROVED(true, "Open statement"),
+    PAYOUT_SENT(true, "Open statement"),
+    PAYOUT_FAILED(true, "Open earnings"),
     // store owners
     STORE_APPROVED(true, "Open your store"),
     STORE_NEEDS_INFO(true, "Update application"),
@@ -28,8 +34,12 @@ public enum NotificationKind {
     STORE_SUSPENDED(true, "Open your store"),
     STORE_REINSTATED(true, "Open your store"),
     STORE_TERMINATED(true, "View store"),
+    // marketplace staff (by role)
+    PAYMENT_AWAITING_CHECK(true, "Check payments"),
     // everyone
-    PASSWORD_CHANGED(true, "Review security");
+    PASSWORD_CHANGED(true, "Review security"),
+    /** An offer or announcement from the marketplace (campaigns; in the app only). */
+    CAMPAIGN(false, "Open");
 
     private final boolean email;
     private final String button;

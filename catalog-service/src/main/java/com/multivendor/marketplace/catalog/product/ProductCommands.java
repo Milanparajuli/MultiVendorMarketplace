@@ -11,7 +11,7 @@ public final class ProductCommands {
     }
 
     public record Content(UUID categoryId, String title, String description, List<String> images,
-                          List<Specification> specifications) {
+                          List<Specification> specifications, UUID brandId) {
     }
 
     public record NewVariant(String sku, String name, BigDecimal price) {

@@ -38,20 +38,21 @@ public class ProductController {
 
     private final ProductQueryService queries;
 
-    /** Search the shop window: active products of active vendors. Filters: text, category (including sub-categories), vendor, price range, in stock. Sort newest, price_asc or price_desc. Cursor-paginated. Public. */
+    /** Search the shop window: active products of active vendors. Filters: text, category (including sub-categories), vendor, brand, price range, in stock. Sort newest, price_asc or price_desc. Cursor-paginated. Public. */
     @GetMapping
     @SecurityRequirements
     public ResponseEntity<ApiResponse<CursorPage<ProductCardRow>>> browse(
             @RequestParam(required = false) @Size(max = 100) String q,
             @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) UUID vendorId,
+            @RequestParam(required = false) UUID brandId,
             @RequestParam(required = false) @DecimalMin("0") @DecimalMax("10000000") BigDecimal minPrice,
             @RequestParam(required = false) @DecimalMin("0") @DecimalMax("10000000") BigDecimal maxPrice,
             @RequestParam(defaultValue = "false") boolean inStock,
             @RequestParam(defaultValue = ProductCursor.NEWEST) @Pattern(regexp = "newest|price_asc|price_desc") String sort,
             @RequestParam(required = false) @Size(max = 200) String cursor,
             @RequestParam(defaultValue = "24") @Min(1) @Max(60) int size) {
-        var filter = new BrowseFilter(SqlLike.contains(q), categoryId, vendorId, minPrice, maxPrice, inStock);
+        var filter = new BrowseFilter(SqlLike.contains(q), categoryId, vendorId, minPrice, maxPrice, inStock, brandId);
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(30)).cachePublic())
                 .body(ApiResponse.ok(queries.browse(filter, sort, cursor, size), "Products loaded."));
     }

@@ -26,7 +26,8 @@ public final class CatalogRows {
     public record PublicProductRow(UUID id, String slug, String title, String description, BigDecimal minPrice,
                                    BigDecimal maxPrice, UUID vendorId, String vendorSlug, String vendorName, UUID categoryId,
                                    String categoryName, String categoryPath, Instant publishedAt, int ratingCount,
-                                   BigDecimal ratingAverage, boolean hasVariants, String sku, boolean inStock) {
+                                   BigDecimal ratingAverage, boolean hasVariants, String sku, boolean inStock, UUID brandId,
+                                   String brandSlug, String brandName) {
     }
 
     public record PublicVariantRow(UUID id, String sku, String name, BigDecimal price, boolean inStock) {

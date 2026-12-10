@@ -108,6 +108,54 @@ public class CommunicationEventHandlers {
     }
 
     @Bean
+    EventHandler returnDecided(NotificationRequests requests, JsonMapper json) {
+        return handler("order.return-decided", "order-service", json, ReturnDecided.class, (e, p) ->
+                requests.toUser(e.id(), "APPROVED".equals(p.status()) ? NotificationKind.RETURN_APPROVED : NotificationKind.RETURN_REJECTED,
+                        p.customerId(), Map.of("orderId", p.orderId(), "orderNumber", p.orderNumber(), "store", p.vendorName(),
+                                "reason", p.note() == null ? "" : p.note())));
+    }
+
+    @Bean
+    EventHandler refunded(NotificationRequests requests, JsonMapper json) {
+        return handler("payment.refunded", "payment-service", json, Refunded.class, (e, p) -> {
+            if (p.customerId() != null) {
+                requests.toUser(e.id(), NotificationKind.REFUND_SENT, p.customerId(), Map.of("orderId", p.orderId(),
+                        "orderNumber", p.orderNumber(), "amount", p.amount().toPlainString(), "channel", p.channel() == null ? "" : p.channel()));
+            }
+        });
+    }
+
+    @Bean
+    EventHandler verificationOverdue(NotificationRequests requests, JsonMapper json) {
+        return handler("payment.verification-overdue", "payment-service", json, VerificationOverdue.class, (e, p) ->
+                requests.toRole(e.id(), NotificationKind.PAYMENT_AWAITING_CHECK, "FINANCE", Map.of("orderNumber", p.orderNumber(),
+                        "method", p.method(), "amount", p.amount().toPlainString())));
+    }
+
+    @Bean
+    EventHandler statementApproved(NotificationRequests requests, JsonMapper json) {
+        return handler("finance.statement-approved", "finance-service", json, StatementApproved.class, (e, p) ->
+                requests.toStore(e.id(), NotificationKind.STATEMENT_APPROVED, p.vendorId(), "VIEW_FINANCE", Map.of("vendorId", p.vendorId(),
+                        "statementId", p.statementId(), "settlementNumber", p.settlementNumber(),
+                        "commission", p.commission().toPlainString(), "vat", p.vat().toPlainString())));
+    }
+
+    @Bean
+    EventHandler payoutRecorded(NotificationRequests requests, JsonMapper json) {
+        return handler("finance.payout-recorded", "finance-service", json, PayoutRecorded.class, (e, p) ->
+                requests.toStore(e.id(), NotificationKind.PAYOUT_SENT, p.vendorId(), "VIEW_FINANCE", Map.of("vendorId", p.vendorId(),
+                        "statementId", p.statementId(), "gross", p.gross().toPlainString(), "tds", p.tds().toPlainString(),
+                        "net", p.net().toPlainString(), "method", p.method(), "reference", p.reference() == null ? "" : p.reference())));
+    }
+
+    @Bean
+    EventHandler payoutFailed(NotificationRequests requests, JsonMapper json) {
+        return handler("finance.payout-failed", "finance-service", json, PayoutFailed.class, (e, p) ->
+                requests.toStore(e.id(), NotificationKind.PAYOUT_FAILED, p.vendorId(), "VIEW_FINANCE", Map.of("vendorId", p.vendorId(),
+                        "net", p.net().toPlainString(), "reason", p.reason() == null ? "" : p.reason())));
+    }
+
+    @Bean
     EventHandler passwordChanged(NotificationRequests requests, JsonMapper json) {
         return handler("auth.password-changed", "auth-service", json, PasswordChanged.class, (e, p) ->
                 requests.toUser(e.id(), NotificationKind.PASSWORD_CHANGED, p.userId(), Map.of("how", p.how())));

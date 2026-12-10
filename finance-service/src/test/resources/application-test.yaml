@@ -8,3 +8,4 @@ mvm:
     client-secret: test-finance-service-secret-0123456789abcdef
 VENDOR_URL: http://localhost:1
 ACCOUNTING_URL: http://localhost:1
+COMMUNICATION_URL: http://localhost:1

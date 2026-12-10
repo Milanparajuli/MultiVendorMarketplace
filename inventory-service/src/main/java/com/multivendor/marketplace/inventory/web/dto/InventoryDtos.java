@@ -21,8 +21,8 @@ import java.util.UUID;
 public final class InventoryDtos {
 
     public static final String SAFE_TEXT = "^[^<>\\p{Cntrl}]*$";
-    /** Order references from the order service, e.g. "VO-2026-000123". */
-    public static final String REFERENCE = "^[A-Za-z0-9][A-Za-z0-9._:-]{2,99}$";
+    /** Order references from the order service, e.g. "2083/84-000123" (Nepal fiscal year), "RET-…" or "TRF-…". */
+    public static final String REFERENCE = "^[A-Za-z0-9][A-Za-z0-9._:/-]{2,99}$";
     public static final int MAX_QUANTITY = 100_000;
 
     private InventoryDtos() {

@@ -51,7 +51,8 @@ public class BalanceLedger {
      * @param channel   ESEWA, KHALTI, BANK_TRANSFER, QR or CASH_ON_DELIVERY
      * @param reference the provider transaction, bank reference or refund reference, if any
      */
-    public record Movement(UUID sourceId, String orderNumber, String channel, String reference, Instant at) {
+    /** customerId: who paid (and is refunded), for their notification. */
+    public record Movement(UUID sourceId, String orderNumber, String channel, String reference, Instant at, UUID customerId) {
     }
 
     public Balance current(UUID orderId) {
@@ -89,6 +90,7 @@ public class BalanceLedger {
         payload.put("id", m.sourceId());
         payload.put("orderId", orderId);
         payload.put("orderNumber", m.orderNumber());
+        payload.put("customerId", m.customerId());
         payload.put("channel", m.channel());
         payload.put("amount", amount);
         payload.put("reference", m.reference());

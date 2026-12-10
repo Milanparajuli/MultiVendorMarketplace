@@ -59,12 +59,15 @@ public class ProductService {
     private final SecureRandom random = new SecureRandom();
 
     private final com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
+    private final com.multivendor.marketplace.catalog.brand.Brands brands;
 
     public ProductService(ProductRepository products, ProductVariantRepository variants, ProductStatusChangeRepository history,
                           CategoryService categories, ContentScreen screen, VendorAccess access, CatalogEvents events,
                           CatalogProperties properties, AuditTrail audit, Clock clock, PlatformTransactionManager transactionManager,
-                          com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas) {
+                          com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas,
+                          com.multivendor.marketplace.catalog.brand.Brands brands) {
         this.quotas = quotas;
+        this.brands = brands;
         this.products = products;
         this.variants = variants;
         this.history = history;
@@ -95,10 +98,14 @@ public class ProductService {
                 : List.of(new NewVariant(simple.sku().strip().toUpperCase(Locale.ROOT), "", simple.price()));
         return tx.execute(status -> {
             categories.requireListable(content.categoryId());
+            if (content.brandId() != null) {
+                brands.requireUsable(content.brandId());
+            }
             requireUnusedSkus(vendorId, normalized);
             quotas.claim(com.multivendor.marketplace.shared.kernel.tenant.Quota.MAX_PRODUCTS);
             Product draft = new Product(vendorId, content.categoryId(), content.title(), uniqueSlug(content.title()),
                     content.description(), content.images(), content.specifications());
+            draft.assignBrand(content.brandId());
             if (simple != null) {
                 draft.makeSimple(normalized.getFirst().sku(), simple.price());
             }
@@ -130,6 +137,10 @@ public class ProductService {
             if (!content.categoryId().equals(product.getCategoryId())) {
                 categories.requireListable(content.categoryId());
             }
+            if (content.brandId() != null && !content.brandId().equals(product.getBrandId())) {
+                brands.requireUsable(content.brandId());
+            }
+            product.assignBrand(content.brandId());
             Instant now = clock.instant();
             ProductStatus previous = product.editContent(content.categoryId(), content.title(), content.description(),
                     content.images(), content.specifications(), now);

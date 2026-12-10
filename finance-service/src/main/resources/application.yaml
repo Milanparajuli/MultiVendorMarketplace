@@ -65,13 +65,14 @@ mvm:
     source: finance-service
     subscribers:
       # Per statement: accounting books VAT on commission and issues the commission invoice.
-      finance.statement-approved: [ accounting-service ]
-      finance.payout-recorded: [ accounting-service ]
-      finance.payout-failed: [ accounting-service ]
+      finance.statement-approved: [ accounting-service, communication-service ]
+      finance.payout-recorded: [ accounting-service, communication-service ]
+      finance.payout-failed: [ accounting-service, communication-service ]
       # Penalties and corrections change what a store is owed.
       finance.adjustment-recorded: [ accounting-service ]
     endpoints:
       accounting-service: ${ACCOUNTING_URL}
+      communication-service: ${COMMUNICATION_URL}
   finance:
     vendor-url: ${VENDOR_URL}
     accounting-url: ${ACCOUNTING_URL}

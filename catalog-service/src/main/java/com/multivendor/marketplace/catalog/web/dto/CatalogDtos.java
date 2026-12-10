@@ -74,11 +74,12 @@ public final class CatalogDtos {
             @NotBlank @Size(min = 3, max = 150) @Pattern(regexp = SAFE_TEXT) String title,
             @NotBlank @Size(max = 5000) @Pattern(regexp = SAFE_MULTILINE) String description,
             @NotNull @Size(max = 10) List<@NotBlank @Size(max = 500) @Pattern(regexp = HTTPS_URL) String> images,
-            @NotNull @Size(max = 30) List<@Valid @NotNull SpecificationDto> specifications) {
+            @NotNull @Size(max = 30) List<@Valid @NotNull SpecificationDto> specifications,
+            UUID brandId) {
 
         public ProductCommands.Content toContent() {
             return new ProductCommands.Content(categoryId, title.strip(), description.strip(), List.copyOf(images),
-                    specifications.stream().map(s -> new Specification(s.name().strip(), s.value().strip())).toList());
+                    specifications.stream().map(s -> new Specification(s.name().strip(), s.value().strip())).toList(), brandId);
         }
     }
 
@@ -182,7 +183,7 @@ public final class CatalogDtos {
                                   ProductStatus status, String rejectionReason, BigDecimal minPrice, BigDecimal maxPrice,
                                   List<String> images, List<SpecificationDto> specifications, List<VariantResponse> variants,
                                   List<StatusChangeResponse> history, Instant submittedAt, Instant publishedAt, long version,
-                                  boolean hasVariants, String sku, BigDecimal price) {
+                                  boolean hasVariants, String sku, BigDecimal price, UUID brandId) {
 
         public static ProductResponse from(ProductDetails d) {
             Product p = d.product();
@@ -191,7 +192,8 @@ public final class CatalogDtos {
                     d.specifications().stream().map(SpecificationDto::from).toList(),
                     d.variants().stream().map(VariantResponse::from).toList(),
                     d.history().stream().map(StatusChangeResponse::from).toList(),
-                    p.getSubmittedAt(), p.getPublishedAt(), p.getVersion(), p.hasVariants(), p.getSku(), p.getPrice());
+                    p.getSubmittedAt(), p.getPublishedAt(), p.getVersion(), p.hasVariants(), p.getSku(), p.getPrice(),
+                    p.getBrandId());
         }
     }
 
@@ -217,7 +219,7 @@ public final class CatalogDtos {
                                         BigDecimal maxPrice, boolean inStock, VendorRef vendor, CategoryRef category,
                                         List<String> images, List<SpecificationDto> specifications,
                                         List<CatalogRows.PublicVariantRow> variants, int ratingCount, BigDecimal ratingAverage,
-                                        boolean hasVariants, String sku) {
+                                        boolean hasVariants, String sku, BrandRef brand) {
 
         public static PublicProductResponse from(PublicProduct d) {
             CatalogRows.PublicProductRow p = d.product();
@@ -226,7 +228,8 @@ public final class CatalogDtos {
                     new VendorRef(p.vendorId(), p.vendorSlug(), p.vendorName()),
                     new CategoryRef(p.categoryId(), p.categoryName(), p.categoryPath()), d.images(),
                     d.specifications().stream().map(s -> new SpecificationDto(s.name(), s.value())).toList(), d.variants(),
-                    p.ratingCount(), p.ratingAverage(), p.hasVariants(), p.sku());
+                    p.ratingCount(), p.ratingAverage(), p.hasVariants(), p.sku(),
+                    p.brandId() == null ? null : new BrandRef(p.brandId(), p.brandSlug(), p.brandName()));
         }
     }
 
@@ -234,5 +237,8 @@ public final class CatalogDtos {
     }
 
     public record CategoryRef(UUID id, String name, String path) {
+    }
+
+    public record BrandRef(UUID id, String slug, String name) {
     }
 }

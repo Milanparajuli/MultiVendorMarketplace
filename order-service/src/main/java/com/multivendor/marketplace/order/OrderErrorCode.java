@@ -29,6 +29,7 @@ public enum OrderErrorCode implements ErrorCode {
     PAYMENT_DEADLINE_PASSED(HttpStatus.CONFLICT, "The time to pay for this order has passed."),
     ORDER_NOT_CANCELLABLE(HttpStatus.UNPROCESSABLE_CONTENT, "This order can no longer be cancelled; items already dispatched can be refused or returned."),
     INVALID_ORDER_TRANSITION(HttpStatus.UNPROCESSABLE_CONTENT, "This action is not allowed in the order's current status."),
+    INVALID_DATE_RANGE(HttpStatus.BAD_REQUEST, "Choose a range that ends after it starts and spans at most 400 days."),
     PAYMENT_REQUIRED_BEFORE_DISPATCH(HttpStatus.UNPROCESSABLE_CONTENT, "Prepaid orders can be dispatched only when fully paid.");
 
     private final HttpStatus httpStatus;

@@ -42,14 +42,24 @@ public class NotificationRequests {
         record(eventId, kind, null, vendorId, permission, params);
     }
 
+    /** Every active marketplace staff member with this role (e.g. FINANCE), resolved later from auth-service. */
+    public void toRole(UUID eventId, NotificationKind kind, String role, Map<String, ?> params) {
+        record(eventId, kind, null, null, null, role, params);
+    }
+
     private void record(UUID eventId, NotificationKind kind, UUID userId, UUID vendorId, String permission, Map<String, ?> params) {
+        record(eventId, kind, userId, vendorId, permission, null, params);
+    }
+
+    private void record(UUID eventId, NotificationKind kind, UUID userId, UUID vendorId, String permission, String role,
+                        Map<String, ?> params) {
         UUID id = UuidV7.generate();
         int inserted = jdbc.sql("""
-                        insert into notification_requests (id, event_id, kind, user_id, vendor_id, permission, params, status, created_at)
-                        values (:id, :event, :kind, :user, :vendor, :permission, cast(:params as jsonb), 'PENDING', :now)
+                        insert into notification_requests (id, event_id, kind, user_id, vendor_id, permission, role, params, status, created_at)
+                        values (:id, :event, :kind, :user, :vendor, :permission, :role, cast(:params as jsonb), 'PENDING', :now)
                         on conflict do nothing""")
                 .param("id", id).param("event", eventId).param("kind", kind.name()).param("user", userId)
-                .param("vendor", vendorId).param("permission", permission).param("params", json.writeValueAsString(params))
+                .param("vendor", vendorId).param("permission", permission).param("role", role).param("params", json.writeValueAsString(params))
                 .param("now", Timestamp.from(clock.instant()))
                 .update();
         if (inserted == 1) {

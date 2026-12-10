@@ -186,6 +186,79 @@ class NotificationFlowIntegrationTest {
         assertThat(count("select count(*) from notification_requests")).isZero();
     }
 
+    @Test
+    void refundsReturnsPayoutsAndOverduePaymentsReachTheRightPeople() throws Exception {
+        UUID finance = UUID.randomUUID();
+        when(users.get(finance)).thenReturn(ApiResponse.ok(new AuthUsersClient.UserContact(finance, "fin@shop.test", "Fin", "ACTIVE"), "ok"));
+        when(devices.forUser(finance)).thenReturn(ApiResponse.ok(List.of(), "ok"));
+        when(users.withRole("FINANCE")).thenReturn(ApiResponse.ok(List.of(finance), "ok"));
+        when(vendors.members(vendor, "VIEW_FINANCE")).thenReturn(ApiResponse.ok(List.of(new VendorMembersClient.Member(vendor, owner)), "ok"));
+        UUID orderId = UUID.randomUUID();
+        deliver(event("order.return-decided", "order-service", Map.of("returnId", UUID.randomUUID(), "orderId", orderId,
+                "orderNumber", "2083/84-000007", "customerId", customer, "vendorId", vendor, "vendorName", "Everest Tea", "status", "APPROVED")),
+                "order-service").andExpect(status().isOk());
+        deliver(event("payment.refunded", "payment-service", Map.of("id", UUID.randomUUID(), "orderId", orderId, "orderNumber", "2083/84-000007",
+                "customerId", customer, "channel", "ESEWA", "amount", "450.00")), "payment-service").andExpect(status().isOk());
+        deliver(event("payment.verification-overdue", "payment-service", Map.of("paymentId", UUID.randomUUID(), "orderId", orderId,
+                "orderNumber", "2083/84-000007", "method", "BANK_TRANSFER", "amount", "1200.00")), "payment-service").andExpect(status().isOk());
+        UUID statement = UUID.randomUUID();
+        deliver(event("finance.payout-recorded", "finance-service", Map.of("payoutId", UUID.randomUUID(), "statementId", statement,
+                "vendorId", vendor, "gross", "1000.00", "tds", "10.00", "net", "990.00", "method", "BANK_TRANSFER", "reference", "TX-9")),
+                "finance-service").andExpect(status().isOk());
+        drain();
+
+        assertThat(kinds(customer)).containsExactlyInAnyOrder("RETURN_APPROVED", "REFUND_SENT");
+        assertThat(kinds(finance)).containsExactly("PAYMENT_AWAITING_CHECK");
+        assertThat(kinds(owner)).containsExactly("PAYOUT_SENT");
+        assertThat(jdbc.sql("select link from notifications where user_id = :u").param("u", owner).query(String.class).single())
+                .isEqualTo("/seller/" + vendor + "/earnings/statements/" + statement);
+        assertThat(jdbc.sql("select body from notifications where user_id = :u").param("u", owner).query(String.class).single())
+                .contains("990.00").contains("TDS Rs 10.00");
+    }
+
+    @Test
+    void campaignsReachTheirAudienceWhenTheAppAsks() throws Exception {
+        String admin = CommunicationTestSupport.userToken(UUID.randomUUID(), Role.ADMIN);
+        Map<String, Object> offer = Map.of("title", "Dashain sale", "body", "Up to 40% off phones.", "link", "/products?q=phone",
+                "couponCode", "dashain40", "audience", "CUSTOMERS", "showOnStorefront", true, "endsAt", Instant.now().plusSeconds(86_400).toString());
+        mvc.perform(post("/api/v1/admin/campaigns").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(offer))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + CommunicationTestSupport.userToken(owner, Role.VENDOR_OWNER)))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/admin/campaigns").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("title", "x", "body", "y", "audience", "CUSTOMERS",
+                                "endsAt", Instant.now().plusSeconds(100L * 86_400).toString())))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin))
+                .andExpect(jsonPath("$.code").value("CAMPAIGN_DATES_INVALID"));
+        String id = json.readTree(mvc.perform(post("/api/v1/admin/campaigns").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(offer)).header(HttpHeaders.AUTHORIZATION, "Bearer " + admin))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("data").get("id").asString();
+
+        String me = CommunicationTestSupport.userToken(customer, Role.CUSTOMER);
+        mvc.perform(get("/api/v1/notifications/unread-count").header(HttpHeaders.AUTHORIZATION, "Bearer " + me))
+                .andExpect(jsonPath("$.data.unread").value(1));
+        mvc.perform(get("/api/v1/notifications/unread-count").header(HttpHeaders.AUTHORIZATION, "Bearer " + me))
+                .andExpect(jsonPath("$.data.unread").value(1));   // asked again: still once
+        mvc.perform(get("/api/v1/notifications").header(HttpHeaders.AUTHORIZATION, "Bearer " + me))
+                .andExpect(jsonPath("$.data.content[0].kind").value("CAMPAIGN"))
+                .andExpect(jsonPath("$.data.content[0].body").value("Up to 40% off phones. Use code DASHAIN40."))
+                .andExpect(jsonPath("$.data.content[0].link").value("/products?q=phone"));
+        // A store team is not a customer audience.
+        mvc.perform(get("/api/v1/notifications/unread-count")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + CommunicationTestSupport.userToken(owner, Role.VENDOR_OWNER)))
+                .andExpect(jsonPath("$.data.unread").value(0));
+        mvc.perform(get("/api/v1/campaigns/offers")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + id + "')].couponCode").value("DASHAIN40"));
+        mvc.perform(get("/api/v1/admin/campaigns").header(HttpHeaders.AUTHORIZATION, "Bearer " + admin))
+                .andExpect(jsonPath("$.data.content[?(@.id == '" + id + "')].reached").value(1))
+                .andExpect(jsonPath("$.data.content[?(@.id == '" + id + "')].status").value("LIVE"));
+        mvc.perform(post("/api/v1/admin/campaigns/" + id + "/end").header(HttpHeaders.AUTHORIZATION, "Bearer " + admin)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/campaigns/offers")).andExpect(jsonPath("$.data[?(@.id == '" + id + "')]").isEmpty());
+    }
+
+    private List<String> kinds(UUID user) {
+        return jdbc.sql("select kind from notifications where user_id = :u").param("u", user).query(String.class).list();
+    }
+
     private void drain() {
         while (dispatcher.runOnce() > 0) {
             // until nothing is due

@@ -504,6 +504,45 @@ class CatalogFlowIntegrationTest {
                 .andExpect(jsonPath("$.data[0].sellable").value(true));
     }
 
+    @Test
+    void brandsAreKeptByAdminsChosenByStoresAndBrowsedByCustomers() throws Exception {
+        String name = "Himal " + suffix();
+        call(post("/api/v1/admin/catalog/brands"), mayaToken, Map.of("name", name)).andExpect(status().isForbidden());
+        JsonNode brand = body(call(post("/api/v1/admin/catalog/brands"), adminToken,
+                Map.of("name", name, "logoUrl", "https://cdn.example.com/himal.png", "featured", true)).andExpect(status().isCreated()));
+        UUID brandId = UUID.fromString(brand.get("data").get("id").asString());
+        String brandSlug = brand.get("data").get("slug").asString();
+        call(post("/api/v1/admin/catalog/brands"), adminToken, Map.of("name", name.toUpperCase()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BRAND_NAME_TAKEN"));
+
+        UUID category = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
+                Map.of("name", "Jackets " + suffix(), "commissionRateBps", 800, "returnWindowDays", 7)).andExpect(status().isCreated()));
+        vendorEvent("ACTIVE", Instant.now());
+        Map<String, Object> withBrand = new java.util.HashMap<>(content(category, "Down jacket " + suffix()));
+        withBrand.put("brandId", UUID.randomUUID());
+        call(post(products()), gitaToken, Map.of("content", withBrand, "simple", Map.of("sku", "J-" + suffix(), "price", "5000.00")))
+                .andExpect(jsonPath("$.code").value("BRAND_NOT_FOUND"));
+        withBrand.put("brandId", brandId);
+        JsonNode created = body(call(post(products()), gitaToken, Map.of("content", withBrand,
+                "simple", Map.of("sku", "J-" + suffix(), "price", "5000.00"))).andExpect(jsonPath("$.data.brandId").value(brandId.toString())));
+        UUID jacket = UUID.fromString(created.get("data").get("id").asString());
+        call(post(products() + "/" + jacket + "/submit"), gitaToken, null).andExpect(status().isOk());
+        call(post("/api/v1/admin/catalog/products/" + jacket + "/approve"), mayaToken, null).andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/products").param("brandId", brandId.toString()))
+                .andExpect(jsonPath("$.data.content", hasSize(1))).andExpect(jsonPath("$.data.content[0].id").value(jacket.toString()));
+        mvc.perform(get("/api/v1/products/" + created.get("data").get("slug").asString()))
+                .andExpect(jsonPath("$.data.brand.name").value(name));
+        mvc.perform(get("/api/v1/catalog/brands/" + brandSlug)).andExpect(jsonPath("$.data.productCount").value(1));
+
+        // Hidden brands leave the public list; products keep their brand but new ones cannot pick it.
+        call(put("/api/v1/admin/catalog/brands/" + brandId), adminToken, Map.of("name", name, "featured", false, "active", false,
+                "version", brand.get("data").get("version").asLong())).andExpect(jsonPath("$.data.active").value(false));
+        mvc.perform(get("/api/v1/catalog/brands")).andExpect(jsonPath("$.data[?(@.id == '" + brandId + "')]").isEmpty());
+        call(post(products()), gitaToken, Map.of("content", withBrand, "simple", Map.of("sku", "J-" + suffix(), "price", "5000.00")))
+                .andExpect(jsonPath("$.code").value("BRAND_NOT_FOUND"));
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private String products() {

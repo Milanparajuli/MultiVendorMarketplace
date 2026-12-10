@@ -39,6 +39,32 @@ final class EventPayloads {
     record LowStock(UUID variantId, UUID vendorId, String sku, int available, int threshold) {
     }
 
+    /** order.return-decided; {@code status}: APPROVED or REJECTED */
+    record ReturnDecided(UUID returnId, UUID orderId, String orderNumber, UUID customerId, UUID vendorId, String vendorName, String status,
+                         String note) {
+    }
+
+    /** payment.refunded (customerId is set from this change on) */
+    record Refunded(UUID id, UUID orderId, String orderNumber, UUID customerId, String channel, BigDecimal amount) {
+    }
+
+    /** payment.verification-overdue: a bank transfer, QR or cash payment recorded over a day ago and not decided */
+    record VerificationOverdue(UUID paymentId, UUID orderId, String orderNumber, String method, BigDecimal amount) {
+    }
+
+    /** finance.statement-approved */
+    record StatementApproved(UUID statementId, String settlementNumber, UUID vendorId, BigDecimal commission, BigDecimal vat) {
+    }
+
+    /** finance.payout-recorded */
+    record PayoutRecorded(UUID payoutId, UUID statementId, UUID vendorId, BigDecimal gross, BigDecimal tds, BigDecimal net, String method,
+                          String reference) {
+    }
+
+    /** finance.payout-failed */
+    record PayoutFailed(UUID payoutId, UUID vendorId, BigDecimal net, String reason) {
+    }
+
     /** auth.password-changed; {@code how}: RESET or CHANGED */
     record PasswordChanged(UUID userId, String how) {
     }

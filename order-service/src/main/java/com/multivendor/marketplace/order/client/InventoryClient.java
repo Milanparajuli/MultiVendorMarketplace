@@ -21,10 +21,18 @@ public interface InventoryClient {
     ApiResponse<Object> reserve(@RequestBody ReserveRequest request);
 
     /** Holds the stock until {@code until}; never shortens a hold. 409 RESERVATION_EXPIRED once it has ended. */
-    @PostExchange("/reservations/{reference}/extend")
-    ApiResponse<Object> extend(@org.springframework.web.bind.annotation.PathVariable String reference, @RequestBody ExtendRequest request);
+    default ApiResponse<Object> extend(String reference, ExtendRequest request) {
+        return extendHold(new ExtendHold(reference, request.until()));
+    }
+
+    /** The reference travels in the body: order numbers contain "/" (2083/84-000123). */
+    @PostExchange("/reservations/extend")
+    ApiResponse<Object> extendHold(@RequestBody ExtendHold request);
 
     record ExtendRequest(Instant until) {
+    }
+
+    record ExtendHold(String reference, Instant until) {
     }
 
     /** Inspected returned units; resaleable ones go back on sale. 409 RETURN_ALREADY_RECORDED for a repeat. */

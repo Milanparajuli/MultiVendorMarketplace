@@ -36,6 +36,27 @@ public record NotificationContent(String title, String body, String link) {
             case PAYMENT_REJECTED -> new NotificationContent("Payment for order " + order + " not found",
                     "We could not find your payment of Rs " + t(p, "amount") + ": " + reason + ". Please check and report it again.",
                     customerOrder);
+            case RETURN_APPROVED -> new NotificationContent("Return approved for order " + order,
+                    store + " approved your return. Send the item back; your refund follows when it arrives.", customerOrder);
+            case RETURN_REJECTED -> new NotificationContent("Return not approved for order " + order,
+                    store + " did not approve your return: " + reason + ".", customerOrder);
+            case REFUND_SENT -> new NotificationContent("Refund sent for order " + order,
+                    "We refunded Rs " + t(p, "amount") + " to you" + (t(p, "channel").isEmpty() ? "" : " by " + t(p, "channel").replace('_', ' ').toLowerCase())
+                            + ".", customerOrder);
+            case STATEMENT_APPROVED -> new NotificationContent("Settlement " + t(p, "settlementNumber") + " approved",
+                    "Your statement is approved; a commission tax invoice of Rs " + t(p, "commission") + " plus VAT Rs " + t(p, "vat")
+                            + " is issued. Payment follows.", storeHome + "/earnings/statements/" + t(p, "statementId"));
+            case PAYOUT_SENT -> new NotificationContent("Payout of Rs " + t(p, "net") + " sent",
+                    "We paid Rs " + t(p, "net") + " (Rs " + t(p, "gross") + " less TDS Rs " + t(p, "tds") + ") by "
+                            + t(p, "method").replace('_', ' ').toLowerCase() + ", reference " + t(p, "reference") + ".",
+                    storeHome + "/earnings/statements/" + t(p, "statementId"));
+            case PAYOUT_FAILED -> new NotificationContent("Payout of Rs " + t(p, "net") + " failed",
+                    "Your payout could not be completed: " + reason + ". Check your payout account; it will be paid again.",
+                    storeHome + "/earnings");
+            case PAYMENT_AWAITING_CHECK -> new NotificationContent("Payment for order " + order + " waiting over a day",
+                    "A " + t(p, "method").replace('_', ' ').toLowerCase() + " payment of Rs " + t(p, "amount")
+                            + " has not been verified yet. Check it so the order can go ahead.", "/admin/payments/manual");
+            case CAMPAIGN -> new NotificationContent(t(p, "title"), t(p, "body"), t(p, "link").isEmpty() ? null : t(p, "link"));
             case NEW_STORE_ORDER -> new NotificationContent("New order " + order,
                     "A customer ordered from your store. Accept it in time, or it is cancelled automatically.", storeOrder);
             case STORE_ORDER_CANCELLED -> new NotificationContent("Order " + order + " cancelled",

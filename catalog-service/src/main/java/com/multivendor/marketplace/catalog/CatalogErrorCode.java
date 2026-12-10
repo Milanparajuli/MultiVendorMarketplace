@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatus;
 public enum CatalogErrorCode implements ErrorCode {
 
     CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "Category not found."),
+    BRAND_NOT_FOUND(HttpStatus.NOT_FOUND, "Brand not found."),
+    BRAND_NAME_TAKEN(HttpStatus.CONFLICT, "A brand with this name already exists."),
     CATEGORY_NAME_TAKEN(HttpStatus.CONFLICT, "A category with this name already exists at this level."),
     CATEGORY_TOO_DEEP(HttpStatus.UNPROCESSABLE_CONTENT, "Categories can be at most three levels deep."),
     CATEGORY_INACTIVE(HttpStatus.UNPROCESSABLE_CONTENT, "This category is not open for new listings. Please choose another one."),

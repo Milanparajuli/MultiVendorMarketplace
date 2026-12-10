@@ -1,6 +1,7 @@
 package com.multivendor.marketplace.communication.dispatch;
 
 import com.multivendor.marketplace.communication.channel.PushGateway;
+import com.multivendor.marketplace.communication.client.AuthUsersClient;
 import com.multivendor.marketplace.communication.client.VendorMembersClient;
 import com.multivendor.marketplace.communication.notify.NotificationContent;
 import com.multivendor.marketplace.communication.notify.NotificationKind;
@@ -30,16 +31,18 @@ class Expander {
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
     private final VendorMembersClient vendors;
+    private final AuthUsersClient users;
     private final PushGateway push;
     private final WorkQueue queue;
     private final JsonMapper json;
     private final Clock clock;
 
-    Expander(JdbcClient jdbc, TransactionTemplate tx, VendorMembersClient vendors, PushGateway push, WorkQueue queue,
+    Expander(JdbcClient jdbc, TransactionTemplate tx, VendorMembersClient vendors, AuthUsersClient users, PushGateway push, WorkQueue queue,
              JsonMapper json, Clock clock) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.vendors = vendors;
+        this.users = users;
         this.push = push;
         this.queue = queue;
         this.json = json;
@@ -47,15 +50,18 @@ class Expander {
     }
 
     void expand(UUID requestId) {
-        Request r = jdbc.sql("select kind, user_id, vendor_id, permission, params::text as params, status from notification_requests where id = :id")
+        Request r = jdbc.sql("select kind, user_id, vendor_id, permission, role, params::text as params, status from notification_requests where id = :id")
                 .param("id", requestId)
                 .query((rs, i) -> new Request(NotificationKind.valueOf(rs.getString("kind")), rs.getObject("user_id", UUID.class),
-                        rs.getObject("vendor_id", UUID.class), rs.getString("permission"), rs.getString("params"), rs.getString("status")))
+                        rs.getObject("vendor_id", UUID.class), rs.getString("permission"), rs.getString("role"), rs.getString("params"),
+                        rs.getString("status")))
                 .optional().orElse(null);
         if (r == null || !"PENDING".equals(r.status())) {
             return;
         }
-        Set<UUID> recipients = r.userId() != null ? Set.of(r.userId()) : storeMembers(r.vendorId(), r.permission());
+        Set<UUID> recipients = r.userId() != null ? Set.of(r.userId())
+                : r.role() != null ? new LinkedHashSet<>(InternalResponses.data(users.withRole(r.role())))
+                : storeMembers(r.vendorId(), r.permission());
         JsonNode params = json.readTree(r.params());
         NotificationContent content = NotificationContent.of(r.kind(), params);
         tx.executeWithoutResult(status -> {
@@ -116,6 +122,7 @@ class Expander {
         return s.length() <= max ? s : s.substring(0, max - 1) + "…";
     }
 
-    private record Request(NotificationKind kind, UUID userId, UUID vendorId, String permission, String params, String status) {
+    private record Request(NotificationKind kind, UUID userId, UUID vendorId, String permission, String role, String params,
+                           String status) {
     }
 }

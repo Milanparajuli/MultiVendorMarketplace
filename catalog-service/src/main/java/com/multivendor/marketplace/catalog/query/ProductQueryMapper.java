@@ -40,7 +40,7 @@ public interface ProductQueryMapper {
      * @param minPrice    lowest acceptable starting price, or null
      */
     record BrowseFilter(String pattern, UUID categoryId, UUID vendorId, BigDecimal minPrice, BigDecimal maxPrice,
-                        boolean inStockOnly) {
+                        boolean inStockOnly, UUID brandId) {
     }
 
     record BackOfficeFilter(UUID vendorId, String status, String pattern) {

@@ -82,7 +82,8 @@ public class Pricing {
                 QuoteLine q = billable.get(i);
                 VariantSnapshot s = q.snapshot();
                 priced.add(new OrderItem.Line(s.variantId(), s.productId(), s.vendorId(), s.vendorName(), s.sku(), s.productTitle(),
-                        s.variantName(), s.imageUrl(), s.price(), q.quantity(), shares.get(i), s.commissionRateBps(), s.returnWindowDays()));
+                        s.variantName(), s.imageUrl(), s.price(), q.quantity(), shares.get(i), s.commissionRateBps(), s.returnWindowDays(),
+                        s.categoryId()));
             }
         }
         BigDecimal delivery = priced.isEmpty() ? BigDecimal.ZERO.setScale(2) : entitlements.money(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_DELIVERY_CHARGE);

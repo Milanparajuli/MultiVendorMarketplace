@@ -1,6 +1,7 @@
 package com.multivendor.marketplace.communication.web;
 
 import com.multivendor.marketplace.communication.CommunicationErrorCode;
+import com.multivendor.marketplace.communication.campaign.Campaigns;
 import com.multivendor.marketplace.communication.query.CommunicationQueryMapper;
 import com.multivendor.marketplace.communication.query.CommunicationQueryMapper.NotificationRow;
 import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
@@ -33,25 +34,29 @@ import org.springframework.web.bind.annotation.RestController;
 public class NotificationController {
 
     private final CommunicationQueryMapper queries;
+    private final Campaigns campaigns;
     private final JdbcClient jdbc;
     private final Clock clock;
 
-    public NotificationController(CommunicationQueryMapper queries, JdbcClient jdbc, Clock clock) {
+    public NotificationController(CommunicationQueryMapper queries, Campaigns campaigns, JdbcClient jdbc, Clock clock) {
         this.queries = queries;
+        this.campaigns = campaigns;
         this.jdbc = jdbc;
         this.clock = clock;
     }
 
     /**
      * Your notifications, newest first, cursor-paginated. {@code unreadOnly} keeps unread ones. Text is plain: show it as
-     * text, never as HTML. {@code link} is a path in the web app to open on click.
+     * text, never as HTML. {@code link} is a path in the web app to open on click. Live campaigns for you are added
+     * here the first time you ask after they start.
      */
     @GetMapping
-    @Transactional(readOnly = true)
+    @Transactional
     public ApiResponse<CursorPage<NotificationRow>> list(@RequestParam(defaultValue = "false") boolean unreadOnly,
                                                          @RequestParam(required = false) @Size(max = 200) String cursor,
                                                          @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         Cursors.Position after = Cursors.decode(cursor);
+        campaigns.deliverTo(CurrentUser.require());
         List<NotificationRow> rows = queries.findNotifications(CurrentUser.require().id(), unreadOnly,
                 after == null ? null : after.at(), after == null ? null : after.id(), size + 1);
         boolean more = rows.size() > size;
@@ -60,10 +65,11 @@ public class NotificationController {
                 more ? Cursors.encode(page.getLast().createdAt(), page.getLast().id()) : null, more), "Notifications loaded.");
     }
 
-    /** How many of your notifications are unread, for the badge on the bell. */
+    /** How many of your notifications are unread, for the badge on the bell. Apps poll this (every 30-60 seconds). */
     @GetMapping("/unread-count")
-    @Transactional(readOnly = true)
+    @Transactional
     public ApiResponse<Map<String, Long>> unreadCount() {
+        campaigns.deliverTo(CurrentUser.require());
         return ApiResponse.ok(Map.of("unread", queries.countUnread(CurrentUser.require().id())), "Unread count loaded.");
     }
 

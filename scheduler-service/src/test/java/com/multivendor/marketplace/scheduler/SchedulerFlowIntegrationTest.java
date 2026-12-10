@@ -52,7 +52,8 @@ class SchedulerFlowIntegrationTest {
 
     static final ServicesStub STUB = new ServicesStub();
     static final List<String> JOBS = List.of("communication.cleanup", "inventory.expire-holds", "order.acceptance-deadlines",
-            "order.payment-deadlines", "payment.idempotency-cleanup", "payment.reconcile");
+            "order.payment-deadlines", "payment.idempotency-cleanup", "payment.reconcile",
+            "payment.verification-reminders");
 
     @DynamicPropertySource
     static void services(DynamicPropertyRegistry registry) {

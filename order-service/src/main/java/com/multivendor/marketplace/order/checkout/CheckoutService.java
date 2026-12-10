@@ -50,6 +50,8 @@ public class CheckoutService {
     private final Pricing pricing;
     private final InventoryClient inventory;
     private final CustomerOrderRepository orders;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    private final com.multivendor.marketplace.shared.kernel.vendor.VendorAccess vendorAccess;
     private final com.multivendor.marketplace.order.orders.OrderNumbers orderNumbers;
     private final CouponService coupons;
     private final OrderWorkflow workflow;
@@ -62,7 +64,9 @@ public class CheckoutService {
     private final com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
 
     public CheckoutService(CartService cart, AddressService addresses, Pricing pricing, InventoryClient inventory,
-                           CustomerOrderRepository orders, com.multivendor.marketplace.order.orders.OrderNumbers orderNumbers, CouponService coupons, OrderWorkflow workflow, OrderEvents events,
+                           CustomerOrderRepository orders, org.springframework.jdbc.core.simple.JdbcClient jdbc,
+                           com.multivendor.marketplace.shared.kernel.vendor.VendorAccess vendorAccess,
+                           com.multivendor.marketplace.order.orders.OrderNumbers orderNumbers, CouponService coupons, OrderWorkflow workflow, OrderEvents events,
                            OrderProperties properties, Clock clock, PlatformTransactionManager transactionManager,
                            com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements, com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas) {
         this.entitlements = entitlements;
@@ -72,6 +76,8 @@ public class CheckoutService {
         this.pricing = pricing;
         this.inventory = inventory;
         this.orders = orders;
+        this.jdbc = jdbc;
+        this.vendorAccess = vendorAccess;
         this.orderNumbers = orderNumbers;
         this.coupons = coupons;
         this.workflow = workflow;
@@ -117,6 +123,8 @@ public class CheckoutService {
             throw new BusinessException(OrderErrorCode.PRICE_CHANGED);
         }
 
+        // Guide 15.3: a store's own members buying from it is allowed but flagged for the risk report.
+        java.util.Set<UUID> ownStores = ownStores(quote);
         String number = orderNumbers.next();
         Instant now = clock.instant();
         // The marketplace's own rules, read once so this order is decided with one consistent set.
@@ -136,6 +144,10 @@ public class CheckoutService {
                         now.plus(rules.duration(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_ACCEPTANCE_WINDOW)));
                 quotas.claim(com.multivendor.marketplace.shared.kernel.tenant.Quota.ORDERS_PER_MONTH);
                 orders.saveAndFlush(order);
+                if (!ownStores.isEmpty()) {
+                    jdbc.sql("update vendor_orders set self_purchase = true where customer_order_id = :o and vendor_id in (:v)")
+                            .param("o", order.getId()).param("v", ownStores).update();
+                }
                 if (quote.coupon() != null) {
                     coupons.redeem(quote.coupon().couponId(), customerId, order.getId(), quote.subtotal(), quote.discount());
                 }
@@ -155,6 +167,25 @@ public class CheckoutService {
             }
             throw ex;
         }
+    }
+
+    private java.util.Set<UUID> ownStores(Pricing.Quote quote) {
+        var user = CurrentUser.require();
+        java.util.Set<UUID> own = new java.util.HashSet<>();
+        if (!user.hasAnyRole(com.multivendor.marketplace.shared.kernel.security.Role.VENDOR_OWNER,
+                com.multivendor.marketplace.shared.kernel.security.Role.VENDOR_STAFF)) {
+            return own;
+        }
+        for (UUID vendorId : quote.byVendor().keySet()) {
+            try {
+                vendorAccess.requireNotMember(vendorId);
+            } catch (BusinessException ex) {
+                if ("CONFLICT_OF_INTEREST".equals(ex.getErrorCode().code())) {
+                    own.add(vendorId);
+                }
+            }
+        }
+        return own;
     }
 
     private void abandon(String reference) {

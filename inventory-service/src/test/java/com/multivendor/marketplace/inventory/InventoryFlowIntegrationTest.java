@@ -204,6 +204,21 @@ class InventoryFlowIntegrationTest {
         internal(post("/internal/v1/reservations/SO-NOPE-1/extend"), Map.of("until", later.toString())).andExpect(status().isNotFound());
     }
 
+    @Test
+    void fiscalYearOrderNumbersWorkAsReferences() throws Exception {
+        UUID kettle = newVariant("EW-KETTLE");
+        move(kettle, "RESTOCK", 2, null);
+        String number = "2083/84-" + String.format("%06d", (int) (Math.random() * 999_999));
+        reserve(number, Instant.now().plusSeconds(600), kettle, 1).andExpect(status().isCreated());
+        Instant later = Instant.now().plus(java.time.Duration.ofHours(48));
+        internal(post("/internal/v1/reservations/extend"), Map.of("reference", number, "until", later.toString())).andExpect(status().isOk());
+        assertThat(expiresAt(number)).isCloseTo(later, org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.SECONDS));
+        orderEvent("order.payment-completed", Map.of("reference", number)).andExpect(status().isOk());
+        levels(kettle, 2, 1, 1);
+        internal(post("/internal/v1/reservations/extend"), Map.of("reference", "../x", "until", later.toString()))
+                .andExpect(status().isBadRequest());
+    }
+
     private Instant expiresAt(String reference) {
         return jdbc.sql("select expires_at from reservations where reference = :r").param("r", reference)
                 .query(java.sql.Timestamp.class).single().toInstant();
@@ -342,6 +357,12 @@ class InventoryFlowIntegrationTest {
 
         // Low-stock list.
         call(get(items() + "?lowStock=true"), ownerToken, null).andExpect(jsonPath("$.data.content[0].sku").value("EW-SCARF-2"));
+        // The back office sees it across all stores, emptiest first; store owners may not.
+        String admin = InventoryTestSupport.userToken(UUID.randomUUID(), Role.ADMIN);
+        call(get("/api/v1/admin/inventory/low-stock"), admin, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.summary.outOfStock").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.data.content[?(@.sku == 'EW-SCARF-2')].available").value(org.hamcrest.Matchers.hasItem(0)));
+        call(get("/api/v1/admin/inventory/low-stock"), ownerToken, null).andExpect(status().isForbidden());
     }
 
     @Test
