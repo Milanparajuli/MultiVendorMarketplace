@@ -223,11 +223,11 @@ public final class VendorDtos {
      * permissions: given directly; roles: the store roles held; effectivePermissions: what the member may actually do
      * (roles, direct permissions and what they imply; everything for the owner).
      */
-    public record MemberResponse(UUID id, UUID userId, String email, MemberRole role, List<RoleRef> roles,
+    public record MemberResponse(UUID id, UUID vendorId, UUID userId, String email, MemberRole role, List<RoleRef> roles,
                                  List<VendorPermission> permissions, List<VendorPermission> effectivePermissions, Instant addedAt) {
 
         public static MemberResponse from(VendorMember m) {
-            return new MemberResponse(m.getId(), m.getUserId(), m.getUserEmail(), m.getRole(), RoleRef.of(m.getRoles()),
+            return new MemberResponse(m.getId(), m.getVendorId(), m.getUserId(), m.getUserEmail(), m.getRole(), RoleRef.of(m.getRoles()),
                     m.getPermissions().stream().sorted().toList(), m.effectivePermissions().stream().sorted().toList(), m.getCreatedAt());
         }
     }

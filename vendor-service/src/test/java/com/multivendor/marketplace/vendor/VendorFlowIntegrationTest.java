@@ -500,6 +500,7 @@ class VendorFlowIntegrationTest {
         }
         pool.shutdown();
         assertThat(memberIds).hasSize(1);
+        send(post("/api/v1/vendor-invitations/accept"), Map.of("token", token), person).andExpect(jsonPath("$.data.vendorId").value(vendorId));
         verify(auth, org.mockito.Mockito.atLeastOnce()).grantRole(person, Role.VENDOR_STAFF);
         send(get("/api/v1/vendors/mine"), null, person).andExpect(jsonPath("$.data[0].permissions").value(hasItem("MANAGE_ORDERS")));
         mvc.perform(post(preview).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("token", token))))
