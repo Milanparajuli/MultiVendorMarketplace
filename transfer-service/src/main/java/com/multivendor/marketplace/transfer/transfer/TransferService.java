@@ -69,7 +69,8 @@ public class TransferService {
     /** Replaces the warehouses, note and lines of a draft. */
     public Transfer edit(UUID vendorId, UUID transferId, Draft draft) {
         access.require(vendorId, PERMISSION);
-        if (get(vendorId, transferId).getStatus() != TransferStatus.DRAFT) {
+        // Fail before asking inventory; edit() checks again inside the transaction.
+        if (tx.execute(status -> own(vendorId, transferId)).getStatus() != TransferStatus.DRAFT) {
             throw new BusinessException(TransferErrorCode.INVALID_STATUS_TRANSITION);
         }
         Prepared prepared = prepare(vendorId, draft);
