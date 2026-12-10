@@ -60,16 +60,16 @@ mvm:
   tenant:
     # Services that hold per-marketplace data. A new marketplace opens when all of them have prepared it.
     services: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service,
-                communication-service ]
+                communication-service, transfer-service ]
     reserved-slugs: [ www, admin, api, app, platform, docs, mail, static, cdn, gateway, auth, status, help, support, blog ]
   outbox:
     source: tenant-service
     subscribers:
       tenant.created: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service,
-                        communication-service ]
+                        communication-service, transfer-service ]
       # scheduler-service has no data per marketplace (not in tenant.created) but follows each one's time zone.
       tenant.entitlements-changed: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service,
-                                     communication-service, scheduler-service ]
+                                     communication-service, scheduler-service, transfer-service ]
     endpoints:
       auth-service: ${AUTH_URL}
       vendor-service: ${VENDOR_URL}
@@ -80,6 +80,7 @@ mvm:
       payment-service: ${PAYMENT_URL}
       scheduler-service: ${SCHEDULER_URL}
       communication-service: ${COMMUNICATION_URL}
+      transfer-service: ${TRANSFER_URL}
 
 management:
   endpoints:

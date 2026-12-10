@@ -24,6 +24,8 @@ mvm:
         secret: test-tenant-service-secret-0123456789abcdef
       communication-service:
         secret: test-communication-service-secret-0123456789abcdef
+      transfer-service:
+        secret: test-transfer-service-secret-0123456789abcdef
       gateway-service:
         secret: test-gateway-service-secret-0123456789abcdef
       auth-service:

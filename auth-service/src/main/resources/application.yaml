@@ -100,6 +100,10 @@ mvm:
       communication-service:
         secret: ${COMMUNICATION_SERVICE_CLIENT_SECRET}
         scopes: [ internal, auth.users.read, vendor.read, devices.push-tokens, tenant.read, tenant.provisioning ]
+      # Transfers between a store's warehouses; inventory-service moves the stock.
+      transfer-service:
+        secret: ${TRANSFER_SERVICE_CLIENT_SECRET}
+        scopes: [ internal, vendor.read, inventory.transfer, tenant.read, tenant.provisioning ]
       gateway-service:
         secret: ${GATEWAY_SERVICE_CLIENT_SECRET}
         scopes: [ internal, tenant.read ]

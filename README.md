@@ -20,6 +20,7 @@ and version. Nothing builds them together.
 | `payment-service`   | 8087 | eSewa and Khalti: starting payments, confirming them only through the provider's status API, background reconciliation, merchant keys per marketplace (encrypted); bank transfer, QR and cash on delivery verified by a second person; refunds with two-person approval | `mvm_payment` |
 | `scheduler-service` | 8090 | When each marketplace's background jobs run (schedule, pause, run now, history); the jobs themselves live in the services that own the data | `mvm_scheduler` |
 | `communication-service` | 8091 | Emails (SMTP; Mailpit locally), Firebase push, in-app notifications, one-time codes (password reset, email verification); listens to the other services' events | `mvm_communication` |
+| `transfer-service`  | 8092 | Stock transfers between a store's warehouses: draft, dispatch (units leave the source and are in transit), receipt with damaged and missing units, cancellation, status history; inventory-service moves the stock | `mvm_transfer` |
 | `tenant-service`    | 8089 | Marketplaces (tenants), plans, features and limits, per-marketplace overrides, status (suspend, overdue), custom domains, set-up progress | `mvm_tenant` |
 | `shared-kernel`      | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, API docs, tenancy (context, entitlements cache, feature gates) | — |
 | `shared-persistence` | —    | **Library**: outbox/inbox, audit trail, schema per marketplace, quotas, cursors, field encryption, background jobs | — |

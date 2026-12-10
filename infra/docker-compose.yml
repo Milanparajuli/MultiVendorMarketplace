@@ -23,6 +23,7 @@ x-common-env: &common-env
   SCHEDULER_URL: http://scheduler-service:8090
   TENANT_URL: http://tenant-service:8089
   COMMUNICATION_URL: http://communication-service:8091
+  TRANSFER_URL: http://transfer-service:8092
 
 services:
   postgres:
@@ -41,6 +42,7 @@ services:
       COMMUNICATION_DB_PASSWORD: ${COMMUNICATION_DB_PASSWORD:?set in .env}
       SCHEDULER_DB_PASSWORD: ${SCHEDULER_DB_PASSWORD:?set in .env}
       TENANT_DB_PASSWORD: ${TENANT_DB_PASSWORD:?set in .env}
+      TRANSFER_DB_PASSWORD: ${TRANSFER_DB_PASSWORD:?set in .env}
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
@@ -77,6 +79,7 @@ services:
       SCHEDULER_SERVICE_CLIENT_SECRET: ${SCHEDULER_SERVICE_CLIENT_SECRET:?set in .env}
       TENANT_SERVICE_CLIENT_SECRET: ${TENANT_SERVICE_CLIENT_SECRET:?set in .env}
       GATEWAY_SERVICE_CLIENT_SECRET: ${GATEWAY_SERVICE_CLIENT_SECRET:?set in .env}
+      TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET:?set in .env}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
     secrets:
@@ -258,6 +261,23 @@ services:
       # Path inside the container to a Firebase service-account JSON; empty turns push off.
       FIREBASE_CREDENTIALS_FILE: ${FIREBASE_CREDENTIALS_FILE:-}
 
+  # Stock transfers between a store's warehouses; inventory-service moves the stock.
+  transfer-service:
+    <<: *service
+    build:
+      context: ..
+      dockerfile: transfer-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    environment:
+      <<: *common-env
+      TRANSFER_DB_URL: jdbc:postgresql://postgres:5432/mvm_transfer
+      TRANSFER_DB_PASSWORD: ${TRANSFER_DB_PASSWORD}
+      TRANSFER_SERVICE_CLIENT_SECRET: ${TRANSFER_SERVICE_CLIENT_SECRET}
+
   gateway-service:
     <<: *service
     build:
@@ -274,6 +294,7 @@ services:
       - scheduler-service
       - tenant-service
       - communication-service
+      - transfer-service
     environment:
       <<: *common-env
       GATEWAY_SERVICE_CLIENT_SECRET: ${GATEWAY_SERVICE_CLIENT_SECRET}

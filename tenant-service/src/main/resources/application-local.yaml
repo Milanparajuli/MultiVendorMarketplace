@@ -13,6 +13,7 @@ ORDER_URL: http://localhost:8086
 PAYMENT_URL: http://localhost:8087
 SCHEDULER_URL: http://localhost:8090
 COMMUNICATION_URL: http://localhost:8091
+TRANSFER_URL: http://localhost:8092
 
 management:
   endpoint:

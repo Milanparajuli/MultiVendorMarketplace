@@ -12,6 +12,7 @@ PAYMENT_URL: http://localhost:8087
 SCHEDULER_URL: http://localhost:8090
 TENANT_URL: http://localhost:8089
 COMMUNICATION_URL: http://localhost:8091
+TRANSFER_URL: http://localhost:8092
 GATEWAY_ALLOWED_ORIGINS: http://localhost:3000
 
 management:

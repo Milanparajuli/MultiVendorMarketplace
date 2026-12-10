@@ -62,6 +62,10 @@ spring:
               uri: ${COMMUNICATION_URL}
               predicates:
                 - Path=/api/v1/notifications/**
+            - id: transfer
+              uri: ${TRANSFER_URL}
+              predicates:
+                - Path=/api/v1/transfers/**
             # Only the public API description is reachable; the internal one stays on the service network.
             - id: auth-service-docs
               uri: ${AUTH_URL}
@@ -133,6 +137,13 @@ spring:
                 - Method=GET
               filters:
                 - StripPrefix=2
+            - id: transfer-service-docs
+              uri: ${TRANSFER_URL}
+              predicates:
+                - Path=/docs/transfer-service/v3/api-docs/public
+                - Method=GET
+              filters:
+                - StripPrefix=2
   http:
     clients:
       connect-timeout: 2s
@@ -184,6 +195,8 @@ springdoc:
         url: /docs/tenant-service/v3/api-docs/public
       - name: communication-service
         url: /docs/communication-service/v3/api-docs/public
+      - name: transfer-service
+        url: /docs/transfer-service/v3/api-docs/public
     try-it-out-enabled: true
     persist-authorization: false
 
