@@ -1,6 +1,7 @@
 package com.multivendor.marketplace.finance.config;
 
 import com.multivendor.marketplace.finance.FinanceErrorCode;
+import com.multivendor.marketplace.shared.kernel.vendor.VendorAccessErrorCode;
 import com.multivendor.marketplace.shared.kernel.docs.ErrorCodeRegistry;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,6 +15,6 @@ public class ApiDocsConfig {
 
     @Bean
     ErrorCodeRegistry errorCodeRegistry() {
-        return ErrorCodeRegistry.of(FinanceErrorCode.values());
+        return ErrorCodeRegistry.of(FinanceErrorCode.values(), VendorAccessErrorCode.values());
     }
 }

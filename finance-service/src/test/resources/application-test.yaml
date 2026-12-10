@@ -6,3 +6,5 @@ TENANT_URL: http://localhost:1
 mvm:
   internal-client:
     client-secret: test-finance-service-secret-0123456789abcdef
+VENDOR_URL: http://localhost:1
+ACCOUNTING_URL: http://localhost:1

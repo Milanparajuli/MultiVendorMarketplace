@@ -59,16 +59,24 @@ mvm:
     token-uri: ${AUTH_URL}/internal/v1/auth/service-token
     client-id: finance-service
     client-secret: ${FINANCE_SERVICE_CLIENT_SECRET}
-  # Uncomment when the service checks vendor membership (VendorAccess):
-  # vendor-access:
-  #   vendor-url: ${VENDOR_URL}
-  # Uncomment when the service publishes events. Declare EVERY type it publishes ([ ] if no consumer yet):
-  # outbox:
-  #   source: finance-service
-  #   subscribers:
-  #     finance.something-happened: [ other-service ]
-  #   endpoints:
-  #     other-service: ${OTHER_URL}
+  vendor-access:
+    vendor-url: ${VENDOR_URL}
+  outbox:
+    source: finance-service
+    subscribers:
+      # Per statement: accounting books VAT on commission and issues the commission invoice.
+      finance.statement-approved: [ accounting-service ]
+      finance.payout-recorded: [ accounting-service ]
+      finance.payout-failed: [ accounting-service ]
+      # Penalties and corrections change what a store is owed.
+      finance.adjustment-recorded: [ accounting-service ]
+    endpoints:
+      accounting-service: ${ACCOUNTING_URL}
+  finance:
+    vendor-url: ${VENDOR_URL}
+    accounting-url: ${ACCOUNTING_URL}
+    # A payout account verified more recently than this is held for a second look (guide 12.9).
+    payout-account-cool-off: 24h
 
 management:
   endpoints:

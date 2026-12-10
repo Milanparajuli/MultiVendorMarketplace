@@ -20,3 +20,5 @@ logging:
 mvm:
   api-docs:
     server-url: http://localhost:8088
+VENDOR_URL: http://localhost:8082
+ACCOUNTING_URL: http://localhost:8094
