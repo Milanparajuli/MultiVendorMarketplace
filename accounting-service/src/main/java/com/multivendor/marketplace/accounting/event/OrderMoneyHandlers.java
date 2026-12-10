@@ -20,7 +20,8 @@ public class OrderMoneyHandlers {
     }
 
     record Delivered(UUID vendorOrderId, String orderNumber, UUID vendorId, String vendorName, UUID customerOrderId,
-                     String customerOrderNumber, Instant deliveredAt, BigDecimal deliveryCharge, List<MoneyLine> lines) {
+                     String customerOrderNumber, Instant deliveredAt, BigDecimal deliveryCharge, String buyerName, String buyerAddress,
+                     String paymentMethod, List<MoneyLine> lines) {
     }
 
     record ReturnReceived(UUID returnId, UUID vendorId, String vendorOrderNumber, UUID customerOrderId, String customerOrderNumber,
@@ -31,13 +32,16 @@ public class OrderMoneyHandlers {
     }
 
     @Bean
-    EventHandler vendorOrderDeliveredHandler(SalesPostings postings, JsonMapper json) {
+    EventHandler vendorOrderDeliveredHandler(SalesPostings postings, com.multivendor.marketplace.accounting.invoice.Invoices invoices,
+                                             JsonMapper json) {
         return handler("order.vendor-order-delivered", "order-service", event -> {
             Delivered d = json.treeToValue(event.payload(), Delivered.class);
             postings.delivered(d.vendorOrderId(), d.orderNumber(), d.vendorId(), d.vendorName(), d.customerOrderId(), d.customerOrderNumber(),
                     d.deliveredAt(), d.lines().stream()
                             .map(l -> new SalesPostings.SoldLine(l.lineTotal(), l.discountShare(), l.netAmount(), l.commission())).toList());
-            postings.deliveryCharge(d.customerOrderId(), d.customerOrderNumber(), d.deliveryCharge(), d.deliveredAt());
+            BigDecimal vat = postings.deliveryCharge(d.customerOrderId(), d.customerOrderNumber(), d.deliveryCharge(), d.deliveredAt());
+            invoices.delivery(d.customerOrderId(), d.customerOrderNumber(), d.buyerName(), d.buyerAddress(), d.paymentMethod(),
+                    d.deliveryCharge(), vat, d.deliveredAt());
         });
     }
 

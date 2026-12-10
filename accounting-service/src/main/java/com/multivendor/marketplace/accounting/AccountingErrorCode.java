@@ -31,7 +31,22 @@ public enum AccountingErrorCode implements ErrorCode {
     VOUCHERS_PENDING(HttpStatus.UNPROCESSABLE_CONTENT, "Approve or reject the vouchers waiting in this period first."),
     FISCAL_YEAR_NOT_FOUND(HttpStatus.NOT_FOUND, "Fiscal year not found."),
     FISCAL_YEAR_CLOSED(HttpStatus.UNPROCESSABLE_CONTENT, "This fiscal year is closed."),
-    PAN_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "A VAT-registered business needs its 9-digit PAN.");
+    PAN_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "A VAT-registered business needs its 9-digit PAN."),
+    INVOICE_NOT_FOUND(HttpStatus.NOT_FOUND, "Invoice not found."),
+    CREDIT_EXCEEDS_INVOICE(HttpStatus.UNPROCESSABLE_CONTENT, "A credit note cannot exceed what is left on the invoice."),
+    NOT_CREDITABLE(HttpStatus.UNPROCESSABLE_CONTENT, "Only an active tax invoice can be credited."),
+    SUPPLIER_NOT_FOUND(HttpStatus.NOT_FOUND, "Supplier not found."),
+    SUPPLIER_PAN_TAKEN(HttpStatus.CONFLICT, "Another supplier already has this PAN."),
+    BILL_NOT_FOUND(HttpStatus.NOT_FOUND, "Bill not found."),
+    BILL_NUMBER_TAKEN(HttpStatus.CONFLICT, "This supplier's bill with this number is already recorded."),
+    BILL_ALREADY_PAID(HttpStatus.CONFLICT, "This bill has already been paid."),
+    INPUT_VAT_NOT_ALLOWED(HttpStatus.UNPROCESSABLE_CONTENT, "VAT can be claimed only on a VAT-registered supplier's bill."),
+    EXPENSE_ACCOUNT_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "Choose an active expense or asset account that is not a control account."),
+    PAYMENT_ACCOUNT_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "Choose an active cash, bank or wallet account."),
+    TDS_RULE_NOT_FOUND(HttpStatus.NOT_FOUND, "TDS rule not found."),
+    CHALLAN_TAKEN(HttpStatus.CONFLICT, "This challan number is already recorded."),
+    NOTHING_TO_DEPOSIT(HttpStatus.UNPROCESSABLE_CONTENT, "Nothing is owed to IRD for this period."),
+    DEPOSIT_EXCEEDS_DUE(HttpStatus.UNPROCESSABLE_CONTENT, "The deposit is more than is owed for this period.");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

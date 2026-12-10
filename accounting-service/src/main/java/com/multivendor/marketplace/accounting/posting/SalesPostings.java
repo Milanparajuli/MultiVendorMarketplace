@@ -58,9 +58,10 @@ public class SalesPostings {
      * The order's delivery charge is earned at its first delivery, once per order. It is VAT-inclusive when the
      * marketplace is VAT-registered.
      */
-    public void deliveryCharge(UUID customerOrderId, String customerOrderNumber, BigDecimal charge, Instant deliveredAt) {
+    /** @return the VAT inside the charge (zero when not VAT-registered or no charge) */
+    public BigDecimal deliveryCharge(UUID customerOrderId, String customerOrderNumber, BigDecimal charge, Instant deliveredAt) {
         if (charge == null || charge.signum() <= 0) {
-            return;
+            return BigDecimal.ZERO.setScale(2);
         }
         BigDecimal vat = tax.current().vatIn(charge);
         journal.post(Entry.auto(BsCalendar.nepalDate(deliveredAt), "order.delivery-charge", customerOrderId, customerOrderNumber,
@@ -68,6 +69,7 @@ public class SalesPostings {
                         Line.debit(CUSTOMER_ADVANCES, charge).party(CUSTOMER, customerOrderId, customerOrderNumber),
                         Line.credit(DELIVERY_INCOME, charge.subtract(vat)),
                         Line.credit(VAT_PAYABLE, vat).memo("Output VAT on delivery"))));
+        return vat;
     }
 
     /**

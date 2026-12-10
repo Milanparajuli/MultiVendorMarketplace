@@ -154,6 +154,153 @@ create table tax_settings (
     check (not vat_registered or pan is not null)
 );
 
+-- ---- IRD documents (docs/architecture/finance-and-accounting.md "IRD tax invoices") ------------------------
+-- Tax invoices and credit notes the marketplace issues: commission to stores, delivery to customers. Numbers are
+-- gap-free per fiscal year; nothing is deleted, and amounts never change after issue.
+create table invoices (
+    id                  uuid primary key,
+    kind                varchar(12)    not null check (kind in ('TAX_INVOICE', 'INVOICE', 'CREDIT_NOTE')),
+    number              varchar(40)    not null unique,
+    fiscal_year         varchar(7)     not null,
+    issue_date          date           not null,
+    issued_at           timestamptz    not null,
+    buyer_type          varchar(10)    not null check (buyer_type in ('VENDOR', 'CUSTOMER')),
+    buyer_id            uuid           not null,
+    buyer_name          varchar(150)   not null,
+    buyer_pan           varchar(20),
+    buyer_address       varchar(500),
+    original_invoice_id uuid references invoices (id),
+    reason              varchar(300),
+    source_type         varchar(60)    not null,
+    source_id           varchar(100)   not null,
+    taxable_amount      numeric(14, 2) not null check (taxable_amount >= 0),
+    vat_amount          numeric(14, 2) not null check (vat_amount >= 0),
+    total               numeric(14, 2) not null check (total = taxable_amount + vat_amount),
+    payment_method      varchar(30),
+    status              varchar(10)    not null check (status in ('ACTIVE', 'CANCELLED')),
+    entered_by          varchar(100)   not null,
+    print_count         integer        not null default 0 check (print_count >= 0),
+    last_printed_at     timestamptz,
+    last_printed_by     varchar(100),
+    -- IRD's Central Billing Monitoring System: NOT_REQUIRED while CBMS is off.
+    cbms_status         varchar(12)    not null check (cbms_status in ('NOT_REQUIRED', 'PENDING', 'SYNCED', 'FAILED')),
+    cbms_attempts       integer        not null default 0,
+    cbms_synced_at      timestamptz,
+    cbms_error          varchar(300),
+    created_at          timestamptz    not null,
+    updated_at          timestamptz    not null,
+    version             bigint         not null default 0,
+    unique (source_type, source_id),
+    check ((kind = 'CREDIT_NOTE') = (original_invoice_id is not null and reason is not null))
+);
+
+create index ix_invoices_date on invoices (issue_date, number);
+create index ix_invoices_buyer on invoices (buyer_type, buyer_id, issue_date desc);
+create index ix_invoices_cbms on invoices (cbms_status) where cbms_status in ('PENDING', 'FAILED');
+
+create table invoice_lines (
+    invoice_id  uuid           not null references invoices (id),
+    line_no     integer        not null check (line_no between 1 and 200),
+    description varchar(300)   not null,
+    quantity    numeric(12, 3) not null check (quantity > 0),
+    rate        numeric(14, 2) not null check (rate >= 0),
+    amount      numeric(14, 2) not null check (amount >= 0),
+    primary key (invoice_id, line_no)
+);
+
+create table suppliers (
+    id         uuid primary key,
+    name       varchar(150) not null,
+    pan        varchar(9)   check (pan ~ '^[0-9]{9}$'),
+    vat_registered boolean  not null default false,
+    address    varchar(300),
+    created_at timestamptz  not null,
+    updated_at timestamptz  not null,
+    version    bigint       not null default 0,
+    check (not vat_registered or pan is not null)
+);
+
+create unique index ux_suppliers_pan on suppliers (pan) where pan is not null;
+
+-- TDS rules for payments the marketplace makes (Income Tax Act 2058; rates to be confirmed by the auditor).
+create table tds_rules (
+    code        varchar(30)  primary key,
+    description varchar(150) not null,
+    section     varchar(60)  not null,
+    rate_bps    integer      not null check (rate_bps between 0 and 5000),
+    active      boolean      not null default true,
+    updated_at  timestamptz  not null
+);
+
+insert into tds_rules (code, description, section, rate_bps, updated_at) values
+    ('ECOMMERCE_SELLER', 'Payment by an e-commerce operator to a seller', 's.95A', 100, now()),
+    ('SERVICE_VAT', 'Service fee to a VAT-registered supplier', 's.88(1)', 150, now()),
+    ('SERVICE_PAN', 'Service fee to a supplier with PAN only', 's.88(1)', 1500, now()),
+    ('RENT', 'House or office rent', 's.88(1)', 1000, now()),
+    ('COMMISSION', 'Commission', 's.88(1)', 1500, now());
+
+-- Purchases: the Purchase Book. Recorded by one person, paid by another.
+create table bills (
+    id              uuid primary key,
+    supplier_id     uuid           not null references suppliers (id),
+    supplier_bill_no varchar(40)   not null,
+    bill_date       date           not null,
+    expense_account varchar(10)    not null,
+    description     varchar(300)   not null,
+    taxable_amount  numeric(14, 2) not null check (taxable_amount > 0),
+    vat_amount      numeric(14, 2) not null check (vat_amount >= 0),
+    total           numeric(14, 2) not null check (total = taxable_amount + vat_amount),
+    tds_rule        varchar(30) references tds_rules (code),
+    status          varchar(10)    not null check (status in ('UNPAID', 'PAID')),
+    recorded_by     varchar(100)   not null,
+    paid_by         varchar(100),
+    paid_on         date,
+    payment_reference varchar(60),
+    tds_amount      numeric(14, 2),
+    created_at      timestamptz    not null,
+    updated_at      timestamptz    not null,
+    version         bigint         not null default 0,
+    unique (supplier_id, supplier_bill_no),
+    check ((status = 'PAID') = (paid_by is not null and paid_on is not null)),
+    check (paid_by is null or paid_by <> recorded_by)
+);
+
+create index ix_bills_date on bills (bill_date);
+
+-- The TDS register: what was withheld from whom, for the IRD e-TDS return.
+create table tds_entries (
+    id          uuid primary key,
+    source_id   varchar(100)   not null unique,
+    payee_type  varchar(10)    not null check (payee_type in ('VENDOR', 'SUPPLIER')),
+    payee_id    uuid           not null,
+    payee_name  varchar(150),
+    payee_pan   varchar(20),
+    rule        varchar(30)    not null,
+    rate_bps    integer        not null,
+    gross       numeric(14, 2) not null check (gross > 0),
+    tds         numeric(14, 2) not null check (tds >= 0),
+    deducted_on date           not null,
+    status      varchar(10)    not null check (status in ('WITHHELD', 'CANCELLED')),
+    deposit_id  uuid,
+    created_at  timestamptz    not null
+);
+
+create index ix_tds_entries_date on tds_entries (deducted_on);
+
+-- VAT and TDS paid to IRD, with the bank voucher (challan) number.
+create table tax_deposits (
+    id           uuid primary key,
+    kind         varchar(3)     not null check (kind in ('VAT', 'TDS')),
+    period_id    uuid           not null references periods (id),
+    amount       numeric(14, 2) not null check (amount > 0),
+    challan      varchar(40)    not null,
+    deposited_on date           not null,
+    entry_id     uuid           not null references journal_entries (id),
+    recorded_by  varchar(100)   not null,
+    created_at   timestamptz    not null,
+    unique (kind, challan)
+);
+
 -- Balanced entries only: checked when the transaction commits, once all of an entry's lines exist.
 create function check_entry_balanced() returns trigger
     language plpgsql as
@@ -219,6 +366,10 @@ $$;
 -- Attach the same trigger to every history table the domain adds.
 create trigger trg_audit_log_append_only
     before update or delete on audit_log
+    for each statement execute function forbid_append_only_change();
+
+create trigger trg_invoice_lines_append_only
+    before update or delete on invoice_lines
     for each statement execute function forbid_append_only_change();
 
 -- Plan limits counted at the write they limit (shared-persistence QuotaCounter).
