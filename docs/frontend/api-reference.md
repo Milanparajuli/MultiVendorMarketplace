@@ -2100,6 +2100,83 @@ Public, cacheable.
 
 </details>
 
+### `POST /api/v1/vendor-invitations/accept`
+
+**Join the store's team.**
+
+Signed in with the invited email (INVITATION_EMAIL_MISMATCH otherwise). Accepting again returns the same membership. Then refresh the session token to get the VENDOR_STAFF role.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`InvitationTokenRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `token` | string | **required**; min length 1; pattern `^[A-Za-z0-9_-]{43}$` |  |
+
+```json
+{
+  "token": "text"
+}
+```
+
+**Response** 200: `data` is `MemberResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `vendorId` | string (uuid) |  |
+| `userId` | string (uuid) |  |
+| `email` | string |  |
+| `role` | enum |  |
+| `roles` | object[] |  |
+| `roles[][].id` | string (uuid) |  |
+| `roles[][].name` | string |  |
+| `permissions` | enum[] |  |
+| `effectivePermissions` | enum[] |  |
+| `addedAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/vendor-invitations/preview`
+
+**Which store invites you, the (masked) email it was sent to and what you could do there.**
+
+No sign-in needed.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`InvitationTokenRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `token` | string | **required**; min length 1; pattern `^[A-Za-z0-9_-]{43}$` |  |
+
+```json
+{
+  "token": "text"
+}
+```
+
+**Response** 200: `data` is `InvitationPreviewResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `storeName` | string |  |
+| `email` | string |  |
+| `roles` | string[] |  |
+| `permissions` | enum[] |  |
+| `status` | enum |  |
+| `expiresAt` | string (date-time) |  |
+
+</details>
+
 ### `POST /api/v1/vendors`
 
 **Apply to become a vendor.**
@@ -2390,13 +2467,146 @@ Owner only.
 
 </details>
 
+### `GET /api/v1/vendors/{vendorId}/invitations`
+
+**Open invitations, newest first; ones past their date show as EXPIRED.**
+
+Needs MANAGE_STAFF.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `InvitationResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].email` | string |  |
+| `[].roles` | object[] |  |
+| `[].roles[][].id` | string (uuid) |  |
+| `[].roles[][].name` | string |  |
+| `[].permissions` | enum[] |  |
+| `[].status` | enum |  |
+| `[].expiresAt` | string (date-time) |  |
+| `[].invitedBy` | string (uuid) |  |
+| `[].createdAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/vendors/{vendorId}/invitations`
+
+**Invite someone by email, with or without an account, to join with roles and permissions.**
+
+They get a link valid for 7 days and join once they sign in with that email and accept. Up to 20 open invitations. Needs MANAGE_STAFF. **Plan feature:** `VENDOR_STAFF` (Stores can add team members with limited permissions.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Request body** (`InvitationRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `email` | string (email) | **required**; max length 254 |  |
+| `roleIds` | string (uuid)[] | min items 0; max items 10 |  |
+| `permissions` | enum[] | **required**; one of `VIEW_PRODUCTS`, `MANAGE_PRODUCTS`, `VIEW_REVIEWS`, `REPLY_REVIEWS`, `VIEW_INVENTORY`, `MANAGE_INVENTORY`, `MANAGE_WAREHOUSES`, `VIEW_TRANSFERS`, `MANAGE_TRANSFERS`, `RECEIVE_TRANSFERS`, `VIEW_ORDERS`, `MANAGE_ORDERS`, `MANAGE_RETURNS`, `VIEW_FINANCE`, `MANAGE_STAFF`, `MANAGE_STORE`, `MANAGE_PAYOUTS`; min items 0; max items 20 |  |
+
+```json
+{
+  "email": "someone@example.com",
+  "roleIds": [
+    "01a25983-0ebf-7582-8b31-38faa5830b6b"
+  ],
+  "permissions": [
+    "VIEW_PRODUCTS"
+  ]
+}
+```
+
+**Response** 200: `data` is `InvitationResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `email` | string |  |
+| `roles` | object[] |  |
+| `roles[][].id` | string (uuid) |  |
+| `roles[][].name` | string |  |
+| `permissions` | enum[] |  |
+| `status` | enum |  |
+| `expiresAt` | string (date-time) |  |
+| `invitedBy` | string (uuid) |  |
+| `createdAt` | string (date-time) |  |
+
+</details>
+
+### `DELETE /api/v1/vendors/{vendorId}/invitations/{invitationId}`
+
+**Withdraw an invitation; its link stops working.**
+
+Needs MANAGE_STAFF.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `invitationId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/vendors/{vendorId}/invitations/{invitationId}/resend`
+
+**Email the invitation again with a new link and 7 more days; the old link stops working.**
+
+Needs MANAGE_STAFF.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `invitationId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `InvitationResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `email` | string |  |
+| `roles` | object[] |  |
+| `roles[][].id` | string (uuid) |  |
+| `roles[][].name` | string |  |
+| `permissions` | enum[] |  |
+| `status` | enum |  |
+| `expiresAt` | string (date-time) |  |
+| `invitedBy` | string (uuid) |  |
+| `createdAt` | string (date-time) |  |
+
+</details>
+
 ### `GET /api/v1/vendors/{vendorId}/members`
 
 **The vendor's team with roles and permissions.**
 
-Any member.
+Needs MANAGE_STAFF.
 
-- **Who:** Signed in as a member of store `{vendorId}` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
 
 | Parameter | In | Type | Rules | Meaning |
@@ -2410,19 +2620,24 @@ Any member.
 | Field | Type | Meaning |
 |---|---|---|
 | `[].id` | string (uuid) |  |
+| `[].vendorId` | string (uuid) |  |
 | `[].userId` | string (uuid) |  |
 | `[].email` | string |  |
 | `[].role` | enum |  |
+| `[].roles` | object[] |  |
+| `[].roles[][].id` | string (uuid) |  |
+| `[].roles[][].name` | string |  |
 | `[].permissions` | enum[] |  |
+| `[].effectivePermissions` | enum[] |  |
 | `[].addedAt` | string (date-time) |  |
 
 </details>
 
 ### `POST /api/v1/vendors/{vendorId}/members`
 
-**Add a registered user as staff with chosen permissions (not owner-only ones).**
+**Add a registered user as staff at once, with store roles and direct permissions (not owner-only ones).**
 
-Needs MANAGE_STAFF. **Plan feature:** `VENDOR_STAFF` (Stores can add team members with limited permissions.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+Someone without an account: send an invitation. Needs MANAGE_STAFF, and only what you hold yourself. **Plan feature:** `VENDOR_STAFF` (Stores can add team members with limited permissions.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
 
 - **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
@@ -2436,13 +2651,17 @@ Needs MANAGE_STAFF. **Plan feature:** `VENDOR_STAFF` (Stores can add team member
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
 | `email` | string (email) | **required**; max length 254 |  |
-| `permissions` | enum[] | **required**; one of `MANAGE_PRODUCTS`, `MANAGE_INVENTORY`, `MANAGE_ORDERS`, `VIEW_FINANCE`, `MANAGE_STORE`, `MANAGE_PAYOUTS`, `MANAGE_STAFF`; min items 0; max items 10 |  |
+| `roleIds` | string (uuid)[] | min items 0; max items 10 |  |
+| `permissions` | enum[] | **required**; one of `VIEW_PRODUCTS`, `MANAGE_PRODUCTS`, `VIEW_REVIEWS`, `REPLY_REVIEWS`, `VIEW_INVENTORY`, `MANAGE_INVENTORY`, `MANAGE_WAREHOUSES`, `VIEW_TRANSFERS`, `MANAGE_TRANSFERS`, `RECEIVE_TRANSFERS`, `VIEW_ORDERS`, `MANAGE_ORDERS`, `MANAGE_RETURNS`, `VIEW_FINANCE`, `MANAGE_STAFF`, `MANAGE_STORE`, `MANAGE_PAYOUTS`; min items 0; max items 20 |  |
 
 ```json
 {
   "email": "someone@example.com",
+  "roleIds": [
+    "01a25983-0ebf-7582-8b31-38faa5830b6b"
+  ],
   "permissions": [
-    "MANAGE_PRODUCTS"
+    "VIEW_PRODUCTS"
   ]
 }
 ```
@@ -2454,10 +2673,15 @@ Needs MANAGE_STAFF. **Plan feature:** `VENDOR_STAFF` (Stores can add team member
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | string (uuid) |  |
+| `vendorId` | string (uuid) |  |
 | `userId` | string (uuid) |  |
 | `email` | string |  |
 | `role` | enum |  |
+| `roles` | object[] |  |
+| `roles[][].id` | string (uuid) |  |
+| `roles[][].name` | string |  |
 | `permissions` | enum[] |  |
+| `effectivePermissions` | enum[] |  |
 | `addedAt` | string (date-time) |  |
 
 </details>
@@ -2466,7 +2690,7 @@ Needs MANAGE_STAFF. **Plan feature:** `VENDOR_STAFF` (Stores can add team member
 
 **Remove a staff member; their vendor access ends immediately.**
 
-Needs MANAGE_STAFF.
+Needs MANAGE_STAFF; same limits as changing access.
 
 - **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
@@ -2480,9 +2704,9 @@ Needs MANAGE_STAFF.
 
 ### `PUT /api/v1/vendors/{vendorId}/members/{memberId}/permissions`
 
-**Change a staff member's permissions.**
+**Replace a staff member's roles and direct permissions; takes effect on their next request.**
 
-Needs MANAGE_STAFF.
+Needs MANAGE_STAFF; you cannot change yourself, the owner, or someone holding permissions you do not.
 
 - **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
@@ -2496,12 +2720,16 @@ Needs MANAGE_STAFF.
 
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
-| `permissions` | enum[] | **required**; one of `MANAGE_PRODUCTS`, `MANAGE_INVENTORY`, `MANAGE_ORDERS`, `VIEW_FINANCE`, `MANAGE_STORE`, `MANAGE_PAYOUTS`, `MANAGE_STAFF`; min items 0; max items 10 |  |
+| `roleIds` | string (uuid)[] | min items 0; max items 10 |  |
+| `permissions` | enum[] | **required**; one of `VIEW_PRODUCTS`, `MANAGE_PRODUCTS`, `VIEW_REVIEWS`, `REPLY_REVIEWS`, `VIEW_INVENTORY`, `MANAGE_INVENTORY`, `MANAGE_WAREHOUSES`, `VIEW_TRANSFERS`, `MANAGE_TRANSFERS`, `RECEIVE_TRANSFERS`, `VIEW_ORDERS`, `MANAGE_ORDERS`, `MANAGE_RETURNS`, `VIEW_FINANCE`, `MANAGE_STAFF`, `MANAGE_STORE`, `MANAGE_PAYOUTS`; min items 0; max items 20 |  |
 
 ```json
 {
+  "roleIds": [
+    "01a25983-0ebf-7582-8b31-38faa5830b6b"
+  ],
   "permissions": [
-    "MANAGE_PRODUCTS"
+    "VIEW_PRODUCTS"
   ]
 }
 ```
@@ -2513,10 +2741,15 @@ Needs MANAGE_STAFF.
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | string (uuid) |  |
+| `vendorId` | string (uuid) |  |
 | `userId` | string (uuid) |  |
 | `email` | string |  |
 | `role` | enum |  |
+| `roles` | object[] |  |
+| `roles[][].id` | string (uuid) |  |
+| `roles[][].name` | string |  |
 | `permissions` | enum[] |  |
+| `effectivePermissions` | enum[] |  |
 | `addedAt` | string (date-time) |  |
 
 </details>
@@ -2604,6 +2837,146 @@ Needs MANAGE_PAYOUTS.
 | `createdAt` | string (date-time) |  |
 
 </details>
+
+### `GET /api/v1/vendors/{vendorId}/roles`
+
+**The store's roles, by name, with how many members and open invitations hold each.**
+
+Needs MANAGE_STAFF.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `RoleResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].name` | string |  |
+| `[].description` | string |  |
+| `[].permissions` | enum[] |  |
+| `[].effectivePermissions` | enum[] |  |
+| `[].holders` | integer |  |
+| `[].version` | integer |  |
+
+</details>
+
+### `POST /api/v1/vendors/{vendorId}/roles`
+
+**Create a role (a named set of permissions, up to 30 per store).**
+
+Needs MANAGE_STAFF and the permissions it gives.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Request body** (`RoleRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `name` | string | **required**; max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `description` | string | max length 300; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `permissions` | enum[] | **required**; one of `VIEW_PRODUCTS`, `MANAGE_PRODUCTS`, `VIEW_REVIEWS`, `REPLY_REVIEWS`, `VIEW_INVENTORY`, `MANAGE_INVENTORY`, `MANAGE_WAREHOUSES`, `VIEW_TRANSFERS`, `MANAGE_TRANSFERS`, `RECEIVE_TRANSFERS`, `VIEW_ORDERS`, `MANAGE_ORDERS`, `MANAGE_RETURNS`, `VIEW_FINANCE`, `MANAGE_STAFF`, `MANAGE_STORE`, `MANAGE_PAYOUTS`; min items 1; max items 20 |  |
+
+```json
+{
+  "name": "Some name",
+  "description": "text",
+  "permissions": [
+    "VIEW_PRODUCTS"
+  ]
+}
+```
+
+**Response** 200: `data` is `RoleResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `description` | string |  |
+| `permissions` | enum[] |  |
+| `effectivePermissions` | enum[] |  |
+| `holders` | integer |  |
+| `version` | integer |  |
+
+</details>
+
+### `PUT /api/v1/vendors/{vendorId}/roles/{roleId}`
+
+**Rename a role or change its permissions; everyone holding it gets the change.**
+
+Needs MANAGE_STAFF and both the old and new permissions.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `roleId` | path | string (uuid) | **required** |  |
+
+**Request body** (`RoleRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `name` | string | **required**; max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `description` | string | max length 300; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `permissions` | enum[] | **required**; one of `VIEW_PRODUCTS`, `MANAGE_PRODUCTS`, `VIEW_REVIEWS`, `REPLY_REVIEWS`, `VIEW_INVENTORY`, `MANAGE_INVENTORY`, `MANAGE_WAREHOUSES`, `VIEW_TRANSFERS`, `MANAGE_TRANSFERS`, `RECEIVE_TRANSFERS`, `VIEW_ORDERS`, `MANAGE_ORDERS`, `MANAGE_RETURNS`, `VIEW_FINANCE`, `MANAGE_STAFF`, `MANAGE_STORE`, `MANAGE_PAYOUTS`; min items 1; max items 20 |  |
+
+```json
+{
+  "name": "Some name",
+  "description": "text",
+  "permissions": [
+    "VIEW_PRODUCTS"
+  ]
+}
+```
+
+**Response** 200: `data` is `RoleResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `description` | string |  |
+| `permissions` | enum[] |  |
+| `effectivePermissions` | enum[] |  |
+| `holders` | integer |  |
+| `version` | integer |  |
+
+</details>
+
+### `DELETE /api/v1/vendors/{vendorId}/roles/{roleId}`
+
+**Delete a role nobody holds (ROLE_IN_USE otherwise).**
+
+Needs MANAGE_STAFF.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_STAFF` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `roleId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
 
 ### `PATCH /api/v1/vendors/{vendorId}/store-profile`
 
@@ -3193,27 +3566,39 @@ switch on `code`, and show `message` (it is written for the user).
 | HTTP | `code` | Message |
 |---|---|---|
 | 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
+| 403 | `INVITATION_EMAIL_MISMATCH` | This invitation was sent to another email address; sign in with that address to accept it. |
+| 403 | `PERMISSION_NOT_HELD` | You can only give, change or take away permissions you hold yourself. |
 | 403 | `SELF_REVIEW_FORBIDDEN` | You cannot review or verify your own vendor. |
 | 403 | `VENDOR_PERMISSION_DENIED` | You do not have permission to do this for this vendor. |
+| 404 | `INVITATION_NOT_FOUND` | This invitation link is not valid. |
 | 404 | `MEMBER_NOT_FOUND` | Team member not found. |
 | 404 | `PAYOUT_ACCOUNT_NOT_FOUND` | Payout account not found. |
+| 404 | `ROLE_NOT_FOUND` | Role not found. |
 | 404 | `VENDOR_NOT_FOUND` | Vendor not found. |
 | 409 | `APPLICATION_ALREADY_EXISTS` | You already have an open vendor application or an active store. |
 | 409 | `APPLICATION_NOT_EDITABLE` | The application can only be changed while more information is requested. |
 | 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
 | 409 | `INVALID_STATUS_TRANSITION` | This action is not possible in the vendor's current status. |
+| 409 | `INVITATION_ALREADY_PENDING` | This person already has an open invitation; send it again instead. |
+| 409 | `INVITATION_EXPIRED` | This invitation has expired; ask the store to send a new one. |
+| 409 | `INVITATION_NOT_PENDING` | This invitation was already used or withdrawn. |
 | 409 | `MEMBER_ALREADY_EXISTS` | This person is already a member of the vendor team. |
 | 409 | `PAYOUT_ACCOUNT_NOT_PENDING` | Only accounts awaiting verification can be verified or rejected. |
+| 409 | `ROLE_IN_USE` | Team members or open invitations still have this role; take it away from them first. |
+| 409 | `ROLE_NAME_TAKEN` | The store already has a role with this name. |
 | 409 | `VENDOR_NOT_ACTIVE` | The vendor is not active. |
 | 422 | `AGREEMENT_VERSION_OUTDATED` | Please review and accept the current vendor agreement. |
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
+| 422 | `INVITATION_LIMIT_REACHED` | A store can have at most 20 open invitations. |
 | 422 | `OWNER_MEMBERSHIP_LOCKED` | The owner's membership cannot be changed. |
+| 422 | `OWN_MEMBERSHIP_LOCKED` | You cannot change your own access; ask the store owner. |
 | 422 | `PAYOUT_ACCOUNT_NOT_VERIFIED` | The vendor needs a verified payout account before approval. |
 | 422 | `PERMISSION_NOT_ASSIGNABLE` | This permission is reserved for the owner. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
+| 422 | `ROLE_LIMIT_REACHED` | A store can have at most 30 roles. |
 | 422 | `STAFF_USER_NOT_ELIGIBLE` | This account cannot be added to a vendor team. |
-| 422 | `STAFF_USER_NOT_FOUND` | No account uses this email; ask the person to register first. |
+| 422 | `STAFF_USER_NOT_FOUND` | No account uses this email; send an invitation instead. |
 
 ## Products and categories (catalog-service)
 
