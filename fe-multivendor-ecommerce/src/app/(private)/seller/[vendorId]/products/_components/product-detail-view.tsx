@@ -22,6 +22,7 @@ import { type ContentForm, contentDefaults, contentSchema, type Product, toConte
 import { sellerProductAPI } from "../_service/product.api";
 import { useProductAction, useSellerProduct } from "../_service/product.query";
 import { ContentFields } from "./content-fields";
+import { PriceDialog } from "./price-dialog";
 import { VariantDialog } from "./variant-dialog";
 
 const APPROVED = ["ACTIVE", "HIDDEN"];
@@ -43,6 +44,24 @@ function ContentCard({ vendorId, product }: { vendorId: string; product: Product
         <Button type="submit" disabled={update.isPending || !form.formState.isDirty}>{update.isPending ? "Saving…" : "Save changes"}</Button>
       </div>
     </form>
+  );
+}
+
+function SimpleItemCard({ vendorId, product }: { vendorId: string; product: Product }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <section className="space-y-3 rounded-2xl border bg-card p-5 shadow-sm">
+      <header className="flex items-center justify-between">
+        <h2 className="font-medium">Single item</h2>
+        {product.status !== "REMOVED" && <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil /> Price</Button>}
+      </header>
+      <div className="flex items-center gap-3">
+        <p className="min-w-0 flex-1 font-mono text-xs text-muted-foreground">{product.sku}</p>
+        <span className="text-sm tabular-nums">{product.price == null ? "—" : formatCurrency(product.price)}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">Sold without variants. Add stock for it on the Stock page.</p>
+      {editing && <PriceDialog vendorId={vendorId} product={product} onClose={() => setEditing(false)} />}
+    </section>
   );
 }
 
@@ -122,7 +141,7 @@ export function ProductDetailView({ vendorId, productId }: { vendorId: string; p
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-6">
         {p.status === "REMOVED" ? <p className="text-sm text-muted-foreground">A removed product cannot be changed.</p> : <ContentCard vendorId={vendorId} product={p} />}
         <div className="grid content-start gap-4">
-          <VariantsCard vendorId={vendorId} product={p} />
+          {p.hasVariants ? <VariantsCard vendorId={vendorId} product={p} /> : <SimpleItemCard vendorId={vendorId} product={p} />}
           <section className="rounded-2xl border bg-card p-5 shadow-sm">
             <h2 className="mb-2 text-sm font-medium text-muted-foreground">History</h2>
             <ol className="space-y-2 text-sm">

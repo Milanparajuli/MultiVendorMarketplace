@@ -31,7 +31,7 @@ const columns: ColumnDef<ProductRow, unknown>[] = [
         <ProductThumb src={row.original.imageUrl} alt="" className="size-10 shrink-0" />
         <div className="min-w-0">
           <p className="truncate font-medium">{row.original.title}</p>
-          <p className="text-xs text-muted-foreground">{row.original.variantCount} variant{row.original.variantCount === 1 ? "" : "s"}</p>
+          <p className="text-xs text-muted-foreground">{row.original.hasVariants ? `${row.original.variantCount} variant${row.original.variantCount === 1 ? "" : "s"}` : "Single item"}</p>
         </div>
       </div>
     ),

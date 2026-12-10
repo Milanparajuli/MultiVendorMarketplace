@@ -15,6 +15,9 @@ export interface PublicProduct {
   variants: { id: string; sku: string; name: string; price: number; inStock: boolean }[];
   ratingCount: number;
   ratingAverage: number | null;
+  /** False for a single item without variants: the product's own id is what goes in the cart. */
+  hasVariants: boolean;
+  sku: string | null;
 }
 
 export interface StoreCard {
