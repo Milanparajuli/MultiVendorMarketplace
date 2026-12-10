@@ -17,7 +17,7 @@ import re
 import sys
 import urllib.request
 
-SERVICES = ["tenant", "auth", "vendor", "catalog", "inventory", "order", "payment", "device", "communication", "scheduler"]
+SERVICES = ["tenant", "auth", "vendor", "catalog", "inventory", "order", "payment", "device", "communication", "scheduler", "transfer"]
 TITLES = {
     "tenant": "Marketplaces and plans (tenant-service)",
     "auth": "Accounts and sign-in (auth-service)",
@@ -29,6 +29,7 @@ TITLES = {
     "device": "Devices and sign-in history (device-service)",
     "communication": "Notifications (communication-service)",
     "scheduler": "Background jobs (scheduler-service)",
+    "transfer": "Warehouse transfers (transfer-service)",
 }
 STORE_PERMISSIONS = {"/api/v1/catalog/vendors/": "MANAGE_PRODUCTS", "/api/v1/inventory/vendors/": "MANAGE_INVENTORY",
                      "/api/v1/sales/vendors/": "MANAGE_ORDERS"}

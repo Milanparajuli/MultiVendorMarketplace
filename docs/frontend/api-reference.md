@@ -27,6 +27,7 @@ listed at the end of its section.
 - [Devices and sign-in history (device-service)](#devices-and-sign-in-history-device-service)
 - [Notifications (communication-service)](#notifications-communication-service)
 - [Background jobs (scheduler-service)](#background-jobs-scheduler-service)
+- [Warehouse transfers (transfer-service)](#warehouse-transfers-transfer-service)
 
 ## Marketplaces and plans (tenant-service)
 
@@ -3280,6 +3281,7 @@ Paged; filter by status or title. Needs MANAGE_PRODUCTS for the vendor.
 | `content[][].imageUrl` | string |  |
 | `content[][].submittedAt` | string (date-time) |  |
 | `content[][].updatedAt` | string (date-time) |  |
+| `content[][].hasVariants` | boolean |  |
 | `page` | integer |  |
 | `size` | integer |  |
 | `totalElements` | integer |  |
@@ -3291,7 +3293,7 @@ Paged; filter by status or title. Needs MANAGE_PRODUCTS for the vendor.
 
 ### `POST /api/v1/catalog/vendors/{vendorId}/products`
 
-**Create a product as a draft, with 1-50 variants (SKUs unique within the vendor, compared ignoring case).**
+**Create a product as a draft, with 1-50 variants or as a simple item (send `simple` with SKU and price instead of variants) (SKUs unique within the vendor, compared ignoring case).**
 
 The vendor must be active. Needs MANAGE_PRODUCTS.
 
@@ -3314,10 +3316,13 @@ The vendor must be active. Needs MANAGE_PRODUCTS.
 | `content.specifications` | object[] | **required**; min items 0; max items 30 |  |
 | `content.specifications[][].name` | string | **required**; max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `content.specifications[][].value` | string | **required**; max length 200; pattern `^[^<>\p{Cntrl}]*$` |  |
-| `variants` | object[] | **required**; min items 0; max items 50 |  |
+| `variants` | object[] | min items 0; max items 50 |  |
 | `variants[][].sku` | string | **required**; min length 1; pattern `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` |  |
 | `variants[][].name` | string | **required**; max length 80; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `variants[][].price` | number | **required**; min 1; max 10000000 |  |
+| `simple` | object |  |  |
+| `simple.sku` | string | **required**; min length 1; pattern `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` |  |
+| `simple.price` | number | **required**; min 1; max 10000000 |  |
 
 ```json
 {
@@ -3341,7 +3346,11 @@ The vendor must be active. Needs MANAGE_PRODUCTS.
       "name": "Some name",
       "price": 100.0
     }
-  ]
+  ],
+  "simple": {
+    "sku": "text",
+    "price": 100.0
+  }
 }
 ```
 
@@ -3381,6 +3390,9 @@ The vendor must be active. Needs MANAGE_PRODUCTS.
 | `submittedAt` | string (date-time) |  |
 | `publishedAt` | string (date-time) |  |
 | `version` | integer |  |
+| `hasVariants` | boolean |  |
+| `sku` | string |  |
+| `price` | number |  |
 
 </details>
 
@@ -3434,6 +3446,9 @@ Needs MANAGE_PRODUCTS.
 | `submittedAt` | string (date-time) |  |
 | `publishedAt` | string (date-time) |  |
 | `version` | integer |  |
+| `hasVariants` | boolean |  |
+| `sku` | string |  |
+| `price` | number |  |
 
 </details>
 
@@ -3521,6 +3536,9 @@ Send the version you edited; a newer version returns CONCURRENT_MODIFICATION. Ed
 | `submittedAt` | string (date-time) |  |
 | `publishedAt` | string (date-time) |  |
 | `version` | integer |  |
+| `hasVariants` | boolean |  |
+| `sku` | string |  |
+| `price` | number |  |
 
 </details>
 
@@ -3563,6 +3581,74 @@ Needs MANAGE_PRODUCTS.
 | `id` | string (uuid) |  |
 | `status` | enum |  |
 | `version` | integer |  |
+
+</details>
+
+### `PUT /api/v1/catalog/vendors/{vendorId}/products/{productId}/price`
+
+**Change a simple product's price (one sold without variants).**
+
+Takes effect at once without review; placed orders keep their price. Needs MANAGE_PRODUCTS.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `productId` | path | string (uuid) | **required** |  |
+
+**Request body** (`PriceRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `price` | number | **required**; min 1; max 10000000 |  |
+
+```json
+{
+  "price": 100.0
+}
+```
+
+**Response** 200: `data` is `ProductResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `vendorId` | string (uuid) |  |
+| `categoryId` | string (uuid) |  |
+| `title` | string |  |
+| `slug` | string |  |
+| `description` | string |  |
+| `status` | enum |  |
+| `rejectionReason` | string |  |
+| `minPrice` | number |  |
+| `maxPrice` | number |  |
+| `images` | string[] |  |
+| `specifications` | object[] |  |
+| `specifications[][].name` | string |  |
+| `specifications[][].value` | string |  |
+| `variants` | object[] |  |
+| `variants[][].id` | string (uuid) |  |
+| `variants[][].sku` | string |  |
+| `variants[][].name` | string |  |
+| `variants[][].price` | number |  |
+| `variants[][].active` | boolean |  |
+| `variants[][].inStock` | boolean |  |
+| `variants[][].version` | integer |  |
+| `history` | object[] |  |
+| `history[][].from` | enum |  |
+| `history[][].to` | enum |  |
+| `history[][].reason` | string |  |
+| `history[][].at` | string (date-time) |  |
+| `submittedAt` | string (date-time) |  |
+| `publishedAt` | string (date-time) |  |
+| `version` | integer |  |
+| `hasVariants` | boolean |  |
+| `sku` | string |  |
+| `price` | number |  |
 
 </details>
 
@@ -3711,6 +3797,187 @@ Placed orders keep their price. Needs MANAGE_PRODUCTS.
 
 </details>
 
+### `GET /api/v1/catalog/vendors/{vendorId}/reviews`
+
+**Newest first, hidden ones included (with the reason).**
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `rating` | query | integer | min 1; max 5 |  |
+| `cursor` | query | string | max length 200 |  |
+| `size` | query | integer | min 1; max 50; default `20` |  |
+
+**Response** 200: `data` is `CursorPageReviewView`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].productId` | string (uuid) |  |
+| `content[][].productSlug` | string |  |
+| `content[][].productTitle` | string |  |
+| `content[][].rating` | integer |  |
+| `content[][].title` | string |  |
+| `content[][].body` | string |  |
+| `content[][].reviewerName` | string |  |
+| `content[][].status` | string |  |
+| `content[][].hiddenReason` | string |  |
+| `content[][].reply` | string |  |
+| `content[][].repliedAt` | string (date-time) |  |
+| `content[][].createdAt` | string (date-time) |  |
+| `content[][].updatedAt` | string (date-time) |  |
+| `nextCursor` | string |  |
+| `hasMore` | boolean |  |
+
+</details>
+
+### `PUT /api/v1/catalog/vendors/{vendorId}/reviews/{reviewId}/reply`
+
+**Answer a review publicly (replaces an earlier answer).**
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `reviewId` | path | string (uuid) | **required** |  |
+
+**Request body** (`ReplyRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `text` | string | **required**; min length 2; max length 1000; pattern `^[^<>\x00-\x09\x0B\x0C\x0E-\x1F\x7F]*$` |  |
+
+```json
+{
+  "text": "text"
+}
+```
+
+**Response** 200: `data` is `ReviewView`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `rating` | integer |  |
+| `title` | string |  |
+| `body` | string |  |
+| `reviewerName` | string |  |
+| `status` | string |  |
+| `hiddenReason` | string |  |
+| `reply` | string |  |
+| `repliedAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `DELETE /api/v1/catalog/vendors/{vendorId}/reviews/{reviewId}/reply`
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `reviewId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `ReviewView`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `rating` | integer |  |
+| `title` | string |  |
+| `body` | string |  |
+| `reviewerName` | string |  |
+| `status` | string |  |
+| `hiddenReason` | string |  |
+| `reply` | string |  |
+| `repliedAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/catalog/wishlist`
+
+**Saved products still in the shop, newest saved first, as shop cards.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `ProductCardRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].slug` | string |  |
+| `[].title` | string |  |
+| `[].minPrice` | number |  |
+| `[].maxPrice` | number |  |
+| `[].imageUrl` | string |  |
+| `[].inStock` | boolean |  |
+| `[].vendorId` | string (uuid) |  |
+| `[].vendorSlug` | string |  |
+| `[].vendorName` | string |  |
+| `[].categoryId` | string (uuid) |  |
+| `[].publishedAt` | string (date-time) |  |
+| `[].ratingCount` | integer |  |
+| `[].ratingAverage` | number |  |
+
+</details>
+
+### `GET /api/v1/catalog/wishlist/ids`
+
+**Just the ids, to mark saved products while browsing.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `string (uuid)[]`.
+
+### `PUT /api/v1/catalog/wishlist/{productId}`
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### `DELETE /api/v1/catalog/wishlist/{productId}`
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
 ### `GET /api/v1/categories`
 
 **Active categories as a flat list ordered by path; build the tree with parentId.**
@@ -3776,10 +4043,160 @@ Filters: text, category (including sub-categories), vendor, price range, in stoc
 | `content[][].vendorName` | string |  |
 | `content[][].categoryId` | string (uuid) |  |
 | `content[][].publishedAt` | string (date-time) |  |
+| `content[][].ratingCount` | integer |  |
+| `content[][].ratingAverage` | number |  |
 | `nextCursor` | string |  |
 | `hasMore` | boolean |  |
 
 </details>
+
+### `GET /api/v1/products/{productId}/reviews`
+
+**The rating summary and the visible reviews, newest first; `rating` shows only one star rating.**
+
+Public.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+| `rating` | query | integer | min 1; max 5 |  |
+| `cursor` | query | string | max length 200 |  |
+| `size` | query | integer | min 1; max 50; default `10` |  |
+
+**Response** 200: `data` is `ProductReviews`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `summary` | object |  |
+| `summary.average` | number |  |
+| `summary.count` | integer |  |
+| `summary.counts` | map of integer | number of visible reviews per star rating, 5 down to 1 |
+| `reviews` | object |  |
+| `reviews.content` | object[] |  |
+| `reviews.content[][].id` | string (uuid) |  |
+| `reviews.content[][].productId` | string (uuid) |  |
+| `reviews.content[][].productSlug` | string |  |
+| `reviews.content[][].productTitle` | string |  |
+| `reviews.content[][].rating` | integer |  |
+| `reviews.content[][].title` | string |  |
+| `reviews.content[][].body` | string |  |
+| `reviews.content[][].reviewerName` | string |  |
+| `reviews.content[][].status` | string |  |
+| `reviews.content[][].hiddenReason` | string |  |
+| `reviews.content[][].reply` | string |  |
+| `reviews.content[][].repliedAt` | string (date-time) |  |
+| `reviews.content[][].createdAt` | string (date-time) |  |
+| `reviews.content[][].updatedAt` | string (date-time) |  |
+| `reviews.nextCursor` | string |  |
+| `reviews.hasMore` | boolean |  |
+
+</details>
+
+### `GET /api/v1/products/{productId}/reviews/mine`
+
+**Whether you may review the product (it was delivered to you), and your review if you wrote one.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Mine`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `canReview` | boolean |  |
+| `review` | object | status and hiddenReason are null in the public list (every review there is visible). |
+| `review.id` | string (uuid) |  |
+| `review.productId` | string (uuid) |  |
+| `review.productSlug` | string |  |
+| `review.productTitle` | string |  |
+| `review.rating` | integer |  |
+| `review.title` | string |  |
+| `review.body` | string |  |
+| `review.reviewerName` | string |  |
+| `review.status` | string |  |
+| `review.hiddenReason` | string |  |
+| `review.reply` | string |  |
+| `review.repliedAt` | string (date-time) |  |
+| `review.createdAt` | string (date-time) |  |
+| `review.updatedAt` | string (date-time) |  |
+
+</details>
+
+### `PUT /api/v1/products/{productId}/reviews/mine`
+
+**Write or replace your review.**
+
+Needs the product to have been delivered to you.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+
+**Request body** (`ReviewRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `rating` | integer | min 1; max 5 |  |
+| `title` | string | max length 120; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `body` | string | max length 2000; pattern `^[^<>\x00-\x09\x0B\x0C\x0E-\x1F\x7F]*$` |  |
+
+```json
+{
+  "rating": 1,
+  "title": "text",
+  "body": "text"
+}
+```
+
+**Response** 200: `data` is `ReviewView`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `rating` | integer |  |
+| `title` | string |  |
+| `body` | string |  |
+| `reviewerName` | string |  |
+| `status` | string |  |
+| `hiddenReason` | string |  |
+| `reply` | string |  |
+| `repliedAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `DELETE /api/v1/products/{productId}/reviews/mine`
+
+**Delete your review.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
 
 ### `GET /api/v1/products/{slug}`
 
@@ -3825,6 +4242,10 @@ Public.
 | `variants[][].name` | string |  |
 | `variants[][].price` | number |  |
 | `variants[][].inStock` | boolean |  |
+| `ratingCount` | integer |  |
+| `ratingAverage` | number |  |
+| `hasVariants` | boolean |  |
+| `sku` | string |  |
 
 </details>
 
@@ -4111,6 +4532,7 @@ MODERATOR or ADMIN.
 | `content[][].imageUrl` | string |  |
 | `content[][].submittedAt` | string (date-time) |  |
 | `content[][].updatedAt` | string (date-time) |  |
+| `content[][].hasVariants` | boolean |  |
 | `page` | integer |  |
 | `size` | integer |  |
 | `totalElements` | integer |  |
@@ -4169,6 +4591,9 @@ MODERATOR or ADMIN.
 | `submittedAt` | string (date-time) |  |
 | `publishedAt` | string (date-time) |  |
 | `version` | integer |  |
+| `hasVariants` | boolean |  |
+| `sku` | string |  |
+| `price` | number |  |
 
 </details>
 
@@ -4340,6 +4765,126 @@ ADMIN only.
 
 **Response** 200: `data` is `null`.
 
+### `GET /api/v1/admin/catalog/reviews`
+
+**Newest first, optionally by status (VISIBLE, HIDDEN) and star rating.**
+
+- **Who:** Signed in as MODERATOR or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `status` | query | string | pattern `VISIBLE\|HIDDEN` |  |
+| `rating` | query | integer | min 1; max 5 |  |
+| `cursor` | query | string | max length 200 |  |
+| `size` | query | integer | min 1; max 50; default `20` |  |
+
+**Response** 200: `data` is `CursorPageReviewView`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].productId` | string (uuid) |  |
+| `content[][].productSlug` | string |  |
+| `content[][].productTitle` | string |  |
+| `content[][].rating` | integer |  |
+| `content[][].title` | string |  |
+| `content[][].body` | string |  |
+| `content[][].reviewerName` | string |  |
+| `content[][].status` | string |  |
+| `content[][].hiddenReason` | string |  |
+| `content[][].reply` | string |  |
+| `content[][].repliedAt` | string (date-time) |  |
+| `content[][].createdAt` | string (date-time) |  |
+| `content[][].updatedAt` | string (date-time) |  |
+| `nextCursor` | string |  |
+| `hasMore` | boolean |  |
+
+</details>
+
+### `POST /api/v1/admin/catalog/reviews/{reviewId}/hide`
+
+**Take a review down; it no longer shows or counts in the rating.**
+
+The store still sees it, with the reason.
+
+- **Who:** Signed in as MODERATOR or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `reviewId` | path | string (uuid) | **required** |  |
+
+**Request body** (`HideRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `reason` | string | **required**; min length 5; max length 300; pattern `^[^<>\p{Cntrl}]*$` |  |
+
+```json
+{
+  "reason": "Explain why, at least five characters"
+}
+```
+
+**Response** 200: `data` is `ReviewView`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `rating` | integer |  |
+| `title` | string |  |
+| `body` | string |  |
+| `reviewerName` | string |  |
+| `status` | string |  |
+| `hiddenReason` | string |  |
+| `reply` | string |  |
+| `repliedAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/admin/catalog/reviews/{reviewId}/show`
+
+- **Who:** Signed in as MODERATOR or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `reviewId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `ReviewView`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `rating` | integer |  |
+| `title` | string |  |
+| `body` | string |  |
+| `reviewerName` | string |  |
+| `status` | string |  |
+| `hiddenReason` | string |  |
+| `reply` | string |  |
+| `repliedAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
 ### Error codes of catalog-service
 
 Besides the common ones in the README. Each endpoint's description names the codes it is known for;
@@ -4353,6 +4898,7 @@ switch on `code`, and show `message` (it is written for the user).
 | 404 | `CATEGORY_NOT_FOUND` | Category not found. |
 | 404 | `COMMISSION_RULE_NOT_FOUND` | Commission rule not found. |
 | 404 | `PRODUCT_NOT_FOUND` | Product not found. |
+| 404 | `REVIEW_NOT_FOUND` | Review not found. |
 | 404 | `TERM_NOT_FOUND` | Prohibited term not found. |
 | 404 | `VARIANT_NOT_FOUND` | Variant not found. |
 | 404 | `VENDOR_NOT_FOUND` | Vendor not found. |
@@ -4371,10 +4917,14 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `CATEGORY_TOO_DEEP` | Categories can be at most three levels deep. |
 | 422 | `COMMISSION_OUT_OF_BOUNDS` | This commission rate is outside the range the platform allows this marketplace. |
 | 422 | `LAST_ACTIVE_VARIANT` | A listed product needs at least one active variant. Hide the product instead. |
+| 422 | `PRODUCT_HAS_NO_VARIANTS` | This product is sold as a single item without variants. |
+| 422 | `PRODUCT_HAS_VARIANTS` | This product has variants. Change the price on each variant. |
 | 422 | `PRODUCT_INCOMPLETE` | The product is not ready for review. Please complete the highlighted items. |
 | 422 | `PROHIBITED_CONTENT` | The listing contains words that are not allowed on the marketplace. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
+| 422 | `REVIEW_NOT_ALLOWED` | You can review a product once it has been delivered to you. |
 | 422 | `TOO_MANY_VARIANTS` | A product can have at most 50 variants. |
+| 422 | `WISHLIST_FULL` | Your wishlist can hold up to 200 products. Please remove one first. |
 
 ## Stock (inventory-service)
 
@@ -4490,6 +5040,8 @@ Cursor-paginated. Needs MANAGE_INVENTORY.
 | `content[][].reference` | string |  |
 | `content[][].actor` | string |  |
 | `content[][].createdAt` | string (date-time) |  |
+| `content[][].warehouseName` | string |  |
+| `content[][].toWarehouseName` | string |  |
 | `nextCursor` | string |  |
 | `hasMore` | boolean |  |
 
@@ -4511,15 +5063,17 @@ Cursor-paginated. Needs MANAGE_INVENTORY.
 
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
-| `type` | enum | **required**; one of `RESTOCK`, `ADJUSTMENT`, `COUNT`, `DAMAGE`, `RESERVE`, `RELEASE`, `EXPIRE`, `DISPATCH`, `RETURN_RESTOCK`, `RETURN_DAMAGED` |  |
+| `type` | enum | **required**; one of `RESTOCK`, `ADJUSTMENT`, `COUNT`, `DAMAGE`, `RESERVE`, `RELEASE`, `EXPIRE`, `DISPATCH`, `RETURN_RESTOCK`, `RETURN_DAMAGED`, `TRANSFER`, `TRANSFER_OUT`, `TRANSFER_IN` |  |
 | `quantity` | integer | min -100000; max 100000 |  |
 | `reason` | string | max length 500; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `warehouseId` | string (uuid) |  |  |
 
 ```json
 {
   "type": "RESTOCK",
   "quantity": 1,
-  "reason": "Explain why, at least five characters"
+  "reason": "Explain why, at least five characters",
+  "warehouseId": "01a25983-0ebf-7582-8b31-38faa5830b6b"
 }
 ```
 
@@ -4581,6 +5135,340 @@ Needs MANAGE_INVENTORY.
 
 </details>
 
+### `POST /api/v1/inventory/vendors/{vendorId}/items/{variantId}/transfers`
+
+**Move units between two of the store's warehouses; what can be sold does not change.**
+
+Needs MANAGE_INVENTORY.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `variantId` | path | string (uuid) | **required** |  |
+
+**Request body** (`TransferRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `fromWarehouseId` | string (uuid) | **required** |  |
+| `toWarehouseId` | string (uuid) | **required** |  |
+| `quantity` | integer | min 1; max 100000 |  |
+| `reason` | string | max length 500; pattern `^[^<>\p{Cntrl}]*$` |  |
+
+```json
+{
+  "fromWarehouseId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "toWarehouseId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "quantity": 1,
+  "reason": "Explain why, at least five characters"
+}
+```
+
+**Response** 200: `data` is `StockLevelsResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `variantId` | string (uuid) |  |
+| `sku` | string |  |
+| `physical` | integer |  |
+| `reserved` | integer |  |
+| `available` | integer |  |
+| `damaged` | integer |  |
+| `lowStockThreshold` | integer |  |
+
+</details>
+
+### `GET /api/v1/inventory/vendors/{vendorId}/items/{variantId}/warehouses`
+
+**Where a variant's units are: per warehouse, units and damaged units.**
+
+Needs MANAGE_INVENTORY.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `variantId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Holding`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].warehouseId` | string (uuid) |  |
+| `[].name` | string |  |
+| `[].code` | string |  |
+| `[].main` | boolean |  |
+| `[].active` | boolean |  |
+| `[].physical` | integer |  |
+| `[].damaged` | integer |  |
+
+</details>
+
+### `GET /api/v1/inventory/vendors/{vendorId}/warehouses`
+
+**Main first, then open ones by name, closed ones last; with units, damaged units and variants held.**
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Warehouse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].name` | string |  |
+| `[].code` | string |  |
+| `[].province` | string |  |
+| `[].district` | string |  |
+| `[].city` | string |  |
+| `[].area` | string |  |
+| `[].phone` | string |  |
+| `[].main` | boolean |  |
+| `[].active` | boolean |  |
+| `[].units` | integer |  |
+| `[].damaged` | integer |  |
+| `[].skus` | integer |  |
+| `[].createdAt` | string (date-time) |  |
+| `[].updatedAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/inventory/vendors/{vendorId}/warehouses`
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Request body** (`WarehouseRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `name` | string | **required**; max length 80; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `code` | string | **required**; min length 1; pattern `^[A-Za-z0-9][A-Za-z0-9-]{0,19}$` |  |
+| `province` | string | max length 40; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `district` | string | max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `city` | string | max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `area` | string | max length 150; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `phone` | string | pattern `^(\+?[0-9]{7,15})?$` |  |
+
+```json
+{
+  "name": "Some name",
+  "code": "CODE1",
+  "province": "text",
+  "district": "text",
+  "city": "text",
+  "area": "text",
+  "phone": "+9779812345678"
+}
+```
+
+**Response** 200: `data` is `Warehouse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `code` | string |  |
+| `province` | string |  |
+| `district` | string |  |
+| `city` | string |  |
+| `area` | string |  |
+| `phone` | string |  |
+| `main` | boolean |  |
+| `active` | boolean |  |
+| `units` | integer |  |
+| `damaged` | integer |  |
+| `skus` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `PUT /api/v1/inventory/vendors/{vendorId}/warehouses/{warehouseId}`
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `warehouseId` | path | string (uuid) | **required** |  |
+
+**Request body** (`WarehouseRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `name` | string | **required**; max length 80; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `code` | string | **required**; min length 1; pattern `^[A-Za-z0-9][A-Za-z0-9-]{0,19}$` |  |
+| `province` | string | max length 40; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `district` | string | max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `city` | string | max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `area` | string | max length 150; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `phone` | string | pattern `^(\+?[0-9]{7,15})?$` |  |
+
+```json
+{
+  "name": "Some name",
+  "code": "CODE1",
+  "province": "text",
+  "district": "text",
+  "city": "text",
+  "area": "text",
+  "phone": "+9779812345678"
+}
+```
+
+**Response** 200: `data` is `Warehouse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `code` | string |  |
+| `province` | string |  |
+| `district` | string |  |
+| `city` | string |  |
+| `area` | string |  |
+| `phone` | string |  |
+| `main` | boolean |  |
+| `active` | boolean |  |
+| `units` | integer |  |
+| `damaged` | integer |  |
+| `skus` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `PUT /api/v1/inventory/vendors/{vendorId}/warehouses/{warehouseId}/active`
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `warehouseId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Warehouse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `code` | string |  |
+| `province` | string |  |
+| `district` | string |  |
+| `city` | string |  |
+| `area` | string |  |
+| `phone` | string |  |
+| `main` | boolean |  |
+| `active` | boolean |  |
+| `units` | integer |  |
+| `damaged` | integer |  |
+| `skus` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `DELETE /api/v1/inventory/vendors/{vendorId}/warehouses/{warehouseId}/active`
+
+**Close a warehouse; only an empty one that is not the main one.**
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `warehouseId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Warehouse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `code` | string |  |
+| `province` | string |  |
+| `district` | string |  |
+| `city` | string |  |
+| `area` | string |  |
+| `phone` | string |  |
+| `main` | boolean |  |
+| `active` | boolean |  |
+| `units` | integer |  |
+| `damaged` | integer |  |
+| `skus` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/inventory/vendors/{vendorId}/warehouses/{warehouseId}/main`
+
+**Restocks without a warehouse go to the main one, and dispatches take units from it first.**
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `warehouseId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Warehouse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `code` | string |  |
+| `province` | string |  |
+| `district` | string |  |
+| `city` | string |  |
+| `area` | string |  |
+| `phone` | string |  |
+| `main` | boolean |  |
+| `active` | boolean |  |
+| `units` | integer |  |
+| `damaged` | integer |  |
+| `skus` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
 ### Error codes of inventory-service
 
 Besides the common ones in the README. Each endpoint's description names the codes it is known for;
@@ -4594,6 +5482,7 @@ switch on `code`, and show `message` (it is written for the user).
 | 404 | `RESERVATION_NOT_FOUND` | Reservation not found. |
 | 404 | `STOCK_ITEM_NOT_FOUND` | Stock item not found. |
 | 404 | `VENDOR_NOT_FOUND` | Vendor not found. |
+| 404 | `WAREHOUSE_NOT_FOUND` | Warehouse not found. |
 | 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
 | 409 | `INSUFFICIENT_STOCK` | Some items are no longer available in the requested quantity. |
@@ -4601,11 +5490,22 @@ switch on `code`, and show `message` (it is written for the user).
 | 409 | `RESERVATION_LINE_NOT_RESERVED` | These items are no longer reserved for this order. |
 | 409 | `RESERVATION_REFERENCE_CONFLICT` | A different reservation already uses this reference. |
 | 409 | `RETURN_ALREADY_RECORDED` | This return has already been recorded. |
+| 409 | `TRANSFER_NOT_DISPATCHED` | This transfer has not been dispatched. |
+| 409 | `TRANSFER_REFERENCE_CONFLICT` | This transfer was already recorded with different items. |
+| 409 | `TRANSFER_STOCK_SHORT` | Some items cannot be sent in the requested quantity from this warehouse. |
 | 409 | `VENDOR_NOT_ACTIVE` | The vendor is not active. |
+| 409 | `WAREHOUSE_CODE_TAKEN` | Another of your warehouses already uses this code. |
+| 409 | `WAREHOUSE_NOT_EMPTY` | This warehouse still holds stock. Move or count it out first. |
+| 409 | `WAREHOUSE_STOCK_SHORT` | This warehouse does not hold that many units. |
 | 422 | `BELOW_RESERVED` | Physical stock cannot go below the units reserved for open orders. |
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
+| 422 | `DEFAULT_WAREHOUSE_REQUIRED` | Your main warehouse cannot be closed. Make another one the main warehouse first. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `REASON_REQUIRED` | Please give a reason for this stock change. |
+| 422 | `SAME_WAREHOUSE` | Choose two different warehouses. |
+| 422 | `TRANSFER_RECEIPT_EXCEEDS_SENT` | More units are being received than were sent. |
+| 422 | `WAREHOUSE_INACTIVE` | This warehouse is closed. Open it again or choose another. |
+| 422 | `WAREHOUSE_LIMIT_REACHED` | A store can have up to 20 warehouses. |
 
 ## Cart, checkout and orders (order-service)
 
@@ -4816,6 +5716,70 @@ If it was the default, the oldest remaining one becomes the default.
 
 **Response** 200: `data` is `null`.
 
+### `POST /api/v1/cart/guest-quote`
+
+**Prices a cart kept in the browser by a signed-out shopper: the same answer as the account cart (stores, today's prices and stock, issues), without coupon.**
+
+Public.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`, `Content-Type: application/json`
+
+**Request body** (`GuestCartRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `items` | object[] | **required**; min items 0; max items 50 |  |
+| `items[][].variantId` | string (uuid) | **required** |  |
+| `items[][].quantity` | integer | min 1; max 100 |  |
+| `items[][].priceAtAdd` | number | min 0.01 | the price the shopper saw when adding it; optional (then no price change is reported) |
+
+```json
+{
+  "items": [
+    {
+      "variantId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+      "quantity": 1,
+      "priceAtAdd": 100.0
+    }
+  ]
+}
+```
+
+**Response** 200: `data` is `QuoteResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `stores` | object[] |  |
+| `stores[][].vendorId` | string (uuid) |  |
+| `stores[][].vendorName` | string |  |
+| `stores[][].lines` | object[] |  |
+| `stores[][].lines[][].variantId` | string (uuid) |  |
+| `stores[][].lines[][].productId` | string (uuid) |  |
+| `stores[][].lines[][].sku` | string |  |
+| `stores[][].lines[][].productTitle` | string |  |
+| `stores[][].lines[][].variantName` | string |  |
+| `stores[][].lines[][].imageUrl` | string |  |
+| `stores[][].lines[][].unitPrice` | number |  |
+| `stores[][].lines[][].priceAtAdd` | number |  |
+| `stores[][].lines[][].quantity` | integer |  |
+| `stores[][].lines[][].available` | integer |  |
+| `stores[][].lines[][].lineTotal` | number |  |
+| `stores[][].lines[][].discountShare` | number |  |
+| `stores[][].lines[][].netAmount` | number |  |
+| `stores[][].lines[][].issue` | enum |  |
+| `goodsSubtotal` | number |  |
+| `discount` | number |  |
+| `couponCode` | string |  |
+| `deliveryCharge` | number |  |
+| `total` | number |  |
+| `itemCount` | integer |  |
+| `blocked` | boolean |  |
+
+</details>
+
 ### `POST /api/v1/cart/items`
 
 **Add an item (the quantity is added to what is already in the cart, up to 100).**
@@ -4940,6 +5904,70 @@ Only items on sale can be added; at most 50 different items.
 | Parameter | In | Type | Rules | Meaning |
 |---|---|---|---|---|
 | `variantId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `QuoteResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `stores` | object[] |  |
+| `stores[][].vendorId` | string (uuid) |  |
+| `stores[][].vendorName` | string |  |
+| `stores[][].lines` | object[] |  |
+| `stores[][].lines[][].variantId` | string (uuid) |  |
+| `stores[][].lines[][].productId` | string (uuid) |  |
+| `stores[][].lines[][].sku` | string |  |
+| `stores[][].lines[][].productTitle` | string |  |
+| `stores[][].lines[][].variantName` | string |  |
+| `stores[][].lines[][].imageUrl` | string |  |
+| `stores[][].lines[][].unitPrice` | number |  |
+| `stores[][].lines[][].priceAtAdd` | number |  |
+| `stores[][].lines[][].quantity` | integer |  |
+| `stores[][].lines[][].available` | integer |  |
+| `stores[][].lines[][].lineTotal` | number |  |
+| `stores[][].lines[][].discountShare` | number |  |
+| `stores[][].lines[][].netAmount` | number |  |
+| `stores[][].lines[][].issue` | enum |  |
+| `goodsSubtotal` | number |  |
+| `discount` | number |  |
+| `couponCode` | string |  |
+| `deliveryCharge` | number |  |
+| `total` | number |  |
+| `itemCount` | integer |  |
+| `blocked` | boolean |  |
+
+</details>
+
+### `POST /api/v1/cart/merge`
+
+**After signing in: moves the browser cart into your cart.**
+
+An item already there keeps the larger quantity; items no longer on sale, or beyond 50 different items, are left out and counted in the message.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`GuestCartRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `items` | object[] | **required**; min items 0; max items 50 |  |
+| `items[][].variantId` | string (uuid) | **required** |  |
+| `items[][].quantity` | integer | min 1; max 100 |  |
+| `items[][].priceAtAdd` | number | min 0.01 | the price the shopper saw when adding it; optional (then no price change is reported) |
+
+```json
+{
+  "items": [
+    {
+      "variantId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+      "quantity": 1,
+      "priceAtAdd": 100.0
+    }
+  ]
+}
+```
 
 **Response** 200: `data` is `QuoteResponse`
 
@@ -5170,6 +6198,123 @@ Stock is held at once. Prepaid orders must be fully paid by paymentDueAt or they
 | `history[][].at` | string (date-time) |  |
 
 </details>
+
+### `GET /api/v1/orders/returns`
+
+**The signed-in customer's returns, newest first; optionally for one order.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `orderId` | query | string (uuid) |  |  |
+
+**Response** 200: `data` is `ReturnRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].customerOrderId` | string (uuid) |  |
+| `[].customerOrderNumber` | string |  |
+| `[].vendorOrderId` | string (uuid) |  |
+| `[].vendorOrderNumber` | string |  |
+| `[].vendorId` | string (uuid) |  |
+| `[].vendorName` | string |  |
+| `[].variantId` | string (uuid) |  |
+| `[].productId` | string (uuid) |  |
+| `[].sku` | string |  |
+| `[].productTitle` | string |  |
+| `[].variantName` | string |  |
+| `[].imageUrl` | string |  |
+| `[].quantity` | integer |  |
+| `[].refundAmount` | number |  |
+| `[].reason` | string |  |
+| `[].details` | string |  |
+| `[].status` | string |  |
+| `[].decisionNote` | string |  |
+| `[].resaleable` | boolean |  |
+| `[].requestedAt` | string (date-time) |  |
+| `[].decidedAt` | string (date-time) |  |
+| `[].receivedAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/orders/returns`
+
+**Ask to return units of a delivered item while its return window is open.**
+
+One open request can cover several units.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`ReturnRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `vendorOrderId` | string (uuid) | **required** |  |
+| `variantId` | string (uuid) | **required** |  |
+| `quantity` | integer | min 1; max 1000 |  |
+| `reason` | enum | **required**; one of `DAMAGED`, `WRONG_ITEM`, `NOT_AS_DESCRIBED`, `MISSING_PARTS`, `CHANGED_MIND`, `OTHER` |  |
+| `details` | string | max length 1000; pattern `^[^<>\x00-\x09\x0B\x0C\x0E-\x1F\x7F]*$` |  |
+
+```json
+{
+  "vendorOrderId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "variantId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "quantity": 1,
+  "reason": "DAMAGED",
+  "details": "text"
+}
+```
+
+**Response** 200: `data` is `ReturnRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].customerOrderId` | string (uuid) |  |
+| `[].customerOrderNumber` | string |  |
+| `[].vendorOrderId` | string (uuid) |  |
+| `[].vendorOrderNumber` | string |  |
+| `[].vendorId` | string (uuid) |  |
+| `[].vendorName` | string |  |
+| `[].variantId` | string (uuid) |  |
+| `[].productId` | string (uuid) |  |
+| `[].sku` | string |  |
+| `[].productTitle` | string |  |
+| `[].variantName` | string |  |
+| `[].imageUrl` | string |  |
+| `[].quantity` | integer |  |
+| `[].refundAmount` | number |  |
+| `[].reason` | string |  |
+| `[].details` | string |  |
+| `[].status` | string |  |
+| `[].decisionNote` | string |  |
+| `[].resaleable` | boolean |  |
+| `[].requestedAt` | string (date-time) |  |
+| `[].decidedAt` | string (date-time) |  |
+| `[].receivedAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/orders/returns/{returnId}/cancel`
+
+**Withdraw a request the store has not answered yet.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `returnId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
 
 ### `GET /api/v1/orders/{orderId}`
 
@@ -5730,6 +6875,145 @@ item damaged): only this store's part is cancelled and its stock released. Needs
 
 </details>
 
+### `GET /api/v1/sales/vendors/{vendorId}/returns`
+
+**The store's returns, newest first, optionally by status.**
+
+Needs MANAGE_ORDERS.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_ORDERS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `status` | query | string | pattern `REQUESTED\|CANCELLED\|APPROVED\|REJECTED\|RECEIVED` |  |
+| `page` | query | integer | min 0; default `0` |  |
+| `size` | query | integer | min 1; max 100; default `20` |  |
+
+**Response** 200: `data` is `PageResponseReturnRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].customerOrderId` | string (uuid) |  |
+| `content[][].customerOrderNumber` | string |  |
+| `content[][].vendorOrderId` | string (uuid) |  |
+| `content[][].vendorOrderNumber` | string |  |
+| `content[][].vendorId` | string (uuid) |  |
+| `content[][].vendorName` | string |  |
+| `content[][].variantId` | string (uuid) |  |
+| `content[][].productId` | string (uuid) |  |
+| `content[][].sku` | string |  |
+| `content[][].productTitle` | string |  |
+| `content[][].variantName` | string |  |
+| `content[][].imageUrl` | string |  |
+| `content[][].quantity` | integer |  |
+| `content[][].refundAmount` | number |  |
+| `content[][].reason` | string |  |
+| `content[][].details` | string |  |
+| `content[][].status` | string |  |
+| `content[][].decisionNote` | string |  |
+| `content[][].resaleable` | boolean |  |
+| `content[][].requestedAt` | string (date-time) |  |
+| `content[][].decidedAt` | string (date-time) |  |
+| `content[][].receivedAt` | string (date-time) |  |
+| `page` | integer |  |
+| `size` | integer |  |
+| `totalElements` | integer |  |
+| `totalPages` | integer |  |
+| `first` | boolean |  |
+| `last` | boolean |  |
+
+</details>
+
+### `POST /api/v1/sales/vendors/{vendorId}/returns/{returnId}/approve`
+
+**Agree to take the units back; the customer sends them.**
+
+Needs MANAGE_ORDERS.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_ORDERS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `returnId` | path | string (uuid) | **required** |  |
+
+**Request body** (`DecisionRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `note` | string | max length 500; pattern `^[^<>\p{Cntrl}]*$` |  |
+
+```json
+{
+  "note": "Optional note"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/sales/vendors/{vendorId}/returns/{returnId}/received`
+
+**The units arrived: resaleable ones go back on sale, others are recorded as damaged.**
+
+The order then owes the return's amount less, and shows it as refund due. Needs MANAGE_ORDERS.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_ORDERS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `returnId` | path | string (uuid) | **required** |  |
+
+**Request body** (`ReceivedRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `resaleable` | boolean | **required** |  |
+
+```json
+{
+  "resaleable": true
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/sales/vendors/{vendorId}/returns/{returnId}/reject`
+
+**Refuse, with a reason the customer sees.**
+
+Needs MANAGE_ORDERS.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_ORDERS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `returnId` | path | string (uuid) | **required** |  |
+
+**Request body** (`RejectRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `note` | string | **required**; min length 5; max length 500; pattern `^[^<>\p{Cntrl}]*$` |  |
+
+```json
+{
+  "note": "Optional note"
+}
+```
+
+**Response** 200: `data` is `null`.
+
 ### `GET /api/v1/admin/coupons`
 
 **All coupons, newest first, with how often each was used.**
@@ -5934,6 +7218,60 @@ MODERATOR, FINANCE or ADMIN.
 | `content[][].storeCount` | integer |  |
 | `content[][].placedAt` | string (date-time) |  |
 | `content[][].paymentDueAt` | string (date-time) |  |
+| `page` | integer |  |
+| `size` | integer |  |
+| `totalElements` | integer |  |
+| `totalPages` | integer |  |
+| `first` | boolean |  |
+| `last` | boolean |  |
+
+</details>
+
+### `GET /api/v1/admin/orders/returns`
+
+**Every store's returns, newest first, optionally by status.**
+
+MODERATOR, FINANCE or ADMIN.
+
+- **Who:** Signed in as MODERATOR or FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `status` | query | string | pattern `REQUESTED\|CANCELLED\|APPROVED\|REJECTED\|RECEIVED` |  |
+| `page` | query | integer | min 0; default `0` |  |
+| `size` | query | integer | min 1; max 100; default `20` |  |
+
+**Response** 200: `data` is `PageResponseReturnRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].customerOrderId` | string (uuid) |  |
+| `content[][].customerOrderNumber` | string |  |
+| `content[][].vendorOrderId` | string (uuid) |  |
+| `content[][].vendorOrderNumber` | string |  |
+| `content[][].vendorId` | string (uuid) |  |
+| `content[][].vendorName` | string |  |
+| `content[][].variantId` | string (uuid) |  |
+| `content[][].productId` | string (uuid) |  |
+| `content[][].sku` | string |  |
+| `content[][].productTitle` | string |  |
+| `content[][].variantName` | string |  |
+| `content[][].imageUrl` | string |  |
+| `content[][].quantity` | integer |  |
+| `content[][].refundAmount` | number |  |
+| `content[][].reason` | string |  |
+| `content[][].details` | string |  |
+| `content[][].status` | string |  |
+| `content[][].decisionNote` | string |  |
+| `content[][].resaleable` | boolean |  |
+| `content[][].requestedAt` | string (date-time) |  |
+| `content[][].decidedAt` | string (date-time) |  |
+| `content[][].receivedAt` | string (date-time) |  |
 | `page` | integer |  |
 | `size` | integer |  |
 | `totalElements` | integer |  |
@@ -6452,11 +7790,13 @@ switch on `code`, and show `message` (it is written for the user).
 | 404 | `CART_ITEM_NOT_FOUND` | This item is not in your cart. |
 | 404 | `COUPON_NOT_FOUND` | This coupon code does not exist. |
 | 404 | `ORDER_NOT_FOUND` | Order not found. |
+| 404 | `RETURN_NOT_FOUND` | Return request not found. |
 | 404 | `VENDOR_NOT_FOUND` | Vendor not found. |
 | 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
 | 409 | `COUPON_CODE_TAKEN` | A coupon with this code already exists. |
 | 409 | `INSUFFICIENT_STOCK` | Some items do not have enough stock. Please reduce the quantity. |
+| 409 | `INVALID_RETURN_TRANSITION` | This return request is no longer in a state that allows that. |
 | 409 | `ORDER_NOT_PAYABLE` | This order has nothing left to pay. |
 | 409 | `PAYMENT_DEADLINE_PASSED` | The time to pay for this order has passed. |
 | 409 | `PRICE_CHANGED` | Prices or your total have changed. Please review your order before placing it. |
@@ -6474,6 +7814,8 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `PAYMENT_REQUIRED_BEFORE_DISPATCH` | Prepaid orders can be dispatched only when fully paid. |
 | 422 | `PRODUCT_UNAVAILABLE` | Some items are no longer available. Please remove them from your cart. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
+| 422 | `RETURN_NOT_ALLOWED` | This item can be returned only after delivery, while its return window is open. |
+| 422 | `RETURN_QUANTITY_EXCEEDED` | That is more units than were delivered and not already being returned. |
 | 422 | `TOO_MANY_VENDORS` | One order can include items from up to 20 stores. |
 
 ## Payments and refunds (payment-service)
@@ -8570,3 +9912,546 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `SCHEDULE_TOO_FREQUENT` | This job cannot run that often. |
+
+## Warehouse transfers (transfer-service)
+
+### `GET /api/v1/transfers/vendors/{vendorId}`
+
+**The store's transfers, newest first; filter by status, by a warehouse at either end, or by number.**
+
+Paged. Needs MANAGE_INVENTORY.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `status` | query | enum | one of `DRAFT`, `DISPATCHING`, `IN_TRANSIT`, `RECEIVING`, `RECEIVED`, `CANCELLED` |  |
+| `warehouseId` | query | string (uuid) |  |  |
+| `q` | query | string | max length 20 |  |
+| `page` | query | integer | default `0` |  |
+| `size` | query | integer | default `20` |  |
+| `sort` | query | string |  |  |
+
+**Response** 200: `data` is `PageResponseTransferSummaryRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].number` | string |  |
+| `content[][].status` | string |  |
+| `content[][].fromWarehouseId` | string (uuid) |  |
+| `content[][].fromWarehouseName` | string |  |
+| `content[][].fromWarehouseCode` | string |  |
+| `content[][].toWarehouseId` | string (uuid) |  |
+| `content[][].toWarehouseName` | string |  |
+| `content[][].toWarehouseCode` | string |  |
+| `content[][].lineCount` | integer |  |
+| `content[][].units` | integer |  |
+| `content[][].received` | integer |  |
+| `content[][].damaged` | integer |  |
+| `content[][].note` | string |  |
+| `content[][].createdAt` | string (date-time) |  |
+| `content[][].dispatchedAt` | string (date-time) |  |
+| `content[][].receivedAt` | string (date-time) |  |
+| `page` | integer |  |
+| `size` | integer |  |
+| `totalElements` | integer |  |
+| `totalPages` | integer |  |
+| `first` | boolean |  |
+| `last` | boolean |  |
+
+</details>
+
+### `POST /api/v1/transfers/vendors/{vendorId}`
+
+**Prepare a draft transfer between two of the store's open warehouses; no stock moves yet.**
+
+Idempotent on requestId: sending the same one again answers 200 with the transfer it created. Needs MANAGE_INVENTORY.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Request body** (`CreateTransferRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `requestId` | string (uuid) | **required** |  |
+| `transfer` | object | **required** | A draft: two different warehouses of the store and up to 100 variants, each once. |
+| `transfer.fromWarehouseId` | string (uuid) | **required** |  |
+| `transfer.toWarehouseId` | string (uuid) | **required** |  |
+| `transfer.note` | string | max length 500; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `transfer.lines` | object[] | **required**; min items 0; max items 100 |  |
+| `transfer.lines[][].variantId` | string (uuid) | **required** |  |
+| `transfer.lines[][].quantity` | integer | min 1; max 100000 |  |
+
+```json
+{
+  "requestId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "transfer": {
+    "fromWarehouseId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+    "toWarehouseId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+    "note": "Optional note",
+    "lines": [
+      {
+        "variantId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+        "quantity": 1
+      }
+    ]
+  }
+}
+```
+
+**Response** 200: `data` is `TransferResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `number` | string |  |
+| `status` | enum |  |
+| `from` | object |  |
+| `from.id` | string (uuid) |  |
+| `from.name` | string |  |
+| `from.code` | string |  |
+| `to` | object |  |
+| `to.id` | string (uuid) |  |
+| `to.name` | string |  |
+| `to.code` | string |  |
+| `note` | string |  |
+| `lines` | object[] |  |
+| `lines[][].variantId` | string (uuid) |  |
+| `lines[][].productId` | string (uuid) |  |
+| `lines[][].sku` | string |  |
+| `lines[][].quantity` | integer |  |
+| `lines[][].received` | integer |  |
+| `lines[][].damaged` | integer |  |
+| `lines[][].missing` | integer |  |
+| `units` | integer |  |
+| `received` | integer |  |
+| `damaged` | integer |  |
+| `missing` | integer |  |
+| `createdBy` | string (uuid) |  |
+| `createdAt` | string (date-time) |  |
+| `dispatchedBy` | string (uuid) |  |
+| `dispatchedAt` | string (date-time) |  |
+| `receivedBy` | string (uuid) |  |
+| `receivedAt` | string (date-time) |  |
+| `receiptNote` | string |  |
+| `cancelledBy` | string (uuid) |  |
+| `cancelledAt` | string (date-time) |  |
+| `cancelReason` | string |  |
+| `history` | object[] |  |
+| `history[][].fromStatus` | string |  |
+| `history[][].toStatus` | string |  |
+| `history[][].actor` | string |  |
+| `history[][].note` | string |  |
+| `history[][].createdAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/transfers/vendors/{vendorId}/{transferId}`
+
+**One transfer with its lines and status history.**
+
+Needs MANAGE_INVENTORY.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `transferId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `TransferResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `number` | string |  |
+| `status` | enum |  |
+| `from` | object |  |
+| `from.id` | string (uuid) |  |
+| `from.name` | string |  |
+| `from.code` | string |  |
+| `to` | object |  |
+| `to.id` | string (uuid) |  |
+| `to.name` | string |  |
+| `to.code` | string |  |
+| `note` | string |  |
+| `lines` | object[] |  |
+| `lines[][].variantId` | string (uuid) |  |
+| `lines[][].productId` | string (uuid) |  |
+| `lines[][].sku` | string |  |
+| `lines[][].quantity` | integer |  |
+| `lines[][].received` | integer |  |
+| `lines[][].damaged` | integer |  |
+| `lines[][].missing` | integer |  |
+| `units` | integer |  |
+| `received` | integer |  |
+| `damaged` | integer |  |
+| `missing` | integer |  |
+| `createdBy` | string (uuid) |  |
+| `createdAt` | string (date-time) |  |
+| `dispatchedBy` | string (uuid) |  |
+| `dispatchedAt` | string (date-time) |  |
+| `receivedBy` | string (uuid) |  |
+| `receivedAt` | string (date-time) |  |
+| `receiptNote` | string |  |
+| `cancelledBy` | string (uuid) |  |
+| `cancelledAt` | string (date-time) |  |
+| `cancelReason` | string |  |
+| `history` | object[] |  |
+| `history[][].fromStatus` | string |  |
+| `history[][].toStatus` | string |  |
+| `history[][].actor` | string |  |
+| `history[][].note` | string |  |
+| `history[][].createdAt` | string (date-time) |  |
+
+</details>
+
+### `PUT /api/v1/transfers/vendors/{vendorId}/{transferId}`
+
+**Replace the warehouses, note and lines of a draft.**
+
+Needs MANAGE_INVENTORY.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `transferId` | path | string (uuid) | **required** |  |
+
+**Request body** (`TransferRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `fromWarehouseId` | string (uuid) | **required** |  |
+| `toWarehouseId` | string (uuid) | **required** |  |
+| `note` | string | max length 500; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `lines` | object[] | **required**; min items 0; max items 100 |  |
+| `lines[][].variantId` | string (uuid) | **required** |  |
+| `lines[][].quantity` | integer | min 1; max 100000 |  |
+
+```json
+{
+  "fromWarehouseId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "toWarehouseId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "note": "Optional note",
+  "lines": [
+    {
+      "variantId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+      "quantity": 1
+    }
+  ]
+}
+```
+
+**Response** 200: `data` is `TransferResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `number` | string |  |
+| `status` | enum |  |
+| `from` | object |  |
+| `from.id` | string (uuid) |  |
+| `from.name` | string |  |
+| `from.code` | string |  |
+| `to` | object |  |
+| `to.id` | string (uuid) |  |
+| `to.name` | string |  |
+| `to.code` | string |  |
+| `note` | string |  |
+| `lines` | object[] |  |
+| `lines[][].variantId` | string (uuid) |  |
+| `lines[][].productId` | string (uuid) |  |
+| `lines[][].sku` | string |  |
+| `lines[][].quantity` | integer |  |
+| `lines[][].received` | integer |  |
+| `lines[][].damaged` | integer |  |
+| `lines[][].missing` | integer |  |
+| `units` | integer |  |
+| `received` | integer |  |
+| `damaged` | integer |  |
+| `missing` | integer |  |
+| `createdBy` | string (uuid) |  |
+| `createdAt` | string (date-time) |  |
+| `dispatchedBy` | string (uuid) |  |
+| `dispatchedAt` | string (date-time) |  |
+| `receivedBy` | string (uuid) |  |
+| `receivedAt` | string (date-time) |  |
+| `receiptNote` | string |  |
+| `cancelledBy` | string (uuid) |  |
+| `cancelledAt` | string (date-time) |  |
+| `cancelReason` | string |  |
+| `history` | object[] |  |
+| `history[][].fromStatus` | string |  |
+| `history[][].toStatus` | string |  |
+| `history[][].actor` | string |  |
+| `history[][].note` | string |  |
+| `history[][].createdAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/transfers/vendors/{vendorId}/{transferId}/cancel`
+
+**Cancel a draft (nothing has moved).**
+
+A dispatched transfer cannot be cancelled: receive it. Needs MANAGE_INVENTORY.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `transferId` | path | string (uuid) | **required** |  |
+
+**Request body** (`CancelRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `reason` | string | **required**; max length 500; pattern `^[^<>\p{Cntrl}]*$` |  |
+
+```json
+{
+  "reason": "Explain why, at least five characters"
+}
+```
+
+**Response** 200: `data` is `TransferResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `number` | string |  |
+| `status` | enum |  |
+| `from` | object |  |
+| `from.id` | string (uuid) |  |
+| `from.name` | string |  |
+| `from.code` | string |  |
+| `to` | object |  |
+| `to.id` | string (uuid) |  |
+| `to.name` | string |  |
+| `to.code` | string |  |
+| `note` | string |  |
+| `lines` | object[] |  |
+| `lines[][].variantId` | string (uuid) |  |
+| `lines[][].productId` | string (uuid) |  |
+| `lines[][].sku` | string |  |
+| `lines[][].quantity` | integer |  |
+| `lines[][].received` | integer |  |
+| `lines[][].damaged` | integer |  |
+| `lines[][].missing` | integer |  |
+| `units` | integer |  |
+| `received` | integer |  |
+| `damaged` | integer |  |
+| `missing` | integer |  |
+| `createdBy` | string (uuid) |  |
+| `createdAt` | string (date-time) |  |
+| `dispatchedBy` | string (uuid) |  |
+| `dispatchedAt` | string (date-time) |  |
+| `receivedBy` | string (uuid) |  |
+| `receivedAt` | string (date-time) |  |
+| `receiptNote` | string |  |
+| `cancelledBy` | string (uuid) |  |
+| `cancelledAt` | string (date-time) |  |
+| `cancelReason` | string |  |
+| `history` | object[] |  |
+| `history[][].fromStatus` | string |  |
+| `history[][].toStatus` | string |  |
+| `history[][].actor` | string |  |
+| `history[][].note` | string |  |
+| `history[][].createdAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/transfers/vendors/{vendorId}/{transferId}/dispatch`
+
+**Send a draft: every line leaves the source warehouse, or none does (TRANSFER_STOCK_SHORT names each line the warehouse cannot cover; units held for orders cannot be sent).**
+
+If the answer is lost the transfer stays DISPATCHING; call this again to finish it. Needs MANAGE_INVENTORY.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `transferId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `TransferResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `number` | string |  |
+| `status` | enum |  |
+| `from` | object |  |
+| `from.id` | string (uuid) |  |
+| `from.name` | string |  |
+| `from.code` | string |  |
+| `to` | object |  |
+| `to.id` | string (uuid) |  |
+| `to.name` | string |  |
+| `to.code` | string |  |
+| `note` | string |  |
+| `lines` | object[] |  |
+| `lines[][].variantId` | string (uuid) |  |
+| `lines[][].productId` | string (uuid) |  |
+| `lines[][].sku` | string |  |
+| `lines[][].quantity` | integer |  |
+| `lines[][].received` | integer |  |
+| `lines[][].damaged` | integer |  |
+| `lines[][].missing` | integer |  |
+| `units` | integer |  |
+| `received` | integer |  |
+| `damaged` | integer |  |
+| `missing` | integer |  |
+| `createdBy` | string (uuid) |  |
+| `createdAt` | string (date-time) |  |
+| `dispatchedBy` | string (uuid) |  |
+| `dispatchedAt` | string (date-time) |  |
+| `receivedBy` | string (uuid) |  |
+| `receivedAt` | string (date-time) |  |
+| `receiptNote` | string |  |
+| `cancelledBy` | string (uuid) |  |
+| `cancelledAt` | string (date-time) |  |
+| `cancelReason` | string |  |
+| `history` | object[] |  |
+| `history[][].fromStatus` | string |  |
+| `history[][].toStatus` | string |  |
+| `history[][].actor` | string |  |
+| `history[][].note` | string |  |
+| `history[][].createdAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/transfers/vendors/{vendorId}/{transferId}/receive`
+
+**Record what arrived at the destination, for every line: good units go on sale there, damaged ones are recorded as damaged, the rest as missing.**
+
+If the answer is lost the transfer stays RECEIVING; send the same numbers again to finish it. Needs MANAGE_INVENTORY.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `transferId` | path | string (uuid) | **required** |  |
+
+**Request body** (`ReceiveRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `lines` | object[] | **required**; min items 0; max items 100 |  |
+| `lines[][].variantId` | string (uuid) | **required** |  |
+| `lines[][].received` | integer | min 0; max 100000 |  |
+| `lines[][].damaged` | integer | min 0; max 100000 |  |
+| `note` | string | max length 500; pattern `^[^<>\p{Cntrl}]*$` |  |
+
+```json
+{
+  "lines": [
+    {
+      "variantId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+      "received": 1,
+      "damaged": 1
+    }
+  ],
+  "note": "Optional note"
+}
+```
+
+**Response** 200: `data` is `TransferResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `number` | string |  |
+| `status` | enum |  |
+| `from` | object |  |
+| `from.id` | string (uuid) |  |
+| `from.name` | string |  |
+| `from.code` | string |  |
+| `to` | object |  |
+| `to.id` | string (uuid) |  |
+| `to.name` | string |  |
+| `to.code` | string |  |
+| `note` | string |  |
+| `lines` | object[] |  |
+| `lines[][].variantId` | string (uuid) |  |
+| `lines[][].productId` | string (uuid) |  |
+| `lines[][].sku` | string |  |
+| `lines[][].quantity` | integer |  |
+| `lines[][].received` | integer |  |
+| `lines[][].damaged` | integer |  |
+| `lines[][].missing` | integer |  |
+| `units` | integer |  |
+| `received` | integer |  |
+| `damaged` | integer |  |
+| `missing` | integer |  |
+| `createdBy` | string (uuid) |  |
+| `createdAt` | string (date-time) |  |
+| `dispatchedBy` | string (uuid) |  |
+| `dispatchedAt` | string (date-time) |  |
+| `receivedBy` | string (uuid) |  |
+| `receivedAt` | string (date-time) |  |
+| `receiptNote` | string |  |
+| `cancelledBy` | string (uuid) |  |
+| `cancelledAt` | string (date-time) |  |
+| `cancelReason` | string |  |
+| `history` | object[] |  |
+| `history[][].fromStatus` | string |  |
+| `history[][].toStatus` | string |  |
+| `history[][].actor` | string |  |
+| `history[][].note` | string |  |
+| `history[][].createdAt` | string (date-time) |  |
+
+</details>
+
+### Error codes of transfer-service
+
+Besides the common ones in the README. Each endpoint's description names the codes it is known for;
+switch on `code`, and show `message` (it is written for the user).
+
+| HTTP | `code` | Message |
+|---|---|---|
+| 403 | `CONFLICT_OF_INTEREST` | You cannot review or moderate a vendor you belong to. |
+| 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
+| 403 | `VENDOR_PERMISSION_DENIED` | You do not have permission to do this for this vendor. |
+| 404 | `TRANSFER_NOT_FOUND` | Transfer not found. |
+| 404 | `VENDOR_NOT_FOUND` | Vendor not found. |
+| 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
+| 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
+| 409 | `RECEIPT_IN_PROGRESS` | A receipt with other numbers is being recorded for this transfer. Retry it with the same numbers. |
+| 409 | `VENDOR_NOT_ACTIVE` | The vendor is not active. |
+| 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
+| 422 | `INVALID_STATUS_TRANSITION` | This action is not allowed in the current status. |
+| 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
+| 422 | `RECEIPT_LINES_MISMATCH` | List every item of the transfer once, with what arrived. |
+| 422 | `SAME_WAREHOUSE` | Choose two different warehouses. |
