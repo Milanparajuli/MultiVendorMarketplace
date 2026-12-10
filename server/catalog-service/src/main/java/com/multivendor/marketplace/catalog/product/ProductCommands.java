@@ -19,4 +19,8 @@ public final class ProductCommands {
 
     public record VariantChange(String name, BigDecimal price, boolean active) {
     }
+
+    /** A product sold as one item, without variants. */
+    public record SimpleItem(String sku, BigDecimal price) {
+    }
 }

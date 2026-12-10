@@ -50,6 +50,16 @@ public class Product extends BaseEntity {
     @Column(name = "max_price", precision = 12, scale = 2)
     private BigDecimal maxPrice;
 
+    /** False for a simple product, which carries its own SKU and price; set at creation and never changed. */
+    @Column(name = "has_variants", nullable = false, updatable = false)
+    private boolean hasVariants = true;
+
+    @Column(length = 64, updatable = false)
+    private String sku;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal price;
+
     @Column(name = "rejection_reason", length = 500)
     private String rejectionReason;
 
@@ -153,6 +163,31 @@ public class Product extends BaseEntity {
     }
 
     /** Keeps the listing's price range in step with its active variants. */
+    /** Makes a new product a simple item; only before it is first saved. */
+    public void makeSimple(String sku, BigDecimal price) {
+        this.hasVariants = false;
+        this.sku = sku;
+        setPrice(price);
+    }
+
+    /** A simple product's price; takes effect at once, without review, as for a variant. */
+    public void setPrice(BigDecimal price) {
+        this.price = price;
+        updatePriceRange(price, price);
+    }
+
+    public boolean hasVariants() {
+        return hasVariants;
+    }
+
+    public String getSku() {
+        return sku;
+    }
+
+    public BigDecimal getPrice() {
+        return price;
+    }
+
     public void updatePriceRange(BigDecimal min, BigDecimal max) {
         this.minPrice = min;
         this.maxPrice = max;

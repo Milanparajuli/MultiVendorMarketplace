@@ -41,6 +41,14 @@ public class AvailabilityChangedHandler implements EventHandler {
                 .param("inStock", availability.inStock()).param("asOf", Timestamp.from(event.occurredAt()))
                 .param("variantId", availability.variantId())
                 .update();
+        // A simple product's stock item is the product itself.
+        jdbc.sql("""
+                        update products set in_stock = :inStock, stock_as_of = :asOf
+                        where id = :variantId and not has_variants and (stock_as_of is null or stock_as_of < :asOf)
+                        """)
+                .param("inStock", availability.inStock()).param("asOf", Timestamp.from(event.occurredAt()))
+                .param("variantId", availability.variantId())
+                .update();
     }
 
     record Availability(UUID variantId, boolean inStock) {

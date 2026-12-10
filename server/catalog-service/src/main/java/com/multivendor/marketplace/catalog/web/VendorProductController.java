@@ -66,11 +66,12 @@ public class VendorProductController {
         return ApiResponse.ok(queries.search(filter, QueryPage.of(pageable), ProductSummaryResponse::from), "Products loaded.");
     }
 
-    /** Create a product as a draft, with 1-50 variants (SKUs unique within the vendor, compared ignoring case). The vendor must be active. Needs MANAGE_PRODUCTS. */
+    /** Create a product as a draft, with 1-50 variants or as a simple item (send `simple` with SKU and price instead of variants) (SKUs unique within the vendor, compared ignoring case). The vendor must be active. Needs MANAGE_PRODUCTS. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<ApiResponse<ProductResponse>> create(@PathVariable UUID vendorId, @Valid @RequestBody CreateProductRequest body) {
-        var product = products.create(vendorId, body.content().toContent(), body.variants().stream().map(VariantRequest::toCommand).toList());
+        var product = products.create(vendorId, body.content().toContent(), body.variantsOrEmpty().stream().map(VariantRequest::toCommand).toList(),
+                body.simple() == null ? null : body.simple().toCommand());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(ProductResponse.from(products.get(vendorId, product.getId())), "Product saved as a draft."));
     }
@@ -115,6 +116,14 @@ public class VendorProductController {
     @PostMapping("/{productId}/show")
     public ApiResponse<ProductStatusResponse> show(@PathVariable UUID vendorId, @PathVariable UUID productId) {
         return ApiResponse.ok(ProductStatusResponse.from(products.hide(vendorId, productId, false)), "Product is visible again.");
+    }
+
+    /** Change a simple product's price (one sold without variants). Takes effect at once without review; placed orders keep their price. Needs MANAGE_PRODUCTS. */
+    @PutMapping("/{productId}/price")
+    public ApiResponse<ProductResponse> setPrice(@PathVariable UUID vendorId, @PathVariable UUID productId,
+                                                 @Valid @RequestBody com.multivendor.marketplace.catalog.web.dto.CatalogDtos.PriceRequest body) {
+        products.setPrice(vendorId, productId, body.price());
+        return ApiResponse.ok(ProductResponse.from(products.get(vendorId, productId)), "Price updated.");
     }
 
     /** Add a variant. An approved product goes back to review. Needs MANAGE_PRODUCTS. */

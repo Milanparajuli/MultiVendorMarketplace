@@ -24,6 +24,8 @@ public enum CatalogErrorCode implements ErrorCode {
     COMMISSION_RULE_OVERLAPS(HttpStatus.CONFLICT, "Another rule already covers this store and category for part of that period. End it first."),
     COMMISSION_RULE_NOT_FOUND(HttpStatus.NOT_FOUND, "Commission rule not found."),
     COMMISSION_RULE_ENDED(HttpStatus.CONFLICT, "This commission rule has already ended."),
+    PRODUCT_HAS_NO_VARIANTS(HttpStatus.UNPROCESSABLE_CONTENT, "This product is sold as a single item without variants."),
+    PRODUCT_HAS_VARIANTS(HttpStatus.UNPROCESSABLE_CONTENT, "This product has variants. Change the price on each variant."),
     REVIEW_NOT_ALLOWED(HttpStatus.UNPROCESSABLE_CONTENT, "You can review a product once it has been delivered to you."),
     REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "Review not found."),
     WISHLIST_FULL(HttpStatus.UNPROCESSABLE_CONTENT, "Your wishlist can hold up to 200 products. Please remove one first.");

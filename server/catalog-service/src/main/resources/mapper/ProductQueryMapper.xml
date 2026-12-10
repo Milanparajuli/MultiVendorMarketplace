@@ -12,13 +12,20 @@
         p.rating_count, case when p.rating_count &gt; 0 then round(p.rating_sum::numeric / p.rating_count, 1) end as rating_average
     </sql>
 
+    <!-- In stock: any active variant in stock, or for a simple product its own flag. -->
+    <sql id="inStock">
+        (case when p.has_variants
+              then exists (select 1 from product_variants v where v.product_id = p.id and v.active and v.in_stock)
+              else p.in_stock end)
+    </sql>
+
     <sql id="firstImage">
         (select i.url from product_images i where i.product_id = p.id order by i.position limit 1)
     </sql>
 
     <select id="browse" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$ProductCardRow">
         select p.id, p.slug, p.title, p.min_price, p.max_price, <include refid="firstImage"/> as image_url,
-               exists (select 1 from product_variants v where v.product_id = p.id and v.active and v.in_stock) as in_stock,
+               <include refid="inStock"/> as in_stock,
                p.vendor_id, vs.slug as vendor_slug, vs.display_name as vendor_name, p.category_id, p.published_at,
                <include refid="rating"/>
         from products p
@@ -30,7 +37,7 @@
             <if test="f.minPrice != null">and p.min_price &gt;= #{f.minPrice}</if>
             <if test="f.maxPrice != null">and p.min_price &lt;= #{f.maxPrice}</if>
             <if test="f.inStockOnly">
-                and exists (select 1 from product_variants v where v.product_id = p.id and v.active and v.in_stock)
+                and <include refid="inStock"/>
             </if>
             <if test="f.categoryId != null">
                 and p.category_id in (
@@ -61,7 +68,7 @@
     <select id="findPublicProduct" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$PublicProductRow">
         select p.id, p.slug, p.title, p.description, p.min_price, p.max_price, p.vendor_id, vs.slug as vendor_slug,
                vs.display_name as vendor_name, p.category_id, c.name as category_name, c.path as category_path,
-               p.published_at, <include refid="rating"/>
+               p.published_at, <include refid="rating"/>, p.has_variants, p.sku, p.in_stock
         from products p
         join vendor_states vs on vs.vendor_id = p.vendor_id
         join categories c on c.id = p.category_id
@@ -71,7 +78,7 @@
     <!-- A customer's wishlist, newest first; only products still in the shop window. -->
     <select id="wishlist" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$ProductCardRow">
         select p.id, p.slug, p.title, p.min_price, p.max_price, <include refid="firstImage"/> as image_url,
-               exists (select 1 from product_variants v where v.product_id = p.id and v.active and v.in_stock) as in_stock,
+               <include refid="inStock"/> as in_stock,
                p.vendor_id, vs.slug as vendor_slug, vs.display_name as vendor_name, p.category_id, p.published_at,
                <include refid="rating"/>
         from wishlist_items w
@@ -107,7 +114,7 @@
     <select id="searchProducts" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$ProductSummaryRow">
         select p.id, p.vendor_id, p.slug, p.title, p.status, p.min_price, p.max_price,
                (select count(*) from product_variants v where v.product_id = p.id)::int as variant_count,
-               <include refid="firstImage"/> as image_url, p.submitted_at, p.updated_at
+               <include refid="firstImage"/> as image_url, p.submitted_at, p.updated_at, p.has_variants
         from products p
         <include refid="backOfficeFilters"/>
         order by
@@ -129,13 +136,20 @@
     </select>
 
     <select id="findVariantSnapshots" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$VariantSnapshotRow">
-        select v.id as variant_id, v.product_id, v.vendor_id, vs.display_name as vendor_name, v.sku, p.title as product_title,
+        with items as (
+            select v.id, v.product_id, v.sku, v.name, v.price, v.active from product_variants v
+            where v.id in <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            union all
+            select p.id, p.id, p.sku, '', p.price, true from products p
+            where not p.has_variants and p.id in <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        )
+        select v.id as variant_id, v.product_id, p.vendor_id, vs.display_name as vendor_name, v.sku, p.title as product_title,
                v.name as variant_name,
                v.price, <include refid="firstImage"/> as image_url, p.category_id,
                coalesce(r.rate_bps, c.commission_rate_bps) as commission_rate_bps,
                c.return_window_days,
                (p.status = 'ACTIVE' and v.active and coalesce(vs.status = 'ACTIVE', false)) as sellable
-        from product_variants v
+        from items v
         join products p on p.id = v.product_id
         join categories c on c.id = p.category_id
         left join vendor_states vs on vs.vendor_id = p.vendor_id
@@ -149,7 +163,5 @@
             order by (r.vendor_id is not null) desc, (r.category_id is not null) desc, r.starts_at desc
             limit 1
         ) r on true
-        where v.id in
-        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
 </mapper>

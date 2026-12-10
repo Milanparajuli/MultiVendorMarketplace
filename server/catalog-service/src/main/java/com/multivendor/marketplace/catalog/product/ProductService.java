@@ -75,17 +75,38 @@ public class ProductService {
         this.tx = new TransactionTemplate(transactionManager);
     }
 
-    public Product create(UUID vendorId, Content content, List<NewVariant> newVariants) {
+    /**
+     * A new draft: with variants, or (when {@code simple} is given) as one simple item with its own SKU and price.
+     * Exactly one of the two.
+     */
+    public Product create(UUID vendorId, Content content, List<NewVariant> newVariants, ProductCommands.SimpleItem simple) {
         UUID actor = access.requireActive(vendorId, PERMISSION);
         checkImages(content.images());
-        List<NewVariant> normalized = normalize(newVariants);
+        if (simple != null && !newVariants.isEmpty()) {
+            throw BusinessException.invalidField("variants", "SimpleProduct", "must be empty for a product sold as a single item");
+        }
+        if (simple == null && newVariants.isEmpty()) {
+            throw BusinessException.invalidField("variants", "NotEmpty", "needs at least one variant, or send simple for a single item");
+        }
+        List<NewVariant> normalized = simple == null ? normalize(newVariants)
+                : List.of(new NewVariant(simple.sku().strip().toUpperCase(Locale.ROOT), "", simple.price()));
         return tx.execute(status -> {
             categories.requireListable(content.categoryId());
             requireUnusedSkus(vendorId, normalized);
             quotas.claim(com.multivendor.marketplace.shared.kernel.tenant.Quota.MAX_PRODUCTS);
-            Product product = products.save(new Product(vendorId, content.categoryId(), content.title(), uniqueSlug(content.title()),
-                    content.description(), content.images(), content.specifications()));
+            Product draft = new Product(vendorId, content.categoryId(), content.title(), uniqueSlug(content.title()),
+                    content.description(), content.images(), content.specifications());
+            if (simple != null) {
+                draft.makeSimple(normalized.getFirst().sku(), simple.price());
+            }
+            Product product = products.save(draft);
             Instant now = clock.instant();
+            if (simple != null) {
+                events.simpleProductCreated(product);
+                history.save(new ProductStatusChange(product.getId(), null, ProductStatus.DRAFT, "Created", actor.toString(), now));
+                audit.record("PRODUCT_CREATED", "PRODUCT", product.getId(), Map.of("vendorId", vendorId, "variants", 0));
+                return product;
+            }
             for (NewVariant v : normalized) {
                 ProductVariant variant = variants.save(new ProductVariant(product.getId(), vendorId, v.sku(), v.name(), v.price()));
                 events.variantCreated(variant);
@@ -120,6 +141,9 @@ public class ProductService {
         NewVariant v = normalize(List.of(newVariant)).getFirst();
         return tx.execute(status -> {
             Product product = find(vendorId, productId);
+            if (!product.hasVariants()) {
+                throw new BusinessException(CatalogErrorCode.PRODUCT_HAS_NO_VARIANTS);
+            }
             if (variants.countByProductId(productId) >= MAX_VARIANTS) {
                 throw new BusinessException(CatalogErrorCode.TOO_MANY_VARIANTS);
             }
@@ -155,6 +179,24 @@ public class ProductService {
             audit.record("VARIANT_UPDATED", "PRODUCT", productId, Map.of("variantId", variantId,
                     "fromPrice", oldPrice.toPlainString(), "toPrice", change.price().toPlainString(), "active", change.active()));
             return variant;
+        });
+    }
+
+    /** A simple product's price: takes effect at once and needs no review. Placed orders keep their price. */
+    public Product setPrice(UUID vendorId, UUID productId, BigDecimal price) {
+        access.require(vendorId, PERMISSION);
+        return tx.execute(status -> {
+            Product product = find(vendorId, productId);
+            if (product.hasVariants()) {
+                throw new BusinessException(CatalogErrorCode.PRODUCT_HAS_VARIANTS);
+            }
+            if (product.getStatus() == ProductStatus.REMOVED) {
+                throw new BusinessException(CatalogErrorCode.PRODUCT_NOT_EDITABLE);
+            }
+            BigDecimal old = product.getPrice();
+            product.setPrice(price);
+            audit.record("PRODUCT_PRICE_UPDATED", "PRODUCT", productId, Map.of("fromPrice", old.toPlainString(), "toPrice", price.toPlainString()));
+            return product;
         });
     }
 
@@ -220,7 +262,7 @@ public class ProductService {
         if (product.getImages().size() < properties.minImages()) {
             missing.add(new ApiFieldError("images", "MinImages", "needs at least " + properties.minImages() + " images"));
         }
-        if (activeVariants(product.getId()).isEmpty()) {
+        if (product.hasVariants() && activeVariants(product.getId()).isEmpty()) {
             missing.add(new ApiFieldError("variants", "MinVariants", "needs at least one active variant"));
         }
         if (!missing.isEmpty()) {
@@ -236,6 +278,9 @@ public class ProductService {
     }
 
     private void refreshPriceRange(Product product) {
+        if (!product.hasVariants()) {
+            return;
+        }
         List<ProductVariant> active = activeVariants(product.getId());
         product.updatePriceRange(
                 active.stream().map(ProductVariant::getPrice).min(Comparator.naturalOrder()).orElse(null),
@@ -266,7 +311,9 @@ public class ProductService {
     }
 
     private void requireUnusedSkus(UUID vendorId, List<NewVariant> list) {
-        if (variants.existsByVendorIdAndSkuIn(vendorId, list.stream().map(NewVariant::sku).toList())) {
+        List<String> skus = list.stream().map(NewVariant::sku).toList();
+        // SKUs are unique across a store's variants and simple products alike.
+        if (variants.existsByVendorIdAndSkuIn(vendorId, skus) || products.existsByVendorIdAndSkuIn(vendorId, skus)) {
             throw new BusinessException(CatalogErrorCode.SKU_ALREADY_USED);
         }
     }

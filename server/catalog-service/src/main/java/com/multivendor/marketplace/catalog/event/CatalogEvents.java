@@ -26,6 +26,12 @@ public class CatalogEvents {
                 new VariantCreated(variant.getId(), variant.getProductId(), variant.getVendorId(), variant.getSku()));
     }
 
+    /** A simple product is announced like a variant: its own id is the item id inventory keeps stock under. */
+    public void simpleProductCreated(com.multivendor.marketplace.catalog.product.Product product) {
+        outbox.publish(VARIANT_CREATED, product.getId(),
+                new VariantCreated(product.getId(), product.getId(), product.getVendorId(), product.getSku()));
+    }
+
     /** @param decision APPROVED, REJECTED or REMOVED */
     public void productReviewed(UUID productId, UUID vendorId, String title, String decision, String reason) {
         outbox.publish(PRODUCT_REVIEWED, productId, new ProductReviewed(productId, vendorId, title, decision, reason));

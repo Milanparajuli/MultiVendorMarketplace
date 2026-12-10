@@ -19,14 +19,14 @@ public final class CatalogRows {
     /** A product in back-office lists (vendor's own listings, moderation queue). */
     public record ProductSummaryRow(UUID id, UUID vendorId, String slug, String title, String status, BigDecimal minPrice,
                                     BigDecimal maxPrice, int variantCount, String imageUrl, Instant submittedAt,
-                                    Instant updatedAt) {
+                                    Instant updatedAt, boolean hasVariants) {
     }
 
     /** Public product page header. */
     public record PublicProductRow(UUID id, String slug, String title, String description, BigDecimal minPrice,
                                    BigDecimal maxPrice, UUID vendorId, String vendorSlug, String vendorName, UUID categoryId,
                                    String categoryName, String categoryPath, Instant publishedAt, int ratingCount,
-                                   BigDecimal ratingAverage) {
+                                   BigDecimal ratingAverage, boolean hasVariants, String sku, boolean inStock) {
     }
 
     public record PublicVariantRow(UUID id, String sku, String name, BigDecimal price, boolean inStock) {

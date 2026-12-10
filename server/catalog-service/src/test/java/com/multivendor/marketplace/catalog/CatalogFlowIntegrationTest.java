@@ -448,6 +448,62 @@ class CatalogFlowIntegrationTest {
         mvc.perform(get("/api/v1/products/" + tea + "/reviews")).andExpect(jsonPath("$.data.summary.count").value(0));
     }
 
+    @Test
+    void aProductWithoutVariantsIsSoldAsOneSimpleItem() throws Exception {
+        UUID category = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
+                Map.of("name", "Books " + suffix(), "commissionRateBps", 600, "returnWindowDays", 7)).andExpect(status().isCreated()));
+        vendorEvent("ACTIVE", Instant.now());
+        String sku = ("BK-" + suffix()).toUpperCase();
+        call(post(products()), gitaToken, Map.of("content", content(category, "Muna Madan " + suffix()))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("variants"));
+        call(post(products()), gitaToken, Map.of("content", content(category, "Muna Madan " + suffix()),
+                "variants", List.of(variant("X-" + suffix(), "A", "100.00")), "simple", Map.of("sku", sku, "price", "450.00")))
+                .andExpect(status().isBadRequest());
+
+        JsonNode created = body(call(post(products()), gitaToken, Map.of("content", content(category, "Muna Madan " + suffix()),
+                        "simple", Map.of("sku", sku.toLowerCase(), "price", "450.00")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.hasVariants").value(false))
+                .andExpect(jsonPath("$.data.sku").value(sku))
+                .andExpect(jsonPath("$.data.minPrice").value(450.00))
+                .andExpect(jsonPath("$.data.variants", hasSize(0))));
+        UUID book = UUID.fromString(created.get("data").get("id").asString());
+        String slug = created.get("data").get("slug").asString();
+
+        // Inventory hears of it like a variant, under the product's own id.
+        assertThat(jdbc.sql("""
+                        select count(*) from outbox_events e where e.event_type = 'catalog.variant-created'
+                          and cast(e.payload ->> 'variantId' as uuid) = :id and cast(e.payload ->> 'productId' as uuid) = :id
+                        """).param("id", book).query(Long.class).single()).isEqualTo(1);
+        // Its SKU is taken for variants too; it cannot get variants.
+        call(post(products()), gitaToken, bowl(category, "Another " + suffix(), List.of(variant(sku, "Copy", "100.00"))))
+                .andExpect(jsonPath("$.code").value("SKU_ALREADY_USED"));
+        call(post(products() + "/" + book + "/variants"), gitaToken, variant("NEW-" + suffix(), "Hardcover", "900.00"))
+                .andExpect(jsonPath("$.code").value("PRODUCT_HAS_NO_VARIANTS"));
+
+        call(post(products() + "/" + book + "/submit"), gitaToken, null).andExpect(jsonPath("$.data.status").value("PENDING_APPROVAL"));
+        call(post("/api/v1/admin/catalog/products/" + book + "/approve"), mayaToken, null).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/products/" + slug)).andExpect(jsonPath("$.data.hasVariants").value(false))
+                .andExpect(jsonPath("$.data.inStock").value(false)).andExpect(jsonPath("$.data.variants", hasSize(0)));
+
+        // Stock arrives for the product's id; the shop shows it in stock.
+        deliver("inventory.availability-changed", "inventory-service", Instant.now(), Map.of("variantId", book, "inStock", true));
+        mvc.perform(get("/api/v1/products/" + slug)).andExpect(jsonPath("$.data.inStock").value(true));
+        mvc.perform(get("/api/v1/products").param("categoryId", category.toString()).param("inStock", "true"))
+                .andExpect(jsonPath("$.data.content[0].inStock").value(true));
+
+        // The price changes at once, without review; checkout's snapshot sells it under the product id.
+        call(put(products() + "/" + book + "/price"), gitaToken, Map.of("price", "500.00"))
+                .andExpect(jsonPath("$.data.status").value("ACTIVE")).andExpect(jsonPath("$.data.price").value(500.00));
+        mvc.perform(get("/internal/v1/variants").param("ids", book.toString())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + CatalogTestSupport.serviceToken("order-service", "internal catalog.read")))
+                .andExpect(jsonPath("$.data[0].variantId").value(book.toString()))
+                .andExpect(jsonPath("$.data[0].productId").value(book.toString()))
+                .andExpect(jsonPath("$.data[0].price").value(500.00))
+                .andExpect(jsonPath("$.data[0].commissionRateBps").value(600))
+                .andExpect(jsonPath("$.data[0].sellable").value(true));
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------
 
     private String products() {

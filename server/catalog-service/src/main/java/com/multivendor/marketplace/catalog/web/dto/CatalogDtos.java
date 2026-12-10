@@ -82,9 +82,28 @@ public final class CatalogDtos {
         }
     }
 
+    /** Either variants (1-50) or simple: one item with its own SKU and price, for a product without variants. */
     public record CreateProductRequest(
             @NotNull @Valid ProductContentRequest content,
-            @NotEmpty @Size(max = 50) List<@Valid @NotNull VariantRequest> variants) {
+            @Size(max = 50) List<@Valid @NotNull VariantRequest> variants,
+            @Valid SimpleItemRequest simple) {
+
+        public List<VariantRequest> variantsOrEmpty() {
+            return variants == null ? List.of() : variants;
+        }
+    }
+
+    public record SimpleItemRequest(
+            @NotBlank @Pattern(regexp = SKU) String sku,
+            @NotNull @DecimalMin("1.00") @DecimalMax("10000000.00") @Digits(integer = 10, fraction = 2) BigDecimal price) {
+
+        public ProductCommands.SimpleItem toCommand() {
+            return new ProductCommands.SimpleItem(sku, price);
+        }
+    }
+
+    public record PriceRequest(
+            @NotNull @DecimalMin("1.00") @DecimalMax("10000000.00") @Digits(integer = 10, fraction = 2) BigDecimal price) {
     }
 
     public record UpdateProductRequest(
@@ -162,7 +181,8 @@ public final class CatalogDtos {
     public record ProductResponse(UUID id, UUID vendorId, UUID categoryId, String title, String slug, String description,
                                   ProductStatus status, String rejectionReason, BigDecimal minPrice, BigDecimal maxPrice,
                                   List<String> images, List<SpecificationDto> specifications, List<VariantResponse> variants,
-                                  List<StatusChangeResponse> history, Instant submittedAt, Instant publishedAt, long version) {
+                                  List<StatusChangeResponse> history, Instant submittedAt, Instant publishedAt, long version,
+                                  boolean hasVariants, String sku, BigDecimal price) {
 
         public static ProductResponse from(ProductDetails d) {
             Product p = d.product();
@@ -171,7 +191,7 @@ public final class CatalogDtos {
                     d.specifications().stream().map(SpecificationDto::from).toList(),
                     d.variants().stream().map(VariantResponse::from).toList(),
                     d.history().stream().map(StatusChangeResponse::from).toList(),
-                    p.getSubmittedAt(), p.getPublishedAt(), p.getVersion());
+                    p.getSubmittedAt(), p.getPublishedAt(), p.getVersion(), p.hasVariants(), p.getSku(), p.getPrice());
         }
     }
 
@@ -185,27 +205,28 @@ public final class CatalogDtos {
 
     public record ProductSummaryResponse(UUID id, UUID vendorId, String slug, String title, String status, BigDecimal minPrice,
                                          BigDecimal maxPrice, int variantCount, String imageUrl, Instant submittedAt,
-                                         Instant updatedAt) {
+                                         Instant updatedAt, boolean hasVariants) {
 
         public static ProductSummaryResponse from(CatalogRows.ProductSummaryRow r) {
             return new ProductSummaryResponse(r.id(), r.vendorId(), r.slug(), r.title(), r.status(), r.minPrice(), r.maxPrice(),
-                    r.variantCount(), r.imageUrl(), r.submittedAt(), r.updatedAt());
+                    r.variantCount(), r.imageUrl(), r.submittedAt(), r.updatedAt(), r.hasVariants());
         }
     }
 
     public record PublicProductResponse(UUID id, String slug, String title, String description, BigDecimal minPrice,
                                         BigDecimal maxPrice, boolean inStock, VendorRef vendor, CategoryRef category,
                                         List<String> images, List<SpecificationDto> specifications,
-                                        List<CatalogRows.PublicVariantRow> variants, int ratingCount, BigDecimal ratingAverage) {
+                                        List<CatalogRows.PublicVariantRow> variants, int ratingCount, BigDecimal ratingAverage,
+                                        boolean hasVariants, String sku) {
 
         public static PublicProductResponse from(PublicProduct d) {
             CatalogRows.PublicProductRow p = d.product();
             return new PublicProductResponse(p.id(), p.slug(), p.title(), p.description(), p.minPrice(), p.maxPrice(),
-                    d.variants().stream().anyMatch(CatalogRows.PublicVariantRow::inStock),
+                    p.hasVariants() ? d.variants().stream().anyMatch(CatalogRows.PublicVariantRow::inStock) : p.inStock(),
                     new VendorRef(p.vendorId(), p.vendorSlug(), p.vendorName()),
                     new CategoryRef(p.categoryId(), p.categoryName(), p.categoryPath()), d.images(),
                     d.specifications().stream().map(s -> new SpecificationDto(s.name(), s.value())).toList(), d.variants(),
-                    p.ratingCount(), p.ratingAverage());
+                    p.ratingCount(), p.ratingAverage(), p.hasVariants(), p.sku());
         }
     }
 
