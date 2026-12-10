@@ -324,6 +324,16 @@ class VendorFlowIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + VendorTestSupport.serviceToken("catalog-service", "internal vendor.read")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.sellable").value(true));
+        // Payout details only for finance-service's scope, and never the full account number.
+        mvc.perform(get("/internal/v1/vendors/" + vendorId + "/payout-profile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + VendorTestSupport.serviceToken("catalog-service", "internal vendor.read")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/internal/v1/vendors/" + vendorId + "/payout-profile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + VendorTestSupport.serviceToken("finance-service", "internal vendor.payouts")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.changePending").value(false))
+                .andExpect(jsonPath("$.data.account.maskedNumber").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.matchesPattern(".*[0-9]{5,}.*"))));
         mvc.perform(get("/internal/v1/vendors/" + vendorId + "/members/" + owner)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + VendorTestSupport.serviceToken("catalog-service", "internal vendor.read")))
                 .andExpect(status().isOk())
