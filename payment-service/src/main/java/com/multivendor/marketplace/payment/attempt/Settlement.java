@@ -144,7 +144,8 @@ public class Settlement {
         AttemptStatus previous = a.getStatus();
         a.paid(check.transactionId(), check.amount(), now);
         history(a, previous, source, check.rawStatus(), previous.open() ? "Payment received" : "Payment received after the attempt was closed");
-        BalanceLedger.Balance balance = ledger.credit(a.getOrderId(), check.amount());
+        BalanceLedger.Balance balance = ledger.credit(a.getOrderId(), check.amount(),
+                new BalanceLedger.Movement(a.getId(), a.getOrderNumber(), a.getProvider().name(), check.transactionId(), now));
         if (check.amount().compareTo(a.getAmount()) != 0) {
             a.flag("Received Rs " + check.amount().toPlainString() + " instead of Rs " + a.getAmount().toPlainString() + ".");
         }

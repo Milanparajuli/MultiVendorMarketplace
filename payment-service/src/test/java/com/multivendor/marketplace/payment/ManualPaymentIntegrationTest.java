@@ -144,6 +144,12 @@ class ManualPaymentIntegrationTest {
         call(post("/api/v1/admin/payments/refunds/" + refundId + "/approve"), financeB, null).andExpect(status().isOk());
         assertThat(jdbc.sql("select refunded from order_balances where order_id = :o").param("o", order).query(BigDecimal.class).single())
                 .isEqualByComparingTo("400.00");
+        // Accounting hears of each receipt and refund once, with the channel and reference it books them by.
+        assertThat(jdbc.sql("""
+                select event_type || ' ' || (payload ->> 'channel') || ' ' || (payload ->> 'amount') || ' ' || (payload ->> 'reference')
+                from outbox_events where event_type in ('payment.received', 'payment.refunded') and payload ->> 'orderId' = :o
+                order by event_type""").param("o", order.toString()).query(String.class).list())
+                .containsExactly("payment.received BANK_TRANSFER 2400.00 " + ref, "payment.refunded BANK_TRANSFER 400.00 NABIL-RF-2");
         call(post("/api/v1/admin/payments/refunds").header("Idempotency-Key", UUID.randomUUID().toString()), financeA,
                 Map.of("paymentId", id, "amount", "2100.00", "reason", "Too much refund", "providerReference", "NABIL-RF-3"))
                 .andExpect(jsonPath("$.code").value("REFUND_EXCEEDS_PAID"));

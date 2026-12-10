@@ -65,7 +65,11 @@ mvm:
       # Absolute, numbered totals per order; order-service ignores stale ones.
       payment.balance-changed: [ order-service ]
       payment.manual-payment-decided: [ communication-service ]
+      # Each receipt and refund with its channel, booked to the right bank or wallet account.
+      payment.received: [ accounting-service ]
+      payment.refunded: [ accounting-service ]
     endpoints:
+      accounting-service: ${ACCOUNTING_URL}
       order-service: ${ORDER_URL}
       communication-service: ${COMMUNICATION_URL}
   payment:

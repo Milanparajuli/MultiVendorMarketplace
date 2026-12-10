@@ -49,7 +49,7 @@ public class RefundService {
     }
 
     /** What a payment brought in, whichever kind it is; read under a row lock when {@code lock}. */
-    private record Received(UUID orderId, BigDecimal amount, boolean manual) {
+    private record Received(UUID orderId, BigDecimal amount, boolean manual, String orderNumber, String channel) {
     }
 
     private Received received(UUID paymentId, boolean lock) {
@@ -59,14 +59,14 @@ public class RefundService {
             if (a.getStatus() != AttemptStatus.PAID) {
                 throw new BusinessException(PaymentErrorCode.PAYMENT_NOT_RECEIVED);
             }
-            return new Received(a.getOrderId(), a.getPaidAmount(), false);
+            return new Received(a.getOrderId(), a.getPaidAmount(), false, a.getOrderNumber(), a.getProvider().name());
         }
         var m = (lock ? manualPayments.lock(paymentId) : manualPayments.findById(paymentId))
                 .orElseThrow(() -> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
         if (m.getStatus() != com.multivendor.marketplace.payment.manual.ManualPayment.Status.VERIFIED) {
             throw new BusinessException(PaymentErrorCode.PAYMENT_NOT_RECEIVED);
         }
-        return new Received(m.getOrderId(), m.getVerifiedAmount(), true);
+        return new Received(m.getOrderId(), m.getVerifiedAmount(), true, m.getOrderNumber(), m.getMethod().name());
     }
 
     /** @param paymentId an eSewa / Khalti payment or a verified manual payment (bank transfer, QR, cash) */
@@ -111,7 +111,8 @@ public class RefundService {
                 if (r.getAmount().compareTo(paid.amount().subtract(refunds.approvedFor(r.getPaymentId()))) > 0) {
                     throw new BusinessException(PaymentErrorCode.REFUND_EXCEEDS_PAID);
                 }
-                ledger.refund(r.getOrderId(), r.getAmount());
+                ledger.refund(r.getOrderId(), r.getAmount(), new BalanceLedger.Movement(r.getId(), paid.orderNumber(), paid.channel(),
+                        r.getProviderReference(), clock.instant()));
             }
             r.decide(outcome, actor, note, clock.instant());
             audit.record(outcome == Refund.Status.APPROVED ? "REFUND_APPROVED" : "REFUND_REJECTED", "REFUND", r.getId(),

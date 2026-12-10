@@ -129,7 +129,8 @@ public class ManualPayments {
         return tx.execute(s -> {
             ManualPayment p = decidable(id, actor);
             p.verify(amount, actor, note, clock.instant());
-            ledger.credit(p.getOrderId(), amount);
+            ledger.credit(p.getOrderId(), amount, new BalanceLedger.Movement(p.getId(), p.getOrderNumber(), p.getMethod().name(),
+                    p.getReference(), p.getPaidAt()));
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("amount", amount);
             details.put("claimed", p.getClaimedAmount());
