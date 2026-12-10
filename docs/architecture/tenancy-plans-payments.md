@@ -67,6 +67,21 @@ get its own database by changing that entry, without code changes.
    right) and grants each service's login CONNECT and CREATE on it, then publishes `tenant.created`. Each
    service creates its schema there, runs its Flyway migrations, then reports ready. A tenant goes ACTIVE only
    when every service is ready.
+   A connection remembers the marketplace it was opened for; SQL on it while another marketplace is current
+   (code that switched marketplace inside a transaction) is refused rather than run in the wrong database.
+
+   Compared with stancl/tenancy (Laravel), the same steps in this system:
+
+   | stancl/tenancy | Here |
+   |---|---|
+   | Identification middleware (subdomain, domain, request data) | Next.js sends `X-Tenant: <subdomain>`; custom domains by host; the gateway resolves the id and overwrites `X-Tenant-Id` |
+   | `tenancy()->initialize()` | `TenantFilter`: token's marketplace must match, status checked, `TenantContext` set |
+   | `DatabaseTenancyBootstrapper` | `TenantSchemaDataSource`: the marketplace's own database, the service's schema in it |
+   | `TenantCreated` → CreateDatabase, MigrateDatabase, Seed | tenant-service creates the database → `tenant.created` → each service migrates and seeds its schema, reports ready |
+   | `tenancy()->run()`, tenant-aware queues | `TenantContext.run`; events carry the marketplace; jobs run per marketplace |
+   | `tenants:migrate` | every marketplace migrated at each start; catch-up for missed ones |
+   | `DeleteDatabase` on delete | not automatic: a terminated marketplace's database is kept (records retention) |
+
 7. **Caches and keys.** Every cache key and lock key starts with the tenant id. Order numbers are per tenant
    (`HB-1001` in each marketplace).
 

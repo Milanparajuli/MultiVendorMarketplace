@@ -31,6 +31,8 @@ class TenantProvisioningTest {
 
     @Autowired
     com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas;
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
 
     /**
      * Each marketplace is in its own database: a connection for one marketplace opens that database (in this
@@ -53,6 +55,11 @@ class TenantProvisioningTest {
                 () -> jdbc.sql("select count(*) from audit_log where action = 'ISOLATION_CHECK'").query(Long.class).single());
         org.assertj.core.api.Assertions.assertThat(rows.apply(a)).isEqualTo(1);
         org.assertj.core.api.Assertions.assertThat(rows.apply(b)).isZero();
+        // Switching marketplace inside a transaction cannot reach the first marketplace's database: refused.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> com.multivendor.marketplace.shared.kernel.tenant.TenantContext.run(a,
+                        () -> tx.executeWithoutResult(status -> com.multivendor.marketplace.shared.kernel.tenant.TenantContext.run(b,
+                                () -> jdbc.sql("select count(*) from audit_log").query(Long.class).single()))))
+                .hasStackTraceContaining("Connection of marketplace " + a);
         // Nor does the service's own database hold any marketplace table.
         org.assertj.core.api.Assertions.assertThat(com.multivendor.marketplace.shared.kernel.tenant.TenantContext.call(null, () -> jdbc.sql(
                 "select count(*) from information_schema.tables where table_name = 'payment_attempts'").query(Long.class).single())).isZero();

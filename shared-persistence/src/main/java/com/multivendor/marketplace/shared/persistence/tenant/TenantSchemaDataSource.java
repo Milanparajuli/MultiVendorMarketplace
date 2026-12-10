@@ -70,16 +70,41 @@ public class TenantSchemaDataSource extends DelegatingDataSource implements Auto
     public Connection getConnection() throws SQLException {
         String tenant = TenantContext.current();
         if (tenant == null) {
-            return route(super.getConnection(), NO_TENANT);
+            return guard(route(super.getConnection(), NO_TENANT), null);
         }
         if (TenantContext.PLATFORM.equals(tenant)) {
-            return route(super.getConnection(), TenantContext.PLATFORM);
+            return guard(route(super.getConnection(), TenantContext.PLATFORM), tenant);
         }
         java.util.Set<String> visit = VISITING.get();
         if (visit != null) {
             visit.add(tenant);
         }
-        return route(databases.pool(tenant).getConnection(), databases.schema());
+        return guard(route(databases.pool(tenant).getConnection(), databases.schema()), tenant);
+    }
+
+    /**
+     * A connection belongs to the marketplace it was opened for. A transaction keeps its connection, so code that
+     * switched marketplace inside one would otherwise run its SQL in the first marketplace's database: any statement
+     * prepared while another marketplace is current is refused instead.
+     */
+    private static Connection guard(Connection connection, String owner) {
+        return (Connection) java.lang.reflect.Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[]{Connection.class},
+                (proxy, method, args) -> {
+                    String name = method.getName();
+                    if (name.equals("unwrap") && args[0] == Connection.class) {
+                        return proxy;
+                    }
+                    if ((name.equals("createStatement") || name.equals("prepareStatement") || name.equals("prepareCall")
+                            || name.equals("nativeSQL")) && !java.util.Objects.equals(owner, TenantContext.current())) {
+                        throw new SQLException("Connection of marketplace " + owner + " used while marketplace "
+                                + TenantContext.current() + " is current; switch marketplace outside the transaction", "08TEN");
+                    }
+                    try {
+                        return method.invoke(connection, args);
+                    } catch (java.lang.reflect.InvocationTargetException ex) {
+                        throw ex.getCause();
+                    }
+                });
     }
 
     /** Other logins are not supported: every connection uses the service's own login. */
