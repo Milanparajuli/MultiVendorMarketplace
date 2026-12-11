@@ -1,5 +1,7 @@
 package com.multivendor.marketplace.catalog.web;
 
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature;
 import com.multivendor.marketplace.catalog.discovery.ProductCards;
 import com.multivendor.marketplace.catalog.discovery.ProductViews;
 import com.multivendor.marketplace.catalog.discovery.Recommendations;
@@ -58,6 +60,7 @@ public class DiscoveryController {
     }
 
     /** "Customers also viewed": viewed or bought by the same people, then similar products. Public. */
+    @RequiresFeature(Feature.RECOMMENDATIONS)
     @GetMapping("/api/v1/products/{productId}/similar")
     @SecurityRequirements
     public ApiResponse<List<Recommended>> similar(@PathVariable UUID productId, @RequestParam(defaultValue = "12") @Min(1) @Max(24) int size) {
@@ -65,6 +68,7 @@ public class DiscoveryController {
     }
 
     /** "Frequently bought together": bought by the same customers; until there are such, popular complements. Public. */
+    @RequiresFeature(Feature.RECOMMENDATIONS)
     @GetMapping("/api/v1/products/{productId}/bought-together")
     @SecurityRequirements
     public ApiResponse<List<Recommended>> boughtTogether(@PathVariable UUID productId,
@@ -73,6 +77,7 @@ public class DiscoveryController {
     }
 
     /** Popular now, in a category (and its sub-categories) or overall. Public. */
+    @RequiresFeature(Feature.RECOMMENDATIONS)
     @GetMapping("/api/v1/catalog/recommendations/trending")
     @SecurityRequirements
     public ApiResponse<List<Recommended>> trending(@RequestParam(required = false) UUID categoryId,
@@ -84,6 +89,7 @@ public class DiscoveryController {
      * Personal recommendations from what the customer viewed, bought and saved; a guest sends the products it saw
      * (newest first, from the browser). With no history at all, what is popular. Public.
      */
+    @RequiresFeature(Feature.RECOMMENDATIONS)
     @GetMapping("/api/v1/catalog/recommendations/for-you")
     @SecurityRequirements
     public ApiResponse<List<Recommended>> forYou(@RequestParam(required = false) @Size(max = 30) List<UUID> seen,
@@ -114,6 +120,7 @@ public class DiscoveryController {
     }
 
     /** The variants of this product you are waiting for. */
+    @RequiresFeature(Feature.BACK_IN_STOCK_ALERTS)
     @GetMapping("/api/v1/products/{productId}/stock-alerts")
     @PreAuthorize("hasRole('CUSTOMER')")
     public ApiResponse<List<UUID>> waiting(@PathVariable UUID productId) {
@@ -121,12 +128,15 @@ public class DiscoveryController {
     }
 
     /** Tell me when this sold-out variant (a simple product: its own id) is back in stock. */
+    @RequiresFeature(Feature.BACK_IN_STOCK_ALERTS)
     @PutMapping("/api/v1/products/{productId}/stock-alerts/{variantId}")
     @PreAuthorize("hasRole('CUSTOMER')")
     public ApiResponse<Void> subscribe(@PathVariable UUID productId, @PathVariable UUID variantId) {
         alerts.subscribe(CurrentUser.require().id(), productId, variantId);
         return ApiResponse.ok("We will let you know when it is back.");
     }
+
+    @RequiresFeature(Feature.BACK_IN_STOCK_ALERTS)
 
     @DeleteMapping("/api/v1/products/{productId}/stock-alerts/{variantId}")
     @PreAuthorize("hasRole('CUSTOMER')")
@@ -136,6 +146,7 @@ public class DiscoveryController {
     }
 
     /** Your reviews (hidden ones with the reason) and the delivered products still waiting for your review. */
+    @RequiresFeature(Feature.REVIEWS)
     @GetMapping("/api/v1/catalog/me/reviews")
     @PreAuthorize("hasRole('CUSTOMER')")
     public ApiResponse<MyReviews> myReviews() {

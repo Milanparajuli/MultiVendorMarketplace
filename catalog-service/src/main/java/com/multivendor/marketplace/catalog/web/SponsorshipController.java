@@ -1,5 +1,7 @@
 package com.multivendor.marketplace.catalog.web;
 
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature;
 import com.multivendor.marketplace.catalog.product.ProductService;
 import com.multivendor.marketplace.catalog.sponsor.Sponsorships;
 import com.multivendor.marketplace.catalog.sponsor.Sponsorships.Settings;
@@ -39,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RestController
 @RequiredArgsConstructor
+@RequiresFeature(Feature.SPONSORED_PRODUCTS)
 public class SponsorshipController {
 
     static final String STATUS = "^(REQUESTED|LIVE|ENDED|REJECTED|CANCELLED)$";

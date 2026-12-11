@@ -54,11 +54,34 @@ class GrowthFeaturesIntegrationTest {
     RecommendationModel model;
     @MockitoBean
     VendorAccess access;
+    @Autowired
+    com.multivendor.marketplace.shared.test.TestTenant testTenant;
 
     final UUID vendor = UUID.randomUUID();
     String adminToken;
     String mayaToken;
     String gitaToken;
+
+    @org.junit.jupiter.api.AfterEach
+    void allFeaturesBack() {
+        testTenant.reset();
+    }
+
+    @Test
+    void aFeatureLeftOutOfThePlanIsRefusedAndItsJobDoesNothing() throws Exception {
+        testTenant.without(com.multivendor.marketplace.shared.kernel.tenant.Feature.PRODUCT_QUESTIONS,
+                com.multivendor.marketplace.shared.kernel.tenant.Feature.RECOMMENDATIONS,
+                com.multivendor.marketplace.shared.kernel.tenant.Feature.PRODUCT_IMPORT);
+        UUID any = UUID.randomUUID();
+        mvc.perform(get("/api/v1/products/" + any + "/questions"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FEATURE_NOT_IN_PLAN"));
+        mvc.perform(get("/api/v1/products/" + any + "/similar")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/catalog/vendors/" + vendor + "/imports").header("Authorization", "Bearer " + gitaToken))
+                .andExpect(status().isForbidden());
+        // What is not switched off still works: recently viewed belongs to browsing, not to recommendations.
+        mvc.perform(post("/api/v1/products/" + any + "/views").header("X-Visitor-Id", "visitor-12345")).andExpect(status().isOk());
+        org.assertj.core.api.Assertions.assertThat(model.run(null).processed()).isZero();
+    }
 
     @BeforeEach
     void setUp() throws Exception {

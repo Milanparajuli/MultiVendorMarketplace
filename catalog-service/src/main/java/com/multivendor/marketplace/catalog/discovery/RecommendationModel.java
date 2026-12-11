@@ -38,8 +38,11 @@ public class RecommendationModel implements TenantJob {
     private final ProductViews views;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements;
 
-    public RecommendationModel(JdbcClient jdbc, ProductViews views, PlatformTransactionManager transactionManager, Clock clock) {
+    public RecommendationModel(JdbcClient jdbc, ProductViews views, PlatformTransactionManager transactionManager, Clock clock,
+                               com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements) {
+        this.entitlements = entitlements;
         this.jdbc = jdbc;
         this.views = views;
         this.tx = new TransactionTemplate(transactionManager);
@@ -63,7 +66,7 @@ public class RecommendationModel implements TenantJob {
 
     @Override
     public JobResult run(JobRun run) {
-        return JobResult.done(rebuild(), false);
+        return entitlements.has(com.multivendor.marketplace.shared.kernel.tenant.Feature.RECOMMENDATIONS) ? JobResult.done(rebuild(), false) : JobResult.done(0, false);
     }
 
     /** @return how many similarity pairs the model now holds */

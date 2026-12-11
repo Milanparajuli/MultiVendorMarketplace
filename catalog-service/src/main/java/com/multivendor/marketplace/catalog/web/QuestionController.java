@@ -1,5 +1,7 @@
 package com.multivendor.marketplace.catalog.web;
 
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature;
 import com.multivendor.marketplace.catalog.product.ProductService;
 import com.multivendor.marketplace.catalog.question.Questions;
 import com.multivendor.marketplace.catalog.question.Questions.Question;
@@ -33,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RestController
 @RequiredArgsConstructor
+@RequiresFeature(Feature.PRODUCT_QUESTIONS)
 public class QuestionController {
 
     private final Questions questions;

@@ -1,5 +1,7 @@
 package com.multivendor.marketplace.catalog.web;
 
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature;
 import com.multivendor.marketplace.catalog.review.ReviewService;
 import com.multivendor.marketplace.catalog.review.ReviewService.Mine;
 import com.multivendor.marketplace.catalog.review.ReviewService.ReviewView;
@@ -31,6 +33,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/products/{productId}/reviews")
 @RequiredArgsConstructor
 @Validated
+@RequiresFeature(Feature.REVIEWS)
 public class ReviewController {
 
     private final ReviewService reviews;

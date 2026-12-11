@@ -17,7 +17,14 @@ public enum Feature {
     MULTI_VENDOR(null, "Other businesses can apply to sell. Off: only stores created by the marketplace."),
     VENDOR_STAFF(null, "Stores can add team members with limited permissions."),
     DEVICE_MANAGEMENT(null, "Users can see their devices and sign them out."),
-    CUSTOM_DOMAIN(null, "The marketplace can use its own domain name.");
+    CUSTOM_DOMAIN(null, "The marketplace can use its own domain name."),
+    REVIEWS(null, "Customers rate and review products delivered to them; stores reply."),
+    PRODUCT_QUESTIONS(null, "Shoppers ask questions on product pages; stores answer in public."),
+    SPONSORED_PRODUCTS(null, "Stores pay to show products in sponsored places."),
+    PRODUCT_IMPORT(null, "Stores add many products at once from a CSV file."),
+    RECOMMENDATIONS(null, "Bought together, similar, trending and personal picks."),
+    BACK_IN_STOCK_ALERTS(null, "Customers ask to be told when a sold-out option is back."),
+    CART_REMINDERS(null, "Customers are reminded of a cart they left.");
 
     private final Feature requires;
     private final String description;

@@ -38,9 +38,11 @@ public class CartReminders implements TenantJob {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final Duration delay;
+    private final com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements;
 
     public CartReminders(JdbcClient jdbc, OrderEvents events, PlatformTransactionManager transactionManager, Clock clock,
-                         @Value("${mvm.order.cart-reminder-delay:3h}") Duration delay) {
+                         @Value("${mvm.order.cart-reminder-delay:3h}") Duration delay, com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements) {
+        this.entitlements = entitlements;
         this.jdbc = jdbc;
         this.events = events;
         this.tx = new TransactionTemplate(transactionManager);
@@ -65,6 +67,9 @@ public class CartReminders implements TenantJob {
 
     @Override
     public JobResult run(JobRun run) {
+        if (!entitlements.has(com.multivendor.marketplace.shared.kernel.tenant.Feature.CART_REMINDERS)) {
+            return JobResult.done(0, false);
+        }
         int total = 0;
         int n;
         do {

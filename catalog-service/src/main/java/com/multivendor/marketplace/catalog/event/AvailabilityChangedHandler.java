@@ -16,8 +16,11 @@ public class AvailabilityChangedHandler implements EventHandler {
     private final JdbcClient jdbc;
     private final JsonMapper json;
     private final com.multivendor.marketplace.catalog.discovery.StockAlerts alerts;
+    private final com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements;
 
-    public AvailabilityChangedHandler(JdbcClient jdbc, JsonMapper json, com.multivendor.marketplace.catalog.discovery.StockAlerts alerts) {
+    public AvailabilityChangedHandler(JdbcClient jdbc, JsonMapper json, com.multivendor.marketplace.catalog.discovery.StockAlerts alerts,
+                                      com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements) {
+        this.entitlements = entitlements;
         this.jdbc = jdbc;
         this.json = json;
         this.alerts = alerts;
@@ -57,7 +60,9 @@ public class AvailabilityChangedHandler implements EventHandler {
                 .param("variantId", availability.variantId())
                 .update();
         if (changed > 0 && wasOut && availability.inStock()) {
-            alerts.backInStock(availability.variantId());
+            if (entitlements.has(com.multivendor.marketplace.shared.kernel.tenant.Feature.BACK_IN_STOCK_ALERTS)) {
+                alerts.backInStock(availability.variantId());
+            }
         }
     }
 

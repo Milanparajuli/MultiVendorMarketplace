@@ -1,5 +1,7 @@
 package com.multivendor.marketplace.catalog.web;
 
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature;
 import com.multivendor.marketplace.catalog.imports.ProductImport;
 import com.multivendor.marketplace.catalog.product.ProductService;
 import com.multivendor.marketplace.catalog.web.dto.CatalogDtos;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RestController
 @RequiredArgsConstructor
+@RequiresFeature(Feature.PRODUCT_IMPORT)
 public class ImportController {
 
     private final ProductImport imports;

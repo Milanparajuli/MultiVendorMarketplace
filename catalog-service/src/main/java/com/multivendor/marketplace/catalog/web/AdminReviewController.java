@@ -1,5 +1,7 @@
 package com.multivendor.marketplace.catalog.web;
 
+import com.multivendor.marketplace.shared.kernel.tenant.Feature;
+import com.multivendor.marketplace.shared.kernel.tenant.RequiresFeature;
 import com.multivendor.marketplace.catalog.review.ReviewService;
 import com.multivendor.marketplace.catalog.review.ReviewService.ReviewView;
 import com.multivendor.marketplace.catalog.web.dto.CatalogDtos;
@@ -30,6 +32,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Validated
 @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN')")
+@RequiresFeature(Feature.REVIEWS)
 public class AdminReviewController {
 
     private final ReviewService reviews;
