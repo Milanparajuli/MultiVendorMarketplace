@@ -93,8 +93,8 @@ public class Settlements {
             return tx.execute(s -> {
                 UUID settlementId = UuidV7.generate();
                 Timestamp now = Timestamp.from(clock.instant());
-                long sequence = jdbc.sql("select count(*) + 1 from settlements").query(Long.class).single();
-                String number = "ST-" + LocalDate.ofInstant(cutoff, NEPAL).toString().replace("-", "") + "-" + "%04d".formatted(sequence);
+                String number = com.multivendor.marketplace.shared.kernel.time.FiscalReference.next(clock, candidate ->
+                        jdbc.sql("select exists (select 1 from settlements where number = :n)").param("n", candidate).query(Boolean.class).single());
                 jdbc.sql("""
                                 insert into settlements (id, number, cutoff, status, prepared_by, created_at, updated_at)
                                 values (:id, :number, :cutoff, 'DRAFT', :actor, :now, :now)""")

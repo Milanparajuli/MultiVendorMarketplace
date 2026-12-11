@@ -13,6 +13,9 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
 
     Optional<Transfer> findByVendorIdAndRequestId(UUID vendorId, UUID requestId);
 
+    /** Transfers made before fiscal-year references were numbered from this sequence (TR-000001); kept for them. */
     @Query(value = "select nextval('transfer_number_seq')", nativeQuery = true)
     long nextNumber();
+
+    boolean existsByNumber(String number);
 }
