@@ -30,6 +30,9 @@ public enum OrderErrorCode implements ErrorCode {
     ORDER_NOT_CANCELLABLE(HttpStatus.UNPROCESSABLE_CONTENT, "This order can no longer be cancelled; items already dispatched can be refused or returned."),
     INVALID_ORDER_TRANSITION(HttpStatus.UNPROCESSABLE_CONTENT, "This action is not allowed in the order's current status."),
     LABEL_NOT_AVAILABLE(HttpStatus.CONFLICT, "A shipping label can be printed once the order is accepted."),
+    ADDRESS_LOCATION_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "Delivery here is priced by distance: put your address on the map first."),
+    DELIVERY_OUT_OF_AREA(HttpStatus.UNPROCESSABLE_CONTENT, "A store in your cart does not deliver this far. Remove its items or choose a nearer address."),
+    DELIVERY_SETTINGS_INVALID(HttpStatus.BAD_REQUEST, "These delivery settings are not valid."),
     INVALID_DATE_RANGE(HttpStatus.BAD_REQUEST, "Choose a range that ends after it starts and spans at most 400 days."),
     PAYMENT_REQUIRED_BEFORE_DISPATCH(HttpStatus.UNPROCESSABLE_CONTENT, "Prepaid orders can be dispatched only when fully paid.");
 

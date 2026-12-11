@@ -33,6 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -67,6 +69,26 @@ class WarehouseTransferIntegrationTest {
         String base = "/api/v1/inventory/vendors/" + vendor + "/warehouses";
         main = id(call(get(base), ownerToken, null), "$.data[0].id");
         pokhara = id(call(post(base), ownerToken, Map.of("name", "Pokhara shop", "code", "PKR-" + vendor.toString().substring(0, 4))), "$.data.id");
+    }
+
+    @Test
+    void aStoreParcelsLeaveFromItsMainWarehouseOnTheMapOrElseAnotherOne() throws Exception {
+        String base = "/api/v1/inventory/vendors/" + vendor + "/warehouses";
+        String reader = InventoryTestSupport.serviceToken("order-service", "internal inventory.reserve inventory.read");
+        // Nothing on the map yet: the store has no pickup point.
+        call(get("/internal/v1/pickup-points").param("vendorIds", vendor.toString()), reader, null).andExpect(jsonPath("$.data", hasSize(0)));
+        // Half a location is refused by the database rule; out-of-range values by validation.
+        call(put(base + "/" + pokhara), ownerToken, Map.of("name", "Pokhara shop", "code", "PKR-" + vendor.toString().substring(0, 4),
+                "latitude", 95, "longitude", 83.98)).andExpect(status().isBadRequest());
+        call(put(base + "/" + pokhara), ownerToken, Map.of("name", "Pokhara shop", "code", "PKR-" + vendor.toString().substring(0, 4),
+                "latitude", 28.2096, "longitude", 83.9856)).andExpect(jsonPath("$.data.latitude").value(28.2096));
+        call(get("/internal/v1/pickup-points").param("vendorIds", vendor.toString()), reader, null)
+                .andExpect(jsonPath("$.data[0].warehouseId").value(pokhara.toString()));
+        // Once the main warehouse is on the map, parcels leave from there.
+        call(put(base + "/" + main), ownerToken, Map.of("name", "Main warehouse", "code", "MAIN", "latitude", 27.7172, "longitude", 85.3240))
+                .andExpect(status().isOk());
+        call(get("/internal/v1/pickup-points").param("vendorIds", vendor.toString()), reader, null)
+                .andExpect(jsonPath("$.data[0].warehouseId").value(main.toString())).andExpect(jsonPath("$.data[0].longitude").value(85.324));
     }
 
     @Test

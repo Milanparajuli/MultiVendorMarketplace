@@ -98,6 +98,12 @@ public class CustomerOrder extends BaseEntity {
     @Column(name = "ship_landmark", updatable = false, length = 200)
     private String shipLandmark;
 
+    @Column(name = "ship_latitude", updatable = false, precision = 9, scale = 6)
+    private BigDecimal shipLatitude;
+
+    @Column(name = "ship_longitude", updatable = false, precision = 9, scale = 6)
+    private BigDecimal shipLongitude;
+
     @Column(name = "placed_at", nullable = false, updatable = false)
     private Instant placedAt;
 
@@ -141,6 +147,8 @@ public class CustomerOrder extends BaseEntity {
         this.shipCity = address.getCity();
         this.shipArea = address.getArea();
         this.shipLandmark = address.getLandmark();
+        this.shipLatitude = address.getLatitude();
+        this.shipLongitude = address.getLongitude();
         this.placedAt = now;
         this.paymentDueAt = paymentDueAt;
         Map<UUID, List<OrderItem.Line>> byVendor = new LinkedHashMap<>();
@@ -156,6 +164,27 @@ public class CustomerOrder extends BaseEntity {
         this.goodsSubtotal = vendorOrders.stream().map(VendorOrder::getGoodsSubtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
         this.discountTotal = vendorOrders.stream().map(VendorOrder::getDiscountTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
         recompute(now);
+    }
+
+    /**
+     * Delivery priced by distance: each store part's own share and distance. The order's delivery stays the sum, fixed
+     * once placed like the flat charge, so payment and accounting see one delivery per order.
+     */
+    public void priceDeliveryByPart(Map<UUID, com.multivendor.marketplace.order.delivery.DeliveryPricer.Part> parts) {
+        for (VendorOrder v : vendorOrders) {
+            var part = parts.get(v.getVendorId());
+            if (part != null) {
+                v.priceDelivery(part.charge(), part.distanceKm());
+            }
+        }
+    }
+
+    public BigDecimal getShipLatitude() {
+        return shipLatitude;
+    }
+
+    public BigDecimal getShipLongitude() {
+        return shipLongitude;
     }
 
     public Optional<VendorOrder> vendorOrder(UUID vendorOrderId) {

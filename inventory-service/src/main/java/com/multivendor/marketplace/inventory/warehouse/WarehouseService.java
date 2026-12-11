@@ -27,7 +27,7 @@ public class WarehouseService {
     public static final int MAX_WAREHOUSES = 20;
 
     private static final String COLUMNS = """
-            w.id, w.name, w.code, w.province, w.district, w.city, w.area, w.phone, w.is_default as main, w.active,
+            w.id, w.name, w.code, w.province, w.district, w.city, w.area, w.phone, w.latitude, w.longitude, w.is_default as main, w.active,
             coalesce((select sum(ws.physical) from warehouse_stock ws where ws.warehouse_id = w.id), 0) as units,
             coalesce((select sum(ws.damaged) from warehouse_stock ws where ws.warehouse_id = w.id), 0) as damaged,
             (select count(*) from warehouse_stock ws where ws.warehouse_id = w.id and ws.physical > 0) as skus,
@@ -73,9 +73,9 @@ public class WarehouseService {
             UUID id = UuidV7.generate();
             Timestamp now = Timestamp.from(clock.instant());
             jdbc.sql("""
-                            insert into warehouses (id, vendor_id, name, code, province, district, city, area, phone, is_default, active,
-                                                    created_at, updated_at)
-                            values (:id, :v, :name, :code, :province, :district, :city, :area, :phone, false, true, :now, :now)
+                            insert into warehouses (id, vendor_id, name, code, province, district, city, area, phone, latitude, longitude,
+                                                    is_default, active, created_at, updated_at)
+                            values (:id, :v, :name, :code, :province, :district, :city, :area, :phone, :lat, :lng, false, true, :now, :now)
                             """)
                     .paramSource(fields(body).addValue("id", id).addValue("v", vendorId).addValue("now", now)).update();
             audit.record("WAREHOUSE_CREATED", "WAREHOUSE", id, Map.of("code", body.code().toUpperCase()));
@@ -90,7 +90,7 @@ public class WarehouseService {
             requireCodeFree(vendorId, body.code(), warehouseId);
             jdbc.sql("""
                             update warehouses set name = :name, code = :code, province = :province, district = :district, city = :city,
-                                   area = :area, phone = :phone, updated_at = :now, version = version + 1
+                                   area = :area, phone = :phone, latitude = :lat, longitude = :lng, updated_at = :now, version = version + 1
                             where id = :id
                             """)
                     .paramSource(fields(body).addValue("now", Timestamp.from(clock.instant())).addValue("id", warehouseId)).update();
@@ -164,7 +164,9 @@ public class WarehouseService {
         return new org.springframework.jdbc.core.namedparam.MapSqlParameterSource()
                 .addValue("name", b.name().strip()).addValue("code", b.code().toUpperCase())
                 .addValue("province", blank(b.province())).addValue("district", blank(b.district())).addValue("city", blank(b.city()))
-                .addValue("area", blank(b.area())).addValue("phone", blank(b.phone()));
+                .addValue("area", blank(b.area())).addValue("phone", blank(b.phone()))
+                .addValue("lat", b.latitude() == null || b.longitude() == null ? null : b.latitude())
+                .addValue("lng", b.latitude() == null || b.longitude() == null ? null : b.longitude());
     }
 
     private static String blank(String s) {
@@ -173,7 +175,25 @@ public class WarehouseService {
 
     /** units: sellable and held units here; damaged: damaged units kept here; skus: variants with units here. */
     public record Warehouse(UUID id, String name, String code, String province, String district, String city, String area, String phone,
-                            boolean main, boolean active, int units, int damaged, int skus, Instant createdAt, Instant updatedAt) {
+                            java.math.BigDecimal latitude, java.math.BigDecimal longitude, boolean main, boolean active, int units, int damaged, int skus, Instant createdAt, Instant updatedAt) {
+    }
+
+    /**
+     * Where each store's parcels leave from: its main warehouse if it is on the map, otherwise its first open warehouse
+     * that is. A store with no warehouse on the map is absent.
+     */
+    public List<PickupPoint> pickupPoints(java.util.Collection<UUID> vendorIds) {
+        if (vendorIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        select distinct on (vendor_id) vendor_id, id as warehouse_id, latitude, longitude from warehouses
+                        where vendor_id in (:v) and active and latitude is not null
+                        order by vendor_id, is_default desc, created_at, id""")
+                .param("v", vendorIds).query(PickupPoint.class).list();
+    }
+
+    public record PickupPoint(UUID vendorId, UUID warehouseId, java.math.BigDecimal latitude, java.math.BigDecimal longitude) {
     }
 
     public record Holding(UUID warehouseId, String name, String code, boolean main, boolean active, int physical, int damaged) {

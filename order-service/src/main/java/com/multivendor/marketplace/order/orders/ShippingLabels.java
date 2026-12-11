@@ -83,7 +83,12 @@ public class ShippingLabels {
                 .map(VendorOrder::getOrderNumber).min(Comparator.naturalOrder()).orElse(part.getOrderNumber());
         BigDecimal goods = part.netAmount();
         BigDecimal collectGoods = cod ? goods : BigDecimal.ZERO;
-        BigDecimal collectDelivery = cod && first.equals(part.getOrderNumber()) ? order.getDeliveryCharge() : BigDecimal.ZERO;
+        BigDecimal collectDelivery = !cod ? BigDecimal.ZERO : part.getDeliveryCharge() == null
+                ? (first.equals(part.getOrderNumber()) ? order.getDeliveryCharge() : BigDecimal.ZERO)
+                // Priced by distance: each parcel collects its own delivery; the first also collects any cancelled part's.
+                : part.getDeliveryCharge().add(!first.equals(part.getOrderNumber()) ? BigDecimal.ZERO
+                : order.getVendorOrders().stream().filter(v -> !v.getStatus().active() && v.getDeliveryCharge() != null)
+                .map(VendorOrder::getDeliveryCharge).reduce(BigDecimal.ZERO, BigDecimal::add));
         List<LabelItem> items = part.getItems().stream().map(i -> new LabelItem(i.getSku(), i.getProductTitle(), i.getVariantName(),
                 i.getQuantity(), i.getUnitPrice(), i.getLineTotal())).toList();
         return new ShippingLabel(part.getId(), part.getOrderNumber(), order.getOrderNumber(), part.getVendorName(), part.getStatus(),

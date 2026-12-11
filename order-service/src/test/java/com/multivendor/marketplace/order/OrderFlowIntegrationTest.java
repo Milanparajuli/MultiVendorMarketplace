@@ -134,6 +134,81 @@ class OrderFlowIntegrationTest {
     }
 
     @Test
+    void deliveryWithinTheCityIsPricedByDistanceForEachStorePart() throws Exception {
+        // Handicrafts ships from Thamel, the bookshop from Patan; the tea house has not put a warehouse on the map.
+        given(inventory.pickupPoints(any())).willReturn(ApiResponse.ok(List.of(
+                new InventoryClient.PickupPoint(handicrafts, UUID.randomUUID(), new BigDecimal("27.7154"), new BigDecimal("85.3123")),
+                new InventoryClient.PickupPoint(books, UUID.randomUUID(), new BigDecimal("27.6727"), new BigDecimal("85.3253"))), "ok"));
+        String settings = "/api/v1/admin/delivery-settings";
+        call(put(settings), sitaToken, distanceSettings()).andExpect(status().isForbidden());
+        // A farther band may not be cheaper than a nearer one.
+        Map<String, Object> cheaper = distanceSettings();
+        cheaper.put("bands", List.of(Map.of("upToKm", 3, "charge", 100), Map.of("upToKm", 6, "charge", 50)));
+        call(put(settings), adminToken, cheaper).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("DELIVERY_SETTINGS_INVALID"));
+        call(put(settings), adminToken, distanceSettings()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mode").value("DISTANCE")).andExpect(jsonPath("$.data.bands", hasSize(3)));
+        try {
+            fillCart(sitaToken);
+            UUID noPin = address(sitaToken);
+            UUID baneshwor = pinnedAddress("27.6915", "85.3420");
+            UUID pokhara = pinnedAddress("28.2096", "83.9856");
+
+            // Without a pin the charge is not known, and the order cannot be placed.
+            call(post("/api/v1/checkout/preview"), sitaToken, Map.of("addressId", noPin))
+                    .andExpect(jsonPath("$.data.deliveryMode").value("DISTANCE"))
+                    .andExpect(jsonPath("$.data.deliveryIssue").value("NEEDS_LOCATION"));
+            call(post("/api/v1/orders"), sitaToken, place(UUID.randomUUID(), noPin, null, "CASH_ON_DELIVERY", "9000.00"))
+                    .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("ADDRESS_LOCATION_REQUIRED"));
+            // Pokhara is beyond the last band for the two stores on the map.
+            call(post("/api/v1/checkout/preview"), sitaToken, Map.of("addressId", pokhara))
+                    .andExpect(jsonPath("$.data.deliveryIssue").value("OUT_OF_AREA"));
+            call(post("/api/v1/orders"), sitaToken, place(UUID.randomUUID(), pokhara, null, "CASH_ON_DELIVERY", "9000.00"))
+                    .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("DELIVERY_OUT_OF_AREA"));
+
+            // Baneshwor: Thamel is 3.95 km away in a straight line, 5.1 km by road (x1.30): Rs 150, but the bowl's
+            // 4,000 reaches the free-delivery amount. Patan: 3.5 km, Rs 150. The tea house: the flat Rs 500.
+            JsonNode preview = body(call(post("/api/v1/checkout/preview"), sitaToken, Map.of("addressId", baneshwor))
+                    .andExpect(jsonPath("$.data.deliveryIssue").doesNotExist())
+                    .andExpect(jsonPath("$.data.deliveryCharge").value(650.00))
+                    .andExpect(jsonPath("$.data.total").value(9650.00)));
+            Map<String, String> byStore = new HashMap<>();
+            preview.get("data").get("stores").forEach(g -> byStore.put(g.get("vendorId").asString(),
+                    g.get("deliveryCharge").decimalValue().setScale(2).toPlainString() + "@" + (g.get("distanceKm").isNull() ? "-" : g.get("distanceKm").asString())));
+            assertThat(byStore).containsEntry(handicrafts.toString(), "0.00@5.1").containsEntry(books.toString(), "150.00@3.5")
+                    .containsEntry(tea.toString(), "500.00@-");
+
+            JsonNode order = body(call(post("/api/v1/orders"), sitaToken, place(UUID.randomUUID(), baneshwor, null, "CASH_ON_DELIVERY", "9650.00"))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.data.deliveryCharge").value(650.00))
+                    .andExpect(jsonPath("$.data.totalPayable").value(9650.00)));
+            UUID bookPart = partOf(order.get("data").get("vendorOrders"), books);
+            order.get("data").get("vendorOrders").forEach(v -> {
+                if (v.get("vendorId").asString().equals(books.toString())) {
+                    assertThat(v.get("deliveryCharge").decimalValue()).isEqualByComparingTo("150");
+                    assertThat(v.get("distanceKm").decimalValue()).isEqualByComparingTo("3.5");
+                }
+            });
+            assertThat(jdbc.sql("select ship_latitude from customer_orders where id = :id")
+                    .param("id", uuid(order.get("data").get("id"))).query(BigDecimal.class).single()).isEqualByComparingTo("27.6915");
+            assertThat(bookPart).isNotNull();
+        } finally {
+            call(put(settings), adminToken, Map.of("mode", "FLAT", "roadFactor", 1.30, "bands", List.of())).andExpect(status().isOk());
+        }
+    }
+
+    private Map<String, Object> distanceSettings() {
+        return new HashMap<>(Map.of("mode", "DISTANCE", "roadFactor", 1.30, "freeOver", 3500, "bands",
+                List.of(Map.of("upToKm", 3, "charge", 100), Map.of("upToKm", 6, "charge", 150), Map.of("upToKm", 10, "charge", 250))));
+    }
+
+    private UUID pinnedAddress(String latitude, String longitude) throws Exception {
+        return uuid(body(call(post("/api/v1/addresses"), sitaToken, Map.of("recipientName", "Sita Sharma", "phone", "+9779812345678",
+                "province", "Bagmati", "district", "Kathmandu", "city", "Kathmandu", "area", "Baneshwor-10", "makeDefault", false,
+                "latitude", new BigDecimal(latitude), "longitude", new BigDecimal(longitude)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.latitude").value(Double.parseDouble(latitude)))).get("data").get("id"));
+    }
+
+    @Test
     void threeStoresOneCouponOneTotalAsInTheGuide() throws Exception {
         coupon("FEST" + suffix(), "PERCENT", "500", null);
         String code = lastCoupon;

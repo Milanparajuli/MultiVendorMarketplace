@@ -47,20 +47,23 @@ public final class OrderDtos {
             @NotBlank @Size(max = 80) @Pattern(regexp = SAFE_TEXT) String city,
             @NotBlank @Size(max = 200) @Pattern(regexp = SAFE_TEXT) String area,
             @Size(max = 200) @Pattern(regexp = SAFE_TEXT) String landmark,
-            boolean makeDefault) {
+            boolean makeDefault,
+            @DecimalMin("-90") @DecimalMax("90") @Digits(integer = 2, fraction = 6) BigDecimal latitude,
+            @DecimalMin("-180") @DecimalMax("180") @Digits(integer = 3, fraction = 6) BigDecimal longitude) {
 
         public Address.Details toDetails() {
             return new Address.Details(blankToNull(label), recipientName.strip(), phone.strip(), province.strip(), district.strip(),
-                    city.strip(), area.strip(), blankToNull(landmark));
+                    city.strip(), area.strip(), blankToNull(landmark), latitude, longitude);
         }
     }
 
+    /** latitude, longitude: the pin on the map, or null. */
     public record AddressResponse(UUID id, String label, String recipientName, String phone, String province, String district,
-                                  String city, String area, String landmark, boolean isDefault) {
+                                  String city, String area, String landmark, boolean isDefault, BigDecimal latitude, BigDecimal longitude) {
 
         public static AddressResponse from(Address a) {
             return new AddressResponse(a.getId(), a.getLabel(), a.getRecipientName(), a.getPhone(), a.getProvince(), a.getDistrict(),
-                    a.getCity(), a.getArea(), a.getLandmark(), a.isDefaultAddress());
+                    a.getCity(), a.getArea(), a.getLandmark(), a.isDefaultAddress(), a.getLatitude(), a.getLongitude());
         }
     }
 
@@ -85,7 +88,8 @@ public final class OrderDtos {
     public record GuestCartRequest(@NotNull @Size(max = 50) List<@NotNull @jakarta.validation.Valid GuestCartItem> items) {
     }
 
-    public record PreviewRequest(@Size(max = 30) @Pattern(regexp = COUPON) String couponCode) {
+    /** addressId: the address chosen so far; delivery priced by distance is known only with one on the map. */
+    public record PreviewRequest(@Size(max = 30) @Pattern(regexp = COUPON) String couponCode, UUID addressId) {
     }
 
     /**
@@ -107,11 +111,12 @@ public final class OrderDtos {
      * ordering. Discount shares are filled at checkout preview only.
      */
     public record QuoteResponse(List<StoreGroup> stores, BigDecimal goodsSubtotal, BigDecimal discount, String couponCode,
-                                BigDecimal deliveryCharge, BigDecimal total, int itemCount, boolean blocked) {
+                                BigDecimal deliveryCharge, BigDecimal total, int itemCount, boolean blocked,
+                                String deliveryMode, String deliveryIssue) {
 
         public static QuoteResponse empty() {
             return new QuoteResponse(List.of(), BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2), null,
-                    BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2), 0, false);
+                    BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2), 0, false, "FLAT", null);
         }
 
         public static QuoteResponse from(Pricing.Quote quote) {
@@ -122,8 +127,10 @@ public final class OrderDtos {
             for (Pricing.QuoteLine q : quote.lines()) {
                 var s = q.snapshot();
                 String key = s == null ? "unavailable" : s.vendorId().toString();
+                var part = s == null ? null : quote.delivery().parts().get(s.vendorId());
                 StoreGroup group = groups.computeIfAbsent(key, k -> new StoreGroup(s == null ? null : s.vendorId(),
-                        s == null ? null : s.vendorName(), new ArrayList<>()));
+                        s == null ? null : s.vendorName(), new ArrayList<>(), part == null ? null : part.charge(),
+                        part == null ? null : part.distanceKm(), part == null || part.issue() == null ? null : part.issue().name()));
                 OrderItem.Line p = priced.get(q.variantId());
                 group.lines().add(new CartLineResponse(q.variantId(), s == null ? null : s.productId(), s == null ? null : s.sku(),
                         s == null ? null : s.productTitle(), s == null ? null : s.variantName(), s == null ? null : s.imageUrl(),
@@ -132,13 +139,22 @@ public final class OrderDtos {
                         p == null ? null : p.lineTotal().subtract(p.discountShare()), q.issue()));
                 items += q.quantity();
             }
+            var d = quote.delivery();
+            String issue = d.has(com.multivendor.marketplace.order.delivery.DeliveryPricer.Issue.OUT_OF_AREA) ? "OUT_OF_AREA"
+                    : d.has(com.multivendor.marketplace.order.delivery.DeliveryPricer.Issue.NEEDS_LOCATION) ? "NEEDS_LOCATION" : null;
             return new QuoteResponse(List.copyOf(groups.values()), quote.subtotal(), quote.discount(),
-                    quote.coupon() == null ? null : quote.coupon().code(), quote.deliveryCharge(), quote.total(), items, quote.blocked());
+                    quote.coupon() == null ? null : quote.coupon().code(), quote.deliveryCharge(), quote.total(), items, quote.blocked(),
+                    d.mode().name(), issue);
         }
     }
 
-    /** {@code vendorId} and {@code vendorName} are null for items no longer on sale. */
-    public record StoreGroup(UUID vendorId, String vendorName, List<CartLineResponse> lines) {
+    /**
+     * {@code vendorId} and {@code vendorName} are null for items no longer on sale. Delivery priced by distance:
+     * {@code deliveryCharge} (null while unknown), {@code distanceKm} and {@code deliveryIssue} (NEEDS_LOCATION,
+     * OUT_OF_AREA); all null for a flat charge.
+     */
+    public record StoreGroup(UUID vendorId, String vendorName, List<CartLineResponse> lines, BigDecimal deliveryCharge,
+                             BigDecimal distanceKm, String deliveryIssue) {
     }
 
     /**

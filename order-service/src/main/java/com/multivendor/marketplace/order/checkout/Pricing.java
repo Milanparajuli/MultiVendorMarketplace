@@ -33,17 +33,26 @@ public class Pricing {
     private final OrderProperties properties;
 
     private final com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements;
+    private final com.multivendor.marketplace.order.delivery.DeliveryPricer deliveryPricer;
 
     public Pricing(CatalogClient catalog, InventoryClient inventory, CouponService coupons, OrderProperties properties,
-                   com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements) {
+                   com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements,
+                   com.multivendor.marketplace.order.delivery.DeliveryPricer deliveryPricer) {
         this.entitlements = entitlements;
+        this.deliveryPricer = deliveryPricer;
         this.catalog = catalog;
         this.inventory = inventory;
         this.coupons = coupons;
         this.properties = properties;
     }
 
+    /** Without a destination: distance-priced delivery is not known yet (the cart, a checkout before an address). */
     public Quote quote(UUID customerId, List<CartLine> cart, String couponCode) {
+        return quote(customerId, cart, couponCode, null);
+    }
+
+    /** @param destination the customer's pin; null if none chosen or the address is not on the map */
+    public Quote quote(UUID customerId, List<CartLine> cart, String couponCode, com.multivendor.marketplace.order.delivery.GeoPoint destination) {
         List<UUID> ids = cart.stream().map(CartLine::variantId).toList();
         Map<UUID, VariantSnapshot> snapshots = InternalResponses.data(catalog.snapshots(ids)).stream()
                 .collect(Collectors.toMap(VariantSnapshot::variantId, Function.identity()));
@@ -86,9 +95,10 @@ public class Pricing {
                         s.categoryId()));
             }
         }
-        BigDecimal delivery = priced.isEmpty() ? BigDecimal.ZERO.setScale(2) : entitlements.money(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_DELIVERY_CHARGE);
+        var deliveries = deliveryPricer.price(com.multivendor.marketplace.order.delivery.DeliveryPricer.goodsByVendor(priced), destination);
+        BigDecimal delivery = priced.isEmpty() ? BigDecimal.ZERO.setScale(2) : deliveries.total();
         BigDecimal total = subtotal.subtract(discount).add(delivery);
-        return new Quote(lines, priced, subtotal, discount, delivery, total, coupon);
+        return new Quote(lines, priced, subtotal, discount, delivery, total, coupon, deliveries);
     }
 
     public enum Issue {
@@ -113,7 +123,8 @@ public class Pricing {
 
     /** @param priced the lines that can be ordered, with their discount shares */
     public record Quote(List<QuoteLine> lines, List<OrderItem.Line> priced, BigDecimal subtotal, BigDecimal discount,
-                        BigDecimal deliveryCharge, BigDecimal total, CouponService.Applied coupon) {
+                        BigDecimal deliveryCharge, BigDecimal total, CouponService.Applied coupon,
+                        com.multivendor.marketplace.order.delivery.DeliveryPricer.Delivery delivery) {
 
         public boolean blocked() {
             return lines.stream().anyMatch(l -> !l.billable());

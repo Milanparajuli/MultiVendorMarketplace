@@ -43,13 +43,14 @@ public final class OrderViews {
                                   BigDecimal goodsSubtotal, BigDecimal discountTotal, BigDecimal netAmount,
                                   Instant acceptanceDueAt, Instant acceptedAt, Instant dispatchedAt, Instant deliveredAt,
                                   int deliveryAttempts, String cancelledBy, String cancelReason, Instant cancelledAt,
-                                  List<ItemView> items) {
+                                  List<ItemView> items, BigDecimal deliveryCharge, BigDecimal distanceKm) {
 
         static VendorOrderView of(VendorOrder v, boolean withCommission) {
             return new VendorOrderView(v.getId(), v.getOrderNumber(), v.getVendorId(), v.getVendorName(), v.getStatus(),
                     v.getGoodsSubtotal(), v.getDiscountTotal(), v.netAmount(), v.getAcceptanceDueAt(), v.getAcceptedAt(),
                     v.getDispatchedAt(), v.getDeliveredAt(), v.getDeliveryAttempts(), v.getCancelledBy(), v.getCancelReason(),
-                    v.getCancelledAt(), v.getItems().stream().map(i -> ItemView.of(i, withCommission)).toList());
+                    v.getCancelledAt(), v.getItems().stream().map(i -> ItemView.of(i, withCommission)).toList(),
+                    v.getDeliveryCharge(), v.getDistanceKm());
         }
     }
 
