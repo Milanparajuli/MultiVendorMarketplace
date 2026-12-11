@@ -12,5 +12,7 @@ public enum RevocationReason {
     ACCOUNT_DISABLED,
     ROLES_CHANGED,
     /** The user signed this device out from their device list. */
-    DEVICE_SIGNED_OUT
+    DEVICE_SIGNED_OUT,
+    /** The customer closed their account. */
+    ACCOUNT_DELETED
 }

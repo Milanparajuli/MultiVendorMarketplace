@@ -1,6 +1,7 @@
 package com.multivendor.marketplace.payment.manual;
 
 import com.multivendor.marketplace.payment.PaymentErrorCode;
+import com.multivendor.marketplace.payment.qr.QrCodes;
 import com.multivendor.marketplace.payment.attempt.BalanceLedger;
 import com.multivendor.marketplace.payment.client.OrderClient;
 import com.multivendor.marketplace.payment.client.OrderClient.PaymentTerms;
@@ -43,6 +44,7 @@ public class ManualPayments {
     private static final Duration OLDEST_PAYMENT = Duration.ofDays(60);
 
     private final ManualPaymentRepository payments;
+    private final QrCodes qrCodes;
     private final PaymentInstructionsRepository instructions;
     private final OrderClient orders;
     private final BalanceLedger ledger;
@@ -54,8 +56,9 @@ public class ManualPayments {
 
     public ManualPayments(ManualPaymentRepository payments, PaymentInstructionsRepository instructions, OrderClient orders, BalanceLedger ledger,
                           TenantEntitlements entitlements, AuditTrail audit, Clock clock, PlatformTransactionManager transactionManager,
-                          com.multivendor.marketplace.shared.persistence.event.OutboxPublisher outbox) {
+                          com.multivendor.marketplace.shared.persistence.event.OutboxPublisher outbox, QrCodes qrCodes) {
         this.outbox = outbox;
+        this.qrCodes = qrCodes;
         this.payments = payments;
         this.instructions = instructions;
         this.orders = orders;
@@ -68,7 +71,7 @@ public class ManualPayments {
 
     /** What the customer paid, by which method, with which reference. */
     public record Report(UUID orderId, ManualMethod method, BigDecimal amount, String reference, Instant paidAt, String payerName,
-                         String proofUrl, String note) {
+                         String proofUrl, String note, UUID qrCodeId) {
     }
 
     /** The customer reports a bank transfer or QR payment for their own order. */
@@ -78,7 +81,7 @@ public class ManualPayments {
             throw BusinessException.invalidField("method", "Pattern", "must be BANK_TRANSFER or QR");
         }
         entitlements.require(r.method().feature());
-        if (!instructions.existsById(r.method())) {
+        if (!instructions.existsById(r.method()) || (r.method() == ManualMethod.QR && qrCodes.active().isEmpty())) {
             throw new BusinessException(PaymentErrorCode.METHOD_NOT_SET_UP);
         }
         checkPaidAt(r.paidAt());
@@ -98,8 +101,10 @@ public class ManualPayments {
         }
         // Before saving: the order must still be there to wait for (its answers are shown to the customer as is).
         InternalResponses.data(orders.holdForVerification(r.orderId()));
-        return save(new ManualPayment(r.orderId(), terms.orderNumber(), customer, r.method(), r.amount(), r.reference(), r.paidAt(),
-                r.payerName(), r.proofUrl(), r.note(), customer, false));
+        ManualPayment payment = new ManualPayment(r.orderId(), terms.orderNumber(), customer, r.method(), r.amount(), r.reference(),
+                r.paidAt(), r.payerName(), r.proofUrl(), r.note(), customer, false);
+        paidTo(payment, r);
+        return save(payment);
     }
 
     /**
@@ -119,8 +124,10 @@ public class ManualPayments {
                 // Too late to hold the order; the money is still recorded.
             }
         }
-        return save(new ManualPayment(r.orderId(), terms.orderNumber(), terms.customerId(), r.method(), r.amount(), r.reference(), r.paidAt(),
-                r.payerName(), r.proofUrl(), r.note(), staff, true));
+        ManualPayment payment = new ManualPayment(r.orderId(), terms.orderNumber(), terms.customerId(), r.method(), r.amount(),
+                r.reference(), r.paidAt(), r.payerName(), r.proofUrl(), r.note(), staff, true);
+        paidTo(payment, r);
+        return save(payment);
     }
 
     /** The money arrived: {@code amount} is what the statement or the cash shows, credited to the order now. */
@@ -218,5 +225,14 @@ public class ManualPayments {
         if (paidAt.isAfter(now.plus(CLOCK_SKEW)) || paidAt.isBefore(now.minus(OLDEST_PAYMENT))) {
             throw BusinessException.invalidField("paidAt", "PastOrPresent", "must be when the payment was made, within the last 60 days");
         }
+    }
+
+    /** For QR: the code scanned must be one customers can use now; its name is kept with the payment. */
+    private void paidTo(ManualPayment payment, Report r) {
+        if (r.method() != ManualMethod.QR || r.qrCodeId() == null) {
+            return;
+        }
+        var code = qrCodes.activeCode(r.qrCodeId()).orElseThrow(() -> new BusinessException(PaymentErrorCode.QR_CODE_NOT_FOUND));
+        payment.paidTo(code.id(), code.name());
     }
 }

@@ -5,6 +5,7 @@ AUTH_URL: http://localhost:1
 TENANT_URL: http://localhost:1
 DEVICE_URL: http://localhost:1
 COMMUNICATION_URL: http://localhost:1
+ORDER_URL: http://localhost:1
 mvm:
   auth:
     service-clients:

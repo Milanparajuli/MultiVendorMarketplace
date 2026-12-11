@@ -31,6 +31,11 @@ public class ActivityHandlers {
         return handler("auth.signed-out", recorder::signedOut);
     }
 
+    @Bean
+    EventHandler accountDeletedHandler(ActivityRecorder recorder) {
+        return handler("auth.account-deleted", recorder::accountDeleted);
+    }
+
     private static EventHandler handler(String type, Consumer<EventEnvelope> action) {
         return new EventHandler() {
             @Override

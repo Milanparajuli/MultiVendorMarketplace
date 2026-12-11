@@ -8,6 +8,8 @@ import jakarta.persistence.Table;
 import java.util.UUID;
 
 @Entity
+// Deleting sets deleted_at; every JPA read skips deleted rows.
+@org.hibernate.annotations.SoftDelete(strategy = org.hibernate.annotations.SoftDeleteType.TIMESTAMP, columnName = "deleted_at")
 @Table(name = "prohibited_terms")
 public class ProhibitedTerm extends BaseEntity {
 

@@ -130,7 +130,8 @@
 
     <sql id="backOfficeFilters">
         <where>
-            <if test="f.vendorId != null">p.vendor_id = #{f.vendorId}</if>
+            p.deleted_at is null
+            <if test="f.vendorId != null">and p.vendor_id = #{f.vendorId}</if>
             <if test="f.status != null">and p.status = #{f.status}</if>
             <if test="f.pattern != null">and lower(p.title) like lower(#{f.pattern}) escape '\'</if>
         </where>
@@ -138,7 +139,7 @@
 
     <select id="searchProducts" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$ProductSummaryRow">
         select p.id, p.vendor_id, p.slug, p.title, p.status, p.min_price, p.max_price,
-               (select count(*) from product_variants v where v.product_id = p.id)::int as variant_count,
+               (select count(*) from product_variants v where v.product_id = p.id and v.deleted_at is null)::int as variant_count,
                <include refid="firstImage"/> as image_url, p.submitted_at, p.updated_at, p.has_variants
         from products p
         <include refid="backOfficeFilters"/>
@@ -182,7 +183,7 @@
              category's rate. CommissionQueryMapper.findStoreRates shows stores the same choice. -->
         left join lateral (
             select r.rate_bps from commission_rules r
-            where r.starts_at &lt;= #{now} and (r.ends_at is null or r.ends_at &gt; #{now})
+            where r.deleted_at is null and r.starts_at &lt;= #{now} and (r.ends_at is null or r.ends_at &gt; #{now})
               and (r.vendor_id = p.vendor_id or r.vendor_id is null)
               and (r.category_id = p.category_id or r.category_id is null)
             order by (r.vendor_id is not null) desc, (r.category_id is not null) desc, r.starts_at desc

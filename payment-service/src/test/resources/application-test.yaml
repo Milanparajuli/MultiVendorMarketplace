@@ -8,6 +8,7 @@ ORDER_URL: http://localhost:1
 ACCOUNTING_URL: http://localhost:1
 PAYMENT_RETURN_ORIGINS: https://shop.himalbazaar.test
 PAYMENT_MASTER_KEY: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+UPLOADS_DIR: target/test-uploads
 mvm:
   internal-client:
     client-secret: test-payment-service-secret-0123456789abcdef

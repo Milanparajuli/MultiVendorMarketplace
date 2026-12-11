@@ -82,9 +82,10 @@ public class SharedKernelAutoConfiguration {
 
     @Bean
     FilterRegistrationBean<RequestSizeLimitFilter> requestSizeLimitFilter(
-            @Value("${mvm.http.max-request-size:1MB}") DataSize maxRequestSize, ApiResponseWriter writer) {
+            @Value("${mvm.http.max-request-size:1MB}") DataSize maxRequestSize,
+            @Value("${mvm.http.max-upload-size:${mvm.http.max-request-size:1MB}}") DataSize maxUploadSize, ApiResponseWriter writer) {
         FilterRegistrationBean<RequestSizeLimitFilter> registration =
-                new FilterRegistrationBean<>(new RequestSizeLimitFilter(maxRequestSize.toBytes(), writer));
+                new FilterRegistrationBean<>(new RequestSizeLimitFilter(maxRequestSize.toBytes(), maxUploadSize.toBytes(), writer));
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
         registration.setDispatcherTypes(DispatcherType.REQUEST);
         return registration;

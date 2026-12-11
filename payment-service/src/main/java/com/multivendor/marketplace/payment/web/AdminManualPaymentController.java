@@ -53,8 +53,11 @@ public class AdminManualPaymentController {
     private final Instructions instructions;
     private final PaymentQueryMapper queries;
     private final IdempotencyStore idempotency;
+    private final com.multivendor.marketplace.payment.qr.QrCodes qrCodes;
 
-    public AdminManualPaymentController(ManualPayments payments, Instructions instructions, PaymentQueryMapper queries, IdempotencyStore idempotency) {
+    public AdminManualPaymentController(ManualPayments payments, Instructions instructions, PaymentQueryMapper queries, IdempotencyStore idempotency,
+                                        com.multivendor.marketplace.payment.qr.QrCodes qrCodes) {
+        this.qrCodes = qrCodes;
         this.payments = payments;
         this.instructions = instructions;
         this.queries = queries;
@@ -65,17 +68,17 @@ public class AdminManualPaymentController {
     @GetMapping("/instructions")
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<List<InstructionsResponse>> instructions() {
-        return ApiResponse.ok(instructions.all().stream().map(InstructionsResponse::from).toList(), "Payment instructions loaded.");
+        return ApiResponse.ok(instructions.all().stream().map(p -> InstructionsResponse.from(p, qrCodes.all())).toList(), "Payment instructions loaded.");
     }
 
     /**
-     * Set where customers pay by {@code BANK_TRANSFER} (bank, account name and number) or {@code QR} (an https
-     * link to the QR image). Customers see it only while the plan offers the method. ADMIN.
+     * Set where customers pay by {@code BANK_TRANSFER} (bank, account name and number) or {@code QR} (the name on
+     * the account and a note; the codes themselves are under /qr-codes). Customers see it only while the plan offers the method. ADMIN.
      */
     @PutMapping("/instructions/{method}")
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<InstructionsResponse> saveInstructions(@PathVariable ManualMethod method, @Valid @RequestBody InstructionsRequest body) {
-        return ApiResponse.ok(InstructionsResponse.from(instructions.save(method, body.toDetails())), "Payment instructions saved.");
+        return ApiResponse.ok(InstructionsResponse.from(instructions.save(method, body.toDetails()), qrCodes.all()), "Payment instructions saved.");
     }
 
     /** Stop offering the method. Payments already reported are still checked. ADMIN. */

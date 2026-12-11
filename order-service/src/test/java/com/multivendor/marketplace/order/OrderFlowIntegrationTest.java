@@ -529,6 +529,16 @@ class OrderFlowIntegrationTest {
         // Every unit back: the reversed commission adds up to the line's, to the paisa.
         assertThat(returned.get(0)[3].add(returned.get(1)[3])).isEqualByComparingTo(lineCommission);
 
+        // Finance checks the store's payout against what the customer bought: each line, its commission, what came back.
+        call(get("/api/v1/admin/orders/vendor-order-items").param("ids", part.toString()), ramToken, null).andExpect(status().isForbidden());
+        call(get("/api/v1/admin/orders/vendor-order-items").param("ids", part.toString()), adminToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].vendorOrderId").value(part.toString()))
+                .andExpect(jsonPath("$.data[0].paymentMethod").value("CASH_ON_DELIVERY"))
+                .andExpect(jsonPath("$.data[0].items[0].quantity").value(3))
+                .andExpect(jsonPath("$.data[0].items[0].returnedQuantity").value(3))
+                .andExpect(jsonPath("$.data[0].items[0].commission").value(lineCommission.doubleValue()));
+
         // After the window closes, no new requests.
         jdbc.sql("update order_items set return_window_ends_at = now() - interval '1 minute' where vendor_order_id = :id").param("id", part).update();
         call(post("/api/v1/orders/returns"), ramToken, Map.of("vendorOrderId", part, "variantId", novel, "quantity", 1, "reason", "OTHER"))
@@ -720,6 +730,44 @@ class OrderFlowIntegrationTest {
     // ---- helpers ------------------------------------------------------------------------------------------
 
     String lastCoupon;
+
+    @Test
+    void aClosingAccountWaitsForOpenOrdersThenItsAddressesAndCartAreForgotten() throws Exception {
+        UUID customer = UUID.randomUUID();
+        String token = OrderTestSupport.userToken(customer, Role.CUSTOMER);
+        String auth = OrderTestSupport.serviceToken("auth-service", "internal orders.read");
+        UUID home = address(token);
+        UUID office = address(token);
+        fillCart(token);
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), home, null, "CASH_ON_DELIVERY", "9500.00")).andExpect(status().isCreated());
+        call(get("/internal/v1/customers/" + customer + "/standing"), auth, null).andExpect(jsonPath("$.data.openOrders").value(1));
+        call(get("/internal/v1/customers/" + customer + "/standing"), token, null).andExpect(status().isForbidden());
+
+        // Download my data: saved addresses, orders with items.
+        call(get("/api/v1/orders/my-data"), token, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.addresses", hasSize(2))).andExpect(jsonPath("$.data.orders", hasSize(1)))
+                .andExpect(jsonPath("$.data.orderItems", hasSize(3)));
+
+        // Removing an address hides it but keeps the row; the other becomes the default.
+        call(delete("/api/v1/addresses/" + home), token, null).andExpect(status().isOk());
+        call(get("/api/v1/addresses"), token, null).andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].id").value(office.toString())).andExpect(jsonPath("$.data[0].isDefault").value(true));
+        assertThat(jdbc.sql("select deleted_at is not null from addresses where id = :id").param("id", home).query(Boolean.class).single()).isTrue();
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), home, null, "CASH_ON_DELIVERY", "0.00"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ADDRESS_NOT_FOUND"));
+
+        // The account is closed: addresses and cart go, the order stays.
+        fillCart(token);
+        String event = """
+                {"id":"%s","type":"auth.account-deleted","aggregateId":"%s","source":"auth-service","occurredAt":"%s",
+                 "payload":{"userId":"%s","deletedAt":"%s"},"tenant":"%s"}""".formatted(UUID.randomUUID(), customer, Instant.now(),
+                customer, Instant.now(), com.multivendor.marketplace.shared.test.TestTenant.KEY);
+        mvc.perform(post("/internal/v1/events").header("Authorization", "Bearer " + OrderTestSupport.serviceToken("auth-service", "internal events.deliver"))
+                .contentType(MediaType.APPLICATION_JSON).content(event)).andExpect(status().is2xxSuccessful());
+        assertThat(jdbc.sql("select count(*) from addresses where customer_id = :c and deleted_at is null").param("c", customer).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select count(*) from cart_items where customer_id = :c").param("c", customer).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select count(*) from customer_orders where customer_id = :c").param("c", customer).query(Long.class).single()).isEqualTo(1);
+    }
 
     @Test
     void automaticOffersApplyWithoutACodeAndFirstOrderCouponsOnlyOnce() throws Exception {

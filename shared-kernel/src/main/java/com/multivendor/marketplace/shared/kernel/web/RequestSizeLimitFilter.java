@@ -20,21 +20,30 @@ import java.io.IOException;
 public class RequestSizeLimitFilter extends OncePerRequestFilter {
 
     private final long maxBytes;
+    private final long maxUploadBytes;
     private final ApiResponseWriter writer;
 
     public RequestSizeLimitFilter(long maxBytes, ApiResponseWriter writer) {
+        this(maxBytes, maxBytes, writer);
+    }
+
+    /** @param maxUploadBytes the limit for multipart uploads (files), which may be larger than for JSON */
+    public RequestSizeLimitFilter(long maxBytes, long maxUploadBytes, ApiResponseWriter writer) {
         this.maxBytes = maxBytes;
+        this.maxUploadBytes = maxUploadBytes;
         this.writer = writer;
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (request.getContentLengthLong() > maxBytes) {
+        String type = request.getContentType();
+        long limit = type != null && type.toLowerCase(java.util.Locale.ROOT).startsWith("multipart/") ? maxUploadBytes : maxBytes;
+        if (request.getContentLengthLong() > limit) {
             writer.writeError(response, CommonErrorCode.PAYLOAD_TOO_LARGE, CommonErrorCode.PAYLOAD_TOO_LARGE.defaultMessage());
             return;
         }
-        chain.doFilter(new LimitedRequest(request, maxBytes), response);
+        chain.doFilter(new LimitedRequest(request, limit), response);
     }
 
     private static final class LimitedRequest extends HttpServletRequestWrapper {

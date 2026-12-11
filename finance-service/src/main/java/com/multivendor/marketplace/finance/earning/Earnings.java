@@ -28,13 +28,15 @@ public class Earnings {
 
     /** Ordered: shown to the store as pending. A part already delivered or cancelled is left alone. */
     public void placed(UUID vendorOrderId, UUID vendorId, String vendorName, UUID customerOrderId, String orderNumber,
-                       BigDecimal goods, BigDecimal commission, Instant placedAt) {
+                       BigDecimal goods, BigDecimal commission, Instant placedAt, String paymentMethod) {
         Timestamp now = now();
+        // Delivered may have arrived first: then only the payment method is added.
         jdbc.sql("""
                         insert into earnings (id, vendor_id, vendor_name, customer_order_id, order_number, stage, goods, commission, placed_at,
-                                              created_at, updated_at)
-                        values (:id, :vendor, :name, :order, :number, 'PENDING', :goods, :commission, :placed, :now, :now)
-                        on conflict (id) do nothing""")
+                                              payment_method, created_at, updated_at)
+                        values (:id, :vendor, :name, :order, :number, 'PENDING', :goods, :commission, :placed, :method, :now, :now)
+                        on conflict (id) do update set payment_method = coalesce(earnings.payment_method, excluded.payment_method)""")
+                .param("method", paymentMethod)
                 .param("id", vendorOrderId).param("vendor", vendorId).param("name", vendorName).param("order", customerOrderId)
                 .param("number", orderNumber).param("goods", goods).param("commission", commission)
                 .param("placed", Timestamp.from(placedAt)).param("now", now).update();

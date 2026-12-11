@@ -60,6 +60,8 @@ public class AddressService {
     public void delete(UUID id) {
         UUID customerId = CurrentUser.require().id();
         Address address = own(id, customerId);
+        address.clearDefault();
+        addresses.flush();
         addresses.delete(address);
         addresses.flush();
         if (address.isDefaultAddress()) {

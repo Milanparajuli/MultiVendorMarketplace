@@ -211,8 +211,8 @@ public class ProductImport {
         jdbc.sql("select id, name from brands where active").query((rs, n) -> Map.entry(rs.getString("name").toLowerCase(Locale.ROOT),
                 rs.getObject("id", UUID.class))).list().forEach(e -> brands.put(e.getKey(), e.getValue()));
         Set<String> takenSkus = new HashSet<>(jdbc.sql("""
-                        select upper(sku) from product_variants where vendor_id = :v
-                        union select upper(sku) from products where vendor_id = :v and sku is not null""")
+                        select upper(sku) from product_variants where vendor_id = :v and deleted_at is null
+                        union select upper(sku) from products where vendor_id = :v and sku is not null and deleted_at is null""")
                 .param("v", vendorId).query(String.class).list());
         Set<String> fileSkus = new HashSet<>();
         Map<String, List<Csv.Row>> byHandle = new LinkedHashMap<>();

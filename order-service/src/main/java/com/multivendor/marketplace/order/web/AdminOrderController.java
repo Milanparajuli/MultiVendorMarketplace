@@ -44,6 +44,7 @@ public class AdminOrderController {
 
     private final OrderService orders;
     private final OrderQueryService queries;
+    private final com.multivendor.marketplace.order.report.PartItems partItems;
 
     /** All orders, filtered by status, payment status, order number, customer or placement time. MODERATOR, FINANCE or ADMIN. */
     @GetMapping
@@ -61,6 +62,18 @@ public class AdminOrderController {
         QueryPage query = QueryPage.of(Pages.request(page, size, sort, SORTS, Sort.by(Sort.Direction.DESC, "placedAt")));
         return ApiResponse.ok(queries.adminOrders(new AdminFilter(status, paymentStatus, orderNumber, customerId, from, to), query),
                 "Orders loaded.");
+    }
+
+    /**
+     * What customers bought in these store parts (vendor orders, at most 200): customer, items, prices and commission,
+     * for finance to check a store's payout against the goods. FINANCE or ADMIN.
+     */
+    @GetMapping("/vendor-order-items")
+    @PreAuthorize("hasAnyRole('FINANCE', 'ADMIN')")
+    public ApiResponse<java.util.List<com.multivendor.marketplace.order.report.PartItems.Part>> partItems(
+            @RequestParam @jakarta.validation.constraints.Size(min = 1, max = com.multivendor.marketplace.order.report.PartItems.MAX_PARTS)
+            java.util.List<UUID> ids) {
+        return ApiResponse.ok(partItems.of(new java.util.LinkedHashSet<>(ids)), "Order items loaded.");
     }
 
     /** Any order with its full status history. MODERATOR, FINANCE or ADMIN. */

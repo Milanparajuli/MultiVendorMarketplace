@@ -1,5 +1,6 @@
 package com.multivendor.marketplace.payment.manual;
 
+import com.multivendor.marketplace.payment.qr.QrCodes;
 import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements;
@@ -17,12 +18,15 @@ import java.util.Map;
 public class Instructions {
 
     private final PaymentInstructionsRepository repo;
+    private final QrCodes qrCodes;
     private final TenantEntitlements entitlements;
     private final AuditTrail audit;
     private final Clock clock;
 
-    public Instructions(PaymentInstructionsRepository repo, TenantEntitlements entitlements, AuditTrail audit, Clock clock) {
+    public Instructions(PaymentInstructionsRepository repo, QrCodes qrCodes,
+                        TenantEntitlements entitlements, AuditTrail audit, Clock clock) {
         this.repo = repo;
+        this.qrCodes = qrCodes;
         this.entitlements = entitlements;
         this.audit = audit;
         this.clock = clock;
@@ -37,10 +41,12 @@ public class Instructions {
         return repo.findAll();
     }
 
-    /** What customers can use now: set up, and offered by the marketplace's plan. */
+    /** What customers can use now: set up, offered by the marketplace's plan, and for QR at least one code switched on. */
     @Transactional(readOnly = true)
     public List<PaymentInstructions> offered() {
+        boolean qr = !qrCodes.active().isEmpty();
         return Arrays.stream(ManualMethod.values()).filter(ManualMethod::customerReported).filter(m -> entitlements.has(m.feature()))
+                .filter(m -> m != ManualMethod.QR || qr)
                 .map(repo::findById).flatMap(java.util.Optional::stream).toList();
     }
 
@@ -51,9 +57,6 @@ public class Instructions {
         }
         if (method == ManualMethod.BANK_TRANSFER && (blank(d.bankName()) || blank(d.accountNumber()))) {
             throw BusinessException.invalidField(blank(d.bankName()) ? "bankName" : "accountNumber", "NotBlank", "is required for bank transfers");
-        }
-        if (method == ManualMethod.QR && blank(d.qrImageUrl())) {
-            throw BusinessException.invalidField("qrImageUrl", "NotBlank", "is required for QR payments");
         }
         PaymentInstructions p = repo.findById(method).orElseGet(() -> new PaymentInstructions(method, clock.instant()));
         p.update(d.accountName(), d.bankName(), d.accountNumber(), d.branch(), d.qrImageUrl(), d.note(), CurrentUser.require().id(), clock.instant());

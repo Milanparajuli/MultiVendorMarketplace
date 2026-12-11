@@ -247,6 +247,16 @@ class DeviceFlowIntegrationTest {
 
     // ---- helpers ------------------------------------------------------------------------------------
 
+    @Test
+    void aClosedAccountLosesItsDevicesAndPushTokensButKeepsItsSignInHistory() throws Exception {
+        signedIn("phone-0009-abcd", "Hari's phone", "android", "1.5.0", "203.0.113.20", Instant.now().minusSeconds(60));
+        deliver(event("auth.account-deleted", Instant.now(), Map.of("userId", user, "deletedAt", Instant.now().toString())))
+                .andExpect(status().isOk());
+        assertThat(jdbc.sql("select count(*) from devices where user_id = :u").param("u", user).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select count(*) from login_events where user_id = :u")
+                .param("u", user).query(Long.class).single()).isEqualTo(1);
+    }
+
     private void signedIn(String deviceId, String name, String platform, String appVersion, String ip, Instant at) throws Exception {
         deliver(event("auth.signed-in", at, activity(deviceId, name, platform, appVersion, ip))).andExpect(status().isOk());
     }

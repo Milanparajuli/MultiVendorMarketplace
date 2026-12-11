@@ -341,6 +341,13 @@ class CatalogFlowIntegrationTest {
                 .andExpect(status().isOk());
         call(post(products()), gitaToken, bowl(category, "Lamp 3", List.of(variant("LM-" + suffix(), "One", "100"))))
                 .andExpect(status().isCreated());
+        // The deleted draft is kept with its variant, out of the store's list, and its SKU can be used again.
+        assertThat(jdbc.sql("select count(*) from product_variants where product_id = :p and deleted_at is not null")
+                .param("p", first).query(Long.class).single()).isEqualTo(1);
+        call(get(products() + "/" + first), gitaToken, null).andExpect(status().isNotFound());
+        String sku = jdbc.sql("select sku from product_variants where product_id = :p").param("p", first).query(String.class).single();
+        testTenant.limit(limit, quotas.used(limit) + 1);
+        call(post(products()), gitaToken, bowl(category, "Lamp again", List.of(variant(sku, "One", "100")))).andExpect(status().isCreated());
     }
 
     @Test
@@ -493,6 +500,23 @@ class CatalogFlowIntegrationTest {
         call(post("/api/v1/admin/catalog/reviews/" + review + "/show"), mayaToken, null).andExpect(jsonPath("$.data.status").value("VISIBLE"));
         call(delete("/api/v1/products/" + tea + "/reviews/mine"), ramToken, null).andExpect(status().isOk());
         mvc.perform(get("/api/v1/products/" + tea + "/reviews")).andExpect(jsonPath("$.data.summary.count").value(0));
+        // Soft delete: the row stays, hidden from everyone (the store too), and writing again brings it back.
+        assertThat(jdbc.sql("select status from product_reviews where id = :id").param("id", review).query(String.class).single()).isEqualTo("DELETED");
+        call(get("/api/v1/catalog/vendors/" + vendor + "/reviews"), gitaToken, null)
+                .andExpect(jsonPath("$.data.content[?(@.id == '" + review + "')]").isEmpty());
+        call(get("/api/v1/products/" + tea + "/reviews/mine"), ramToken, null).andExpect(jsonPath("$.data.review").doesNotExist());
+        call(put("/api/v1/products/" + tea + "/reviews/mine"), ramToken, Map.of("rating", 4, "title", "Back again"))
+                .andExpect(jsonPath("$.data.status").value("VISIBLE")).andExpect(jsonPath("$.data.reply").doesNotExist());
+        mvc.perform(get("/api/v1/products/" + slug)).andExpect(jsonPath("$.data.ratingCount").value(1));
+
+        // Download my data, then close the account: the review stays for shoppers under "Deleted customer";
+        // the wishlist goes.
+        call(get("/api/v1/catalog/my-data"), ramToken, null).andExpect(jsonPath("$.data.reviews", hasSize(1)))
+                .andExpect(jsonPath("$.data.wishlist", hasSize(1)));
+        deliver("auth.account-deleted", "auth-service", Instant.now(), Map.of("userId", ram, "deletedAt", Instant.now().toString()));
+        mvc.perform(get("/api/v1/products/" + tea + "/reviews"))
+                .andExpect(jsonPath("$.data.reviews.content[0].reviewerName").value("Deleted customer"));
+        call(get("/api/v1/catalog/wishlist"), ramToken, null).andExpect(jsonPath("$.data", hasSize(0)));
     }
 
     @Test

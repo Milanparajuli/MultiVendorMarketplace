@@ -23,6 +23,7 @@ import java.util.Map;
  * @param lockoutDuration     how long the lock lasts
  * @param serviceClients      services allowed to obtain service tokens, by client id
  * @param communicationUrl    communication-service, which emails and checks one-time codes
+ * @param orderUrl            order-service, asked whether a customer closing their account has orders under way
  */
 @Validated
 @ConfigurationProperties("mvm.auth")
@@ -36,7 +37,8 @@ public record AuthProperties(
         @NotNull Duration lockoutDuration,
         @Valid BootstrapAdmin bootstrapAdmin,
         @Valid Map<String, ServiceClient> serviceClients,
-        @NotBlank String communicationUrl) {
+        @NotBlank String communicationUrl,
+        @NotBlank String orderUrl) {
 
     public AuthProperties {
         serviceClients = serviceClients == null ? Map.of() : Map.copyOf(serviceClients);

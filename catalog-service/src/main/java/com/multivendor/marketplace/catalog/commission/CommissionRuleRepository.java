@@ -11,7 +11,7 @@ public interface CommissionRuleRepository extends JpaRepository<CommissionRule, 
     /** Another rule for exactly the same store and category whose period meets [from, until); until null = open-ended. */
     @Query(value = """
             select exists (select 1 from commission_rules r
-            where r.vendor_id is not distinct from :vendorId and r.category_id is not distinct from :categoryId
+            where r.deleted_at is null and r.vendor_id is not distinct from :vendorId and r.category_id is not distinct from :categoryId
               and (cast(:until as timestamptz) is null or r.starts_at < cast(:until as timestamptz))
               and (r.ends_at is null or r.ends_at > :from))
             """, nativeQuery = true)

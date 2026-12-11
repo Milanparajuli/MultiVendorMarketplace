@@ -22,6 +22,8 @@ import java.util.UUID;
 
 /** A listing owned by exactly one vendor (guide 4.1). Variants are separate rows: see {@link ProductVariant}. */
 @Entity
+// Deleted drafts are kept with deleted_at set (ProductService.deleteDraft); JPA reads skip them.
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 @Table(name = "products")
 public class Product extends BaseEntity {
 

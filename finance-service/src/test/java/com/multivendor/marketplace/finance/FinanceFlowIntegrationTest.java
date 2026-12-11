@@ -37,6 +37,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -227,6 +228,93 @@ class FinanceFlowIntegrationTest {
         } finally {
             call(post("/api/v1/admin/finance/settlements/" + settlement + "/cancel"), financeA, null).andExpect(status().isOk());
         }
+    }
+
+    @Test
+    void financeSeesWhichStoresAreOwedTodayAndTheirUnpaidOrdersCashApartFromOnline() throws Exception {
+        UUID pickles = UUID.randomUUID();
+        // Cash on delivery, return window over, cash not handed in yet; paid online and ready; cash, still returnable.
+        UUID codOrder = UUID.randomUUID();
+        UUID onlineOrder = UUID.randomUUID();
+        UUID recentOrder = UUID.randomUUID();
+        UUID codPart = UUID.randomUUID();
+        UUID onlinePart = UUID.randomUUID();
+        UUID recentPart = UUID.randomUUID();
+        deliver("order.placed", codOrder, Map.of("orderId", codOrder, "placedAt", past.toString(), "paymentMethod", "CASH_ON_DELIVERY",
+                "vendorOrders", List.of(part(codPart, pickles, "Pokhara Pickles", "1000.00", "100.00"))));
+        deliver("order.vendor-order-delivered", codOrder, delivered(codPart, pickles, "Pokhara Pickles", codOrder, "1000.00", "100.00", past));
+        // Delivered seen before placed: the payment method still arrives.
+        deliver("order.vendor-order-delivered", onlineOrder, delivered(onlinePart, pickles, "Pokhara Pickles", onlineOrder, "500.00", "50.00", past));
+        deliver("order.placed", onlineOrder, Map.of("orderId", onlineOrder, "placedAt", past.toString(), "paymentMethod", "ESEWA",
+                "vendorOrders", List.of(part(onlinePart, pickles, "Pokhara Pickles", "500.00", "50.00"))));
+        deliver("order.payment-completed", onlineOrder, Map.of("orderId", onlineOrder));
+        deliver("order.placed", recentOrder, Map.of("orderId", recentOrder, "placedAt", past.toString(), "paymentMethod", "CASH_ON_DELIVERY",
+                "vendorOrders", List.of(part(recentPart, pickles, "Pokhara Pickles", "200.00", "20.00"))));
+        deliver("order.payment-completed", recentOrder, Map.of("orderId", recentOrder));
+        deliver("order.vendor-order-delivered", recentOrder, delivered(recentPart, pickles, "Pokhara Pickles", recentOrder, "200.00", "20.00", future));
+
+        String url = "/api/v1/admin/finance/payouts-due";
+        String schedule = "/api/v1/admin/finance/payout-schedule";
+        String admin = FinanceTestSupport.userToken(UUID.randomUUID(), Role.ADMIN);
+        call(get(url), FinanceTestSupport.userToken(UUID.randomUUID(), Role.VENDOR_OWNER), null).andExpect(status().isForbidden());
+        jdbc.sql("delete from payout_schedule").update();
+        // No payout days set: owed, but not due.
+        JsonNode store = storeOf(data(call(get(url), financeA, null).andExpect(status().isOk())).get("stores"), pickles);
+        assertThat(store.get("state").asString()).isEqualTo("NOT_DUE");
+        assertThat(money(store, "sales")).isEqualByComparingTo("500.00");
+        assertThat(money(store, "commission")).isEqualByComparingTo("50.00");
+        assertThat(money(store, "toPay")).isEqualByComparingTo("450.00");
+        assertThat(money(store, "awaitingCollection")).isEqualByComparingTo("900.00");
+        assertThat(money(store, "inReturnWindow")).isEqualByComparingTo("180.00");
+        assertThat(store.get("unpaidOrders").asInt()).isEqualTo(3);
+        assertThat(store.get("lastPaidOn").isNull()).isTrue();
+
+        // Only the admin sets the payout days. Today is one: due today.
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kathmandu"));
+        call(put(schedule), financeA, Map.of("frequency", "WEEKLY", "weekdays", List.of(1))).andExpect(status().isForbidden());
+        call(put(schedule), admin, Map.of("frequency", "WEEKLY", "weekdays", List.of())).andExpect(jsonPath("$.code").value("PAYOUT_SCHEDULE_INVALID"));
+        call(put(schedule), admin, Map.of("frequency", "WEEKLY", "weekdays", List.of(today.getDayOfWeek().getValue())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.weekdays[0]").value(today.getDayOfWeek().getValue()));
+        JsonNode summary = data(call(get(url), financeA, null));
+        assertThat(summary.get("lastPayoutDay").asString()).isEqualTo(today.toString());
+        assertThat(summary.get("nextPayoutDay").asString()).isEqualTo(today.plusWeeks(1).toString());
+        store = storeOf(summary.get("stores"), pickles);
+        assertThat(store.get("state").asString()).isEqualTo("DUE_TODAY");
+        assertThat(summary.get("storesDue").asInt()).isPositive();
+
+        // The payout day was yesterday and the store is still unpaid: overdue. Monthly on the 31st: the month's last day.
+        call(put(schedule), admin, Map.of("frequency", "WEEKLY", "weekdays", List.of(today.minusDays(1).getDayOfWeek().getValue()))).andExpect(status().isOk());
+        store = storeOf(data(call(get(url), financeA, null)).get("stores"), pickles);
+        assertThat(store.get("state").asString()).isEqualTo("OVERDUE");
+        assertThat(store.get("dueSince").asString()).isEqualTo(today.minusDays(1).toString());
+        call(put(schedule), admin, Map.of("frequency", "MONTHLY", "monthDays", List.of(31))).andExpect(status().isOk());
+        assertThat(data(call(get(url), financeA, null)).get("nextPayoutDay").asString())
+                .isEqualTo((today.getDayOfMonth() == today.lengthOfMonth() ? today.plusMonths(1) : today).withDayOfMonth(
+                        (today.getDayOfMonth() == today.lengthOfMonth() ? today.plusMonths(1) : today).lengthOfMonth()).toString());
+
+        // The courier's cash is verified: it is ready too.
+        deliver("order.payment-completed", codOrder, Map.of("orderId", codOrder));
+        store = storeOf(data(call(get(url), financeA, null)).get("stores"), pickles);
+        assertThat(money(store, "sales")).isEqualByComparingTo("1500.00");
+        assertThat(money(store, "commission")).isEqualByComparingTo("150.00");
+        assertThat(money(store, "toPay")).isEqualByComparingTo("1350.00");
+
+        // The store's orders since it began (never paid yet), cash on delivery apart from online.
+        JsonNode orders = data(call(get(url + "/" + pickles), financeA, null).andExpect(status().isOk()));
+        assertThat(orders.get("vendorName").asString()).isEqualTo("Pokhara Pickles");
+        assertThat(orders.get("orders").size()).isEqualTo(3);
+        assertThat(money(orders, "cashOnDelivery")).isEqualByComparingTo("1080.00");
+        assertThat(money(orders, "online")).isEqualByComparingTo("450.00");
+        JsonNode online = orders.get("orders").valueStream().filter(o -> "ESEWA".equals(o.get("paymentMethod").asString())).findFirst().orElseThrow();
+        assertThat(online.get("state").asString()).isEqualTo("READY_TO_SETTLE");
+        assertThat(orders.get("orders").valueStream().filter(o -> "IN_RETURN_WINDOW".equals(o.get("state").asString())).count()).isEqualTo(1);
+        // Out of the way of the other tests' settlements.
+        jdbc.sql("delete from earnings where vendor_id = :v").param("v", pickles).update();
+        jdbc.sql("delete from payout_schedule").update();
+    }
+
+    private static JsonNode storeOf(JsonNode stores, UUID vendor) {
+        return stores.valueStream().filter(s -> vendor.toString().equals(s.get("vendorId").asString())).findFirst().orElseThrow();
     }
 
     @Test

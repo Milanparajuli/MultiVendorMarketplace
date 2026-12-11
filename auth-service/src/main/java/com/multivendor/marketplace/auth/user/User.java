@@ -56,6 +56,9 @@ public class User extends BaseEntity {
     @Column(name = "password_changed_at", nullable = false)
     private Instant passwordChangedAt;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
 
@@ -137,7 +140,30 @@ public class User extends BaseEntity {
         this.phone = phone;
     }
 
+    /**
+     * Closes the account for good: who it was is erased (the email becomes an unusable placeholder so the address
+     * can register again), every role is removed and the password can never match.
+     */
+    public void delete(String unusablePasswordHash, Instant now) {
+        this.email = "deleted-" + getId() + "@deleted.invalid";
+        this.fullName = "Deleted customer";
+        this.phone = null;
+        this.passwordHash = unusablePasswordHash;
+        this.roles.clear();
+        this.status = UserStatus.DELETED;
+        this.deletedAt = now;
+        this.emailVerifiedAt = null;
+    }
+
+    public boolean isDeleted() {
+        return status == UserStatus.DELETED;
+    }
+
     public void changeStatus(UserStatus newStatus) {
+        if (status == UserStatus.DELETED) {
+            throw new com.multivendor.marketplace.shared.kernel.error.BusinessException(
+                    com.multivendor.marketplace.auth.AuthErrorCode.ACCOUNT_DELETED);
+        }
         status = newStatus;
         if (newStatus == UserStatus.ACTIVE) {
             failedLoginAttempts = 0;

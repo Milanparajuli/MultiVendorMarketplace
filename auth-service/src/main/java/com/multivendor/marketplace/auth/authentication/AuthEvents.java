@@ -19,6 +19,8 @@ public class AuthEvents {
     public static final String SIGNED_OUT = "auth.signed-out";
     /** For communication-service: warn the account holder (RESET with an emailed code, or CHANGED while signed in). */
     public static final String PASSWORD_CHANGED = "auth.password-changed";
+    /** For every service holding a customer's data: forget or anonymise it (the account was closed). */
+    public static final String ACCOUNT_DELETED = "auth.account-deleted";
 
     private final OutboxPublisher outbox;
 
@@ -52,6 +54,13 @@ public class AuthEvents {
      */
     public void passwordChanged(UUID userId, String how) {
         outbox.publish(PASSWORD_CHANGED, userId, new PasswordChanged(userId, how));
+    }
+
+    public void accountDeleted(UUID userId, java.time.Instant at) {
+        outbox.publish(ACCOUNT_DELETED, userId, new AccountDeleted(userId, at));
+    }
+
+    public record AccountDeleted(UUID userId, java.time.Instant deletedAt) {
     }
 
     public record PasswordChanged(UUID userId, String how) {

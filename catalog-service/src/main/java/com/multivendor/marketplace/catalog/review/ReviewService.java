@@ -84,13 +84,13 @@ public class ReviewService {
     /** A store's reviews, hidden ones included (so it knows), newest first. */
     @Transactional(readOnly = true)
     public CursorPage<ReviewView> forVendor(UUID vendorId, Integer rating, String cursor, int size) {
-        return page("r.vendor_id = :scope" + (rating == null ? "" : " and r.rating = :rating"), vendorId, rating, null, cursor, size);
+        return page("r.vendor_id = :scope and r.status <> 'DELETED'" + (rating == null ? "" : " and r.rating = :rating"), vendorId, rating, null, cursor, size);
     }
 
     /** Every review of the marketplace, for moderation. */
     @Transactional(readOnly = true)
     public CursorPage<ReviewView> all(String status, Integer rating, String cursor, int size) {
-        String where = "true" + (status == null ? "" : " and r.status = :status") + (rating == null ? "" : " and r.rating = :rating");
+        String where = "r.status <> 'DELETED'" + (status == null ? "" : " and r.status = :status") + (rating == null ? "" : " and r.rating = :rating");
         return page(where, null, rating, status, cursor, size);
     }
 
@@ -100,7 +100,7 @@ public class ReviewService {
         UUID customerId = CurrentUser.require().id();
         boolean bought = reviewerName(customerId, productId) != null;
         List<ReviewView> found = jdbc.sql("select " + COLUMNS + " from product_reviews r join products p on p.id = r.product_id"
-                        + " where r.product_id = :p and r.customer_id = :c")
+                        + " where r.product_id = :p and r.customer_id = :c and r.status <> 'DELETED'")
                 .param("p", productId).param("c", customerId).query(ReviewView.class).list();
         return new Mine(bought, found.isEmpty() ? null : found.getFirst());
     }
@@ -125,7 +125,11 @@ public class ReviewService {
                                                      created_at, updated_at)
                         values (:id, :p, :v, :c, :name, :rating, :title, :body, 'VISIBLE', :now, :now)
                         on conflict (customer_id, product_id) do update set
-                            rating = excluded.rating, title = excluded.title, body = excluded.body, updated_at = excluded.updated_at
+                            rating = excluded.rating, title = excluded.title, body = excluded.body, updated_at = excluded.updated_at,
+                            -- A review its writer deleted comes back; one staff hid stays hidden.
+                            status = case when product_reviews.status = 'DELETED' then 'VISIBLE' else product_reviews.status end,
+                            deleted_at = null, reply = case when product_reviews.status = 'DELETED' then null else product_reviews.reply end,
+                            replied_at = case when product_reviews.status = 'DELETED' then null else product_reviews.replied_at end
                         """)
                 .param("id", com.multivendor.marketplace.shared.persistence.UuidV7.generate()).param("p", productId).param("v", vendorId)
                 .param("c", customerId).param("name", name).param("rating", rating).param("title", title).param("body", body)
@@ -136,8 +140,11 @@ public class ReviewService {
 
     @Transactional
     public void deleteMine(UUID productId) {
-        int removed = jdbc.sql("delete from product_reviews where product_id = :p and customer_id = :c")
-                .param("p", productId).param("c", CurrentUser.require().id()).update();
+        // Soft delete: hidden everywhere and out of the rating, kept for the record.
+        int removed = jdbc.sql("""
+                        update product_reviews set status = 'DELETED', hidden_reason = null, deleted_at = :now
+                        where product_id = :p and customer_id = :c and status <> 'DELETED'""")
+                .param("p", productId).param("c", CurrentUser.require().id()).param("now", Timestamp.from(clock.instant())).update();
         if (removed > 0) {
             refreshRating(productId);
         }
@@ -149,7 +156,7 @@ public class ReviewService {
         if (reply != null) {
             screen.check(Map.of("text", reply));
         }
-        int updated = jdbc.sql("update product_reviews set reply = :reply, replied_at = :at where id = :id and vendor_id = :v")
+        int updated = jdbc.sql("update product_reviews set reply = :reply, replied_at = :at where id = :id and vendor_id = :v and status <> 'DELETED'")
                 .param("reply", reply).param("at", reply == null ? null : Timestamp.from(clock.instant()))
                 .param("id", reviewId).param("v", vendorId).update();
         if (updated == 0) {
@@ -162,8 +169,8 @@ public class ReviewService {
     @Transactional
     public ReviewView moderate(UUID reviewId, String hideReason) {
         int updated = jdbc.sql("""
-                        update product_reviews set status = :status, hidden_reason = :reason, hidden_by = :by where id = :id
-                        """)
+                        update product_reviews set status = :status, hidden_reason = :reason, hidden_by = :by
+                        where id = :id and status <> 'DELETED'""")
                 .param("status", hideReason == null ? "VISIBLE" : "HIDDEN").param("reason", hideReason)
                 .param("by", hideReason == null ? null : CurrentUser.require().id()).param("id", reviewId).update();
         if (updated == 0) {
@@ -268,7 +275,7 @@ public class ReviewService {
     @Transactional(readOnly = true)
     public List<ReviewView> written(UUID customerId) {
         return jdbc.sql("select " + COLUMNS + " from product_reviews r join products p on p.id = r.product_id"
-                        + " where r.customer_id = :c order by r.created_at desc, r.id desc limit 200")
+                        + " where r.customer_id = :c and r.status <> 'DELETED' order by r.created_at desc, r.id desc limit 200")
                 .param("c", customerId).query(ReviewView.class).list();
     }
 
@@ -281,7 +288,7 @@ public class ReviewService {
                                max(b.delivered_at) as delivered_at
                         from purchases b join products p on p.id = b.product_id and p.status = 'ACTIVE'
                         where b.customer_id = :c
-                          and not exists (select 1 from product_reviews r where r.product_id = p.id and r.customer_id = :c)
+                          and not exists (select 1 from product_reviews r where r.product_id = p.id and r.customer_id = :c and r.status <> 'DELETED')
                         group by p.id, p.slug, p.title order by max(b.delivered_at) desc limit 100""")
                 .param("c", customerId).query(ToReview.class).list();
     }

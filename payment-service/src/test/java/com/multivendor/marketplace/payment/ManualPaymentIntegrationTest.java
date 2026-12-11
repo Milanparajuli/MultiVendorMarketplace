@@ -40,7 +40,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -245,23 +247,109 @@ class ManualPaymentIntegrationTest {
     }
 
     @Test
-    void onlyAdminsSetWhereCustomersPay() throws Exception {
-        call(put("/api/v1/admin/payments/instructions/QR"), financeA, Map.of("accountName", "Himal Bazaar", "qrImageUrl", "https://cdn.example.com/qr.png"))
-                .andExpect(status().isForbidden());
-        call(put("/api/v1/admin/payments/instructions/QR"), adminToken, Map.of("accountName", "Himal Bazaar"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("qrImageUrl"));
-        call(put("/api/v1/admin/payments/instructions/QR"), adminToken, Map.of("accountName", "Himal Bazaar", "qrImageUrl", "http://cdn.example.com/qr.png"))
-                .andExpect(status().isBadRequest());
+    void adminsUploadSeveralNamedQrCodesAndCustomersSayWhichOneTheyPaid() throws Exception {
+        String qr = "/api/v1/admin/payments/qr-codes";
+        jdbc.sql("update payment_qr_codes set deleted_at = now(), active = false where deleted_at is null").update();   // leftovers
+        call(put("/api/v1/admin/payments/instructions/QR"), financeA, Map.of("accountName", "Himal Bazaar")).andExpect(status().isForbidden());
         call(put("/api/v1/admin/payments/instructions/BANK_TRANSFER"), adminToken, Map.of("accountName", "Himal Bazaar"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("bankName"));
         call(put("/api/v1/admin/payments/instructions/CASH_ON_DELIVERY"), adminToken, Map.of("accountName", "Himal Bazaar"))
                 .andExpect(status().isBadRequest());
-        call(put("/api/v1/admin/payments/instructions/QR"), adminToken, Map.of("accountName", "Himal Bazaar", "qrImageUrl", "https://cdn.example.com/qr.png"))
+        // QR set up without a code: not offered yet, and a QR report is refused.
+        call(put("/api/v1/admin/payments/instructions/QR"), adminToken, Map.of("accountName", "Himal Bazaar", "note", "Any code works"))
                 .andExpect(status().isOk());
-        call(get("/api/v1/payments/manual/instructions"), customerToken, null).andExpect(jsonPath("$.data.length()").value(2));
+        call(get("/api/v1/payments/manual/instructions"), customerToken, null)
+                .andExpect(jsonPath("$.data[?(@.method == 'QR')]").isEmpty());
+        UUID qrOrder = order("QR", "900.00");
+        report(customerToken, UUID.randomUUID().toString(), qrOrder, "QR", "900.00", "QR-T-0001")
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_SET_UP"));
+
+        // Uploads: only pictures, only by admins, names unique.
+        mvc.perform(upload(qr, "Fonepay NIC Asia", PNG).header("Authorization", "Bearer " + financeA)).andExpect(status().isForbidden());
+        mvc.perform(upload(qr, "Fake", "<svg onload=alert(1)>".getBytes()).header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$.code").value("QR_IMAGE_INVALID"));
+        String nic = data(mvc.perform(upload(qr, "Fonepay NIC Asia", PNG).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.uploaded").value(true))).get("id").asString();
+        String esewa = data(mvc.perform(upload(qr, "eSewa", JPEG).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isCreated())).get("id").asString();
+        mvc.perform(upload(qr, "esewa", PNG).header("Authorization", "Bearer " + adminToken)).andExpect(jsonPath("$.code").value("QR_CODE_NAME_TAKEN"));
+
+        // Customers see both, in order; the picture is public and served as it was uploaded.
+        call(get("/api/v1/payments/manual/instructions"), customerToken, null)
+                .andExpect(jsonPath("$.data[?(@.method == 'QR')].qrCodes[0].name").value("Fonepay NIC Asia"))
+                .andExpect(jsonPath("$.data[?(@.method == 'QR')].qrCodes[1].name").value("eSewa"));
+        mvc.perform(get("/api/v1/payments/qr-codes/" + nic + "/image")).andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png")).andExpect(content().bytes(PNG));
+        // The picture is a file in the uploads folder; the database holds only its path.
+        String path = jdbc.sql("select image_path from payment_qr_codes where id = :id").param("id", UUID.fromString(nic)).query(String.class).single();
+        assertThat(path).matches("qr-codes/[0-9a-f-]{36}/" + nic + "-[0-9]+\\.png");
+        assertThat(java.nio.file.Files.readAllBytes(java.nio.file.Path.of("target/test-uploads", path))).isEqualTo(PNG);
+
+        // One stops scanning: switched off, customers no longer see it, and it cannot be chosen.
+        call(patch(qr + "/" + nic), adminToken, Map.of("active", false)).andExpect(jsonPath("$.data.active").value(false));
+        call(get("/api/v1/payments/manual/instructions"), customerToken, null)
+                .andExpect(jsonPath("$.data[?(@.method == 'QR')].qrCodes.length()").value(1));
+        mvc.perform(get("/api/v1/payments/qr-codes/" + nic + "/image")).andExpect(status().isNotFound());
+        Map<String, Object> viaNic = body(qrOrder, "QR", "900.00", "QR-T-0002");
+        viaNic.put("qrCodeId", nic);
+        call(post("/api/v1/payments/manual").header("Idempotency-Key", UUID.randomUUID().toString()), customerToken, viaNic)
+                .andExpect(jsonPath("$.code").value("QR_CODE_NOT_FOUND"));
+        Map<String, Object> viaEsewa = body(qrOrder, "QR", "900.00", "QR-T-0003");
+        viaEsewa.put("qrCodeId", esewa);
+        call(post("/api/v1/payments/manual").header("Idempotency-Key", UUID.randomUUID().toString()), customerToken, viaEsewa)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.qrCodeName").value("eSewa"));
+
+        // Removed: hidden (kept for the record); the admin list no longer shows it.
+        call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(qr + "/" + nic), adminToken, null).andExpect(status().isOk());
+        call(get(qr), adminToken, null).andExpect(jsonPath("$.data.length()").value(1));
+        assertThat(jdbc.sql("select count(*) from payment_qr_codes where id = :id and deleted_at is not null")
+                .param("id", UUID.fromString(nic)).query(Long.class).single()).isEqualTo(1);
+
+        // Turned off: no longer offered (payments already reported are still checked).
         call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/admin/payments/instructions/QR"), adminToken, null)
                 .andExpect(status().isOk());
-        call(get("/api/v1/payments/manual/instructions"), customerToken, null).andExpect(jsonPath("$.data.length()").value(1));
+        call(get("/api/v1/payments/manual/instructions"), customerToken, null).andExpect(jsonPath("$.data[?(@.method == 'QR')]").isEmpty());
+    }
+
+    @Test
+    void collectionsShowTodaysCashOnDeliveryApartFromOnlineMoney() throws Exception {
+        String url = "/api/v1/admin/payments/collections";
+        call(get(url), customerToken, null).andExpect(status().isForbidden());
+        JsonNode before = data(call(get(url), financeA, null).andExpect(status().isOk())).get("todayTotals");
+
+        // Cash a courier handed over: recorded by one person, counted once another verifies it.
+        UUID codOrder = order("CASH_ON_DELIVERY", "1500.00");
+        Map<String, Object> cash = body(codOrder, "CASH_ON_DELIVERY", "1500.00", "CASH-COL-" + UUID.randomUUID().toString().substring(0, 6));
+        String cashId = data(call(post("/api/v1/admin/payments/manual").header("Idempotency-Key", UUID.randomUUID().toString()), financeA, cash)
+                .andExpect(status().isCreated())).get("id").asString();
+        JsonNode waiting = data(call(get(url), financeA, null)).get("todayTotals");
+        assertThat(waiting.get("cashWaiting").decimalValue().subtract(before.get("cashWaiting").decimalValue())).isEqualByComparingTo("1500.00");
+        assertThat(waiting.get("total").decimalValue()).isEqualByComparingTo(before.get("total").decimalValue());
+        call(post("/api/v1/admin/payments/manual/" + cashId + "/verify"), financeB, Map.of("amount", "1500.00")).andExpect(status().isOk());
+
+        // A transfer reported by the customer and verified: online.
+        UUID bankOrder = order("BANK_TRANSFER", "700.00");
+        call(put("/api/v1/admin/payments/instructions/BANK_TRANSFER"), adminToken,
+                Map.of("accountName", "Himal Bazaar", "bankName", "Nabil Bank", "accountNumber", "0101017500123")).andExpect(status().isOk());
+        String transferId = data(report(customerToken, UUID.randomUUID().toString(), bankOrder, "BANK_TRANSFER", "700.00",
+                "NB-COL-" + UUID.randomUUID().toString().substring(0, 6)).andExpect(status().isCreated())).get("id").asString();
+        call(post("/api/v1/admin/payments/manual/" + transferId + "/verify"), financeA, Map.of("amount", "700.00")).andExpect(status().isOk());
+
+        JsonNode after = data(call(get(url), financeA, null)).get("todayTotals");
+        assertThat(after.get("cashOnDelivery").decimalValue().subtract(before.get("cashOnDelivery").decimalValue())).isEqualByComparingTo("1500.00");
+        assertThat(after.get("online").decimalValue().subtract(before.get("online").decimalValue())).isEqualByComparingTo("700.00");
+        assertThat(after.get("total").decimalValue().subtract(before.get("total").decimalValue())).isEqualByComparingTo("2200.00");
+        call(get(url).param("from", "2026-01-01").param("to", "2026-12-31"), financeA, null).andExpect(status().isBadRequest());
+    }
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 1};
+
+    private static org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder upload(String url, String name, byte[] image) {
+        var builder = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(url);
+        builder.file(new org.springframework.mock.web.MockMultipartFile("image", "qr.png", "image/png", image));
+        builder.param("name", name);
+        return builder;
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------
