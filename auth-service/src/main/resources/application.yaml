@@ -41,6 +41,10 @@ mybatis:
   mapper-locations: classpath:mapper/*.xml
 
 mvm:
+  crypto:
+    # 32 random bytes, base64 (openssl rand -base64 32). Encrypts authenticator-app secrets; losing it means
+    # everyone with two-step sign-in on must have it reset by an administrator.
+    data-key: ${AUTH_DATA_KEY}
   tenancy:
     enabled: true
     schema-per-tenant: true

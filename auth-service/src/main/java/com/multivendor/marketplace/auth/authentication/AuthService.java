@@ -14,6 +14,7 @@ import com.multivendor.marketplace.auth.token.TokenIssuer;
 import com.multivendor.marketplace.auth.user.Normalizer;
 import com.multivendor.marketplace.auth.user.User;
 import com.multivendor.marketplace.auth.user.UserRepository;
+import com.multivendor.marketplace.auth.twofactor.TwoStepSignIn;
 import com.multivendor.marketplace.auth.web.ClientInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,13 +46,16 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TokenIssuer tokenIssuer;
     private final AuthProperties properties;
+    private final TwoStepSignIn twoStep;
     private final AuditTrail audit;
     private final Clock clock;
     /** Compared against when the email is unknown, so response time does not reveal which emails exist. */
     private final String dummyHash;
 
     public AuthService(UserRepository users, RefreshTokenRepository refreshTokens, PasswordEncoder passwordEncoder,
-                       TokenIssuer tokenIssuer, AuthProperties properties, AuditTrail audit, Clock clock, AuthEvents events) {
+                       TokenIssuer tokenIssuer, AuthProperties properties, AuditTrail audit, Clock clock, AuthEvents events,
+                       TwoStepSignIn twoStep) {
+        this.twoStep = twoStep;
         this.events = events;
         this.users = users;
         this.refreshTokens = refreshTokens;
@@ -85,7 +89,7 @@ public class AuthService {
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
-    public AuthTokens login(String email, String password, ClientInfo client) {
+    public SignInResult login(String email, String password, ClientInfo client) {
         Instant now = clock.instant();
         Optional<User> found = users.findByEmail(Normalizer.email(email));
         if (found.isEmpty()) {
@@ -113,9 +117,47 @@ public class AuthService {
         if (passwordEncoder.upgradeEncoding(user.passwordHash())) {
             user.upgradePasswordHash(passwordEncoder.encode(password));
         }
+        // Two-step sign-in: the password was right, but the session waits for a code. Failed attempts are not
+        // cleared yet, so wrong codes keep counting towards the lockout.
+        if (twoStep.isOn(user.getId())) {
+            audit.recordAs(user.getId().toString(), "LOGIN_CODE_REQUESTED", "USER", user.getId(), Map.of("ip", String.valueOf(client.ipAddress())));
+            return new SignInResult.CodeNeeded(twoStep.challenge(user.getId()), TwoStepSignIn.CHALLENGE_TTL.toSeconds());
+        }
         user.recordSuccessfulLogin(now);
         audit.recordAs(user.getId().toString(), "LOGIN_SUCCEEDED", "USER", user.getId(), Map.of("ip", String.valueOf(client.ipAddress())));
         return startSession(user, client, now, "PASSWORD");
+    }
+
+    /**
+     * The second step: a code from the authenticator app, or a recovery code. Wrong codes count towards the
+     * account lockout like wrong passwords, and a challenge allows five tries within five minutes.
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public AuthTokens completeSignIn(String challengeToken, String code, ClientInfo client) {
+        Instant now = clock.instant();
+        UUID userId = twoStep.openChallenge(challengeToken);
+        User user = users.findById(userId).orElseThrow(() -> new BusinessException(AuthErrorCode.TWO_STEP_SIGN_IN_EXPIRED));
+        if (user.isLocked(now)) {
+            events.signInFailed(user.getId(), "ACCOUNT_LOCKED", client);
+            throw new BusinessException(AuthErrorCode.ACCOUNT_TEMPORARILY_LOCKED);
+        }
+        if (!user.isActive()) {
+            events.signInFailed(user.getId(), "ACCOUNT_DISABLED", client);
+            throw new BusinessException(AuthErrorCode.ACCOUNT_DISABLED);
+        }
+        Optional<TwoStepSignIn.Proof> proof = twoStep.verify(user.getId(), code);
+        if (proof.isEmpty()) {
+            boolean locked = user.recordFailedLogin(properties.maxFailedLogins(), now.plus(properties.lockoutDuration()));
+            audit.recordAs(user.getId().toString(), locked ? "LOGIN_LOCKED_OUT" : "LOGIN_CODE_FAILED", "USER", user.getId(),
+                    Map.of("ip", String.valueOf(client.ipAddress())));
+            events.signInFailed(user.getId(), locked ? "ACCOUNT_LOCKED" : "INVALID_CODE", client);
+            throw new BusinessException(locked ? AuthErrorCode.ACCOUNT_TEMPORARILY_LOCKED : AuthErrorCode.TWO_STEP_CODE_INVALID);
+        }
+        twoStep.closeChallenge(challengeToken);
+        user.recordSuccessfulLogin(now);
+        audit.recordAs(user.getId().toString(), "LOGIN_SUCCEEDED", "USER", user.getId(),
+                Map.of("ip", String.valueOf(client.ipAddress()), "secondStep", proof.get().name()));
+        return startSession(user, client, now, proof.get() == TwoStepSignIn.Proof.APP_CODE ? "TWO_STEP" : "RECOVERY_CODE");
     }
 
     @Transactional(noRollbackFor = BusinessException.class)

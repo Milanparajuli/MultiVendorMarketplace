@@ -24,7 +24,12 @@ public enum AuthErrorCode implements ErrorCode {
     CODE_RECENTLY_SENT(HttpStatus.TOO_MANY_REQUESTS, "A code was sent less than a minute ago. Please check your email or wait a moment."),
     CODE_SEND_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "Too many codes were requested. Please try again in an hour."),
     CODE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "The code is wrong or has expired."),
-    CODE_ATTEMPTS_EXCEEDED(HttpStatus.UNPROCESSABLE_CONTENT, "Too many wrong codes. Please request a new code.");
+    CODE_ATTEMPTS_EXCEEDED(HttpStatus.UNPROCESSABLE_CONTENT, "Too many wrong codes. Please request a new code."),
+    TWO_STEP_ALREADY_ON(HttpStatus.CONFLICT, "Two-step sign-in is already on."),
+    TWO_STEP_NOT_ON(HttpStatus.CONFLICT, "Two-step sign-in is not on."),
+    TWO_STEP_NOT_SET_UP(HttpStatus.CONFLICT, "Start setting up two-step sign-in first."),
+    TWO_STEP_CODE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "That code is not right. Enter the current code from your authenticator app, or a recovery code."),
+    TWO_STEP_SIGN_IN_EXPIRED(HttpStatus.UNAUTHORIZED, "This sign-in has expired. Enter your email and password again.");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

@@ -5,6 +5,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import com.multivendor.marketplace.auth.authentication.AuthService;
 import com.multivendor.marketplace.auth.authentication.AuthTokens;
+import com.multivendor.marketplace.auth.authentication.SignInResult;
+import com.multivendor.marketplace.auth.web.dto.AuthDtos.CodeNeededResponse;
+import com.multivendor.marketplace.auth.web.dto.AuthDtos.LoginCodeRequest;
 import com.multivendor.marketplace.auth.web.dto.AuthDtos.AuthResponse;
 import com.multivendor.marketplace.auth.web.dto.AuthDtos.LoginRequest;
 import com.multivendor.marketplace.auth.web.dto.AuthDtos.RefreshTokenRequest;
@@ -42,11 +45,26 @@ public class AuthController {
         return tokenResponse(HttpStatus.CREATED, tokens, "Account created. We sent a code to your email to confirm it.");
     }
 
-    /** Sign in with email and password. Five wrong passwords lock the account for 15 minutes; the gateway also rate-limits this endpoint per IP. Public. */
+    /**
+     * Sign in with email and password. Five wrong passwords (or codes) lock the account for 15 minutes; the gateway also
+     * rate-limits this endpoint per IP. When the account has two-step sign-in on, the answer is not a session but
+     * {@code {twoStepRequired: true, challengeToken, expiresIn}}: send the code to /login/code. Public.
+     */
     @PostMapping("/login")
     @SecurityRequirements
-    public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest body, HttpServletRequest request) {
-        return tokenResponse(HttpStatus.OK, authService.login(body.email(), body.password(), ClientInfo.from(request)), "Signed in.");
+    public ResponseEntity<? extends ApiResponse<?>> login(@Valid @RequestBody LoginRequest body, HttpServletRequest request) {
+        return switch (authService.login(body.email(), body.password(), ClientInfo.from(request))) {
+            case AuthTokens tokens -> tokenResponse(HttpStatus.OK, tokens, "Signed in.");
+            case SignInResult.CodeNeeded needed -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(
+                    new CodeNeededResponse(true, needed.challengeToken(), needed.expiresIn()), "Enter the code from your authenticator app."));
+        };
+    }
+
+    /** The second step of sign-in: the challenge from /login and a 6-digit code from the app, or a recovery code. Public. */
+    @PostMapping("/login/code")
+    @SecurityRequirements
+    public ResponseEntity<ApiResponse<AuthResponse>> loginCode(@Valid @RequestBody LoginCodeRequest body, HttpServletRequest request) {
+        return tokenResponse(HttpStatus.OK, authService.completeSignIn(body.challengeToken(), body.code(), ClientInfo.from(request)), "Signed in.");
     }
 
     /** Exchange a refresh token for a new pair. Each refresh token works once; reusing an old one signs out the whole session. Public. */

@@ -44,6 +44,7 @@ public class AdminUserController {
 
     private final UserService userService;
     private final UserQueryService userQueryService;
+    private final com.multivendor.marketplace.auth.twofactor.TwoStepAccount twoStep;
 
     /** Search accounts by email or name, filter by status or role. Paged; sort by createdAt, email or fullName. ADMIN only. */
     @GetMapping
@@ -74,6 +75,19 @@ public class AdminUserController {
     }
 
     /** Enable or disable an account; disabling signs it out everywhere. Admins cannot change their own status. ADMIN only. */
+    /** Whether an account has two-step sign-in on (shown on the account's page). */
+    @GetMapping("/{id}/two-step")
+    public ApiResponse<com.multivendor.marketplace.auth.twofactor.TwoStepSignIn.Status> twoStep(@PathVariable UUID id) {
+        return ApiResponse.ok(twoStep.status(id), "Two-step sign-in status.");
+    }
+
+    /** Turns two-step sign-in off for someone who lost their phone and recovery codes. They can set it up again. */
+    @org.springframework.web.bind.annotation.DeleteMapping("/{id}/two-step")
+    public ApiResponse<Void> resetTwoStep(@PathVariable UUID id) {
+        twoStep.reset(id);
+        return ApiResponse.ok("Two-step sign-in is off for this account. Ask them to set it up again.");
+    }
+
     @PatchMapping("/{id}/status")
     public ApiResponse<UserResponse> changeStatus(@PathVariable UUID id, @Valid @RequestBody ChangeStatusRequest body) {
         var user = userService.changeStatus(CurrentUser.require().id(), id, body.status(), body.reason());

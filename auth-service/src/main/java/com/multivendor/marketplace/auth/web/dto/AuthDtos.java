@@ -37,6 +37,22 @@ public final class AuthDtos {
         }
     }
 
+    /** The second step of sign-in: the challenge from /login and a code from the app (or a recovery code). */
+    public record LoginCodeRequest(@NotBlank @Size(max = 128) String challengeToken, @NotBlank @Size(max = 20) String code) {
+        @Override
+        public String toString() {
+            return "LoginCodeRequest[***]";
+        }
+    }
+
+    /** /login when two-step sign-in is on: no session yet; send the code to /login/code within expiresIn seconds. */
+    public record CodeNeededResponse(boolean twoStepRequired, String challengeToken, long expiresIn) {
+        @Override
+        public String toString() {
+            return "CodeNeededResponse[]";
+        }
+    }
+
     public record RefreshTokenRequest(@NotBlank @Size(max = 128) String refreshToken) {
         @Override
         public String toString() {
