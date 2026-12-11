@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
  * Example: ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "Order not found."),
  */
 public enum FinanceErrorCode implements ErrorCode {
+    PAYOUT_SCHEDULE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "Choose at least one payout day: weekdays for weekly, dates for monthly."),
     SETTLEMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Settlement not found."),
     SETTLEMENT_IN_PROGRESS(HttpStatus.CONFLICT, "Another settlement is being prepared; approve or cancel it first."),
     NOTHING_TO_SETTLE(HttpStatus.UNPROCESSABLE_CONTENT, "No store has anything eligible to settle yet."),

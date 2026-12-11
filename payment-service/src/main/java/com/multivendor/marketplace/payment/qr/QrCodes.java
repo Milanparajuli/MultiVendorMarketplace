@@ -1,6 +1,7 @@
 package com.multivendor.marketplace.payment.qr;
 
 import com.multivendor.marketplace.payment.PaymentErrorCode;
+import com.multivendor.marketplace.payment.upload.FileStore;
 import com.multivendor.marketplace.shared.kernel.error.BusinessException;
 import com.multivendor.marketplace.shared.kernel.security.CurrentUser;
 import com.multivendor.marketplace.shared.persistence.AuditTrail;
@@ -21,7 +22,8 @@ import java.util.UUID;
 /**
  * The marketplace's QR codes for customers who pay by scanning (Fonepay, bank or wallet QR). Several, each named,
  * because one may fail to scan in some apps. Set by an ADMIN; every change is audited. Removing one hides it
- * (soft delete); payments already reported keep its name.
+ * (soft delete); payments already reported keep its name. Pictures are files in the uploads folder
+ * ({@code qr-codes/<tenant>/<code>-<time>.<ext>}); the database keeps only that path.
  */
 @Service
 public class QrCodes {
@@ -30,11 +32,13 @@ public class QrCodes {
     public static final int MAX_BYTES = 1024 * 1024;
 
     private final JdbcClient jdbc;
+    private final FileStore files;
     private final AuditTrail audit;
     private final Clock clock;
 
-    public QrCodes(JdbcClient jdbc, AuditTrail audit, Clock clock) {
+    public QrCodes(JdbcClient jdbc, FileStore files, AuditTrail audit, Clock clock) {
         this.jdbc = jdbc;
+        this.files = files;
         this.audit = audit;
         this.clock = clock;
     }
@@ -46,7 +50,7 @@ public class QrCodes {
     public record Image(byte[] bytes, String contentType, Instant updatedAt) {
     }
 
-    private static final String COLUMNS = "id, name, image is not null as uploaded, image_url, active, position, updated_at";
+    private static final String COLUMNS = "id, name, image_path is not null as uploaded, image_url, active, position, updated_at";
 
     /** Every code not removed, in the order customers see them (for the admin). */
     @Transactional(readOnly = true)
@@ -75,11 +79,17 @@ public class QrCodes {
         }
         UUID id = UuidV7.generate();
         Timestamp now = Timestamp.from(clock.instant());
-        named(() -> jdbc.sql("""
-                        insert into payment_qr_codes (id, name, image, content_type, active, position, created_by, created_at, updated_at)
-                        values (:id, :name, :image, :type, true, :pos, :by, :now, :now)""")
-                .param("id", id).param("name", name).param("image", image).param("type", type).param("pos", (int) count)
-                .param("by", CurrentUser.require().id()).param("now", now).update());
+        String path = store(id, image, type);
+        try {
+            named(() -> jdbc.sql("""
+                            insert into payment_qr_codes (id, name, image_path, active, position, created_by, created_at, updated_at)
+                            values (:id, :name, :path, true, :pos, :by, :now, :now)""")
+                    .param("id", id).param("name", name).param("path", path).param("pos", (int) count)
+                    .param("by", CurrentUser.require().id()).param("now", now).update());
+        } catch (RuntimeException e) {
+            files.delete(path);
+            throw e;
+        }
         audit.record("QR_CODE_ADDED", "QR_CODE", id, Map.of("name", name, "bytes", image.length));
         return one(id);
     }
@@ -104,12 +114,14 @@ public class QrCodes {
     @Transactional
     public QrCode replaceImage(UUID id, byte[] image) {
         String type = contentType(image);
-        int updated = jdbc.sql("""
-                        update payment_qr_codes set image = :image, content_type = :type, image_url = null, updated_at = :now
-                        where id = :id and deleted_at is null""")
-                .param("image", image).param("type", type).param("now", Timestamp.from(clock.instant())).param("id", id).update();
-        if (updated == 0) {
-            throw new BusinessException(PaymentErrorCode.QR_CODE_NOT_FOUND);
+        String old = jdbc.sql("select image_path from payment_qr_codes where id = :id and deleted_at is null").param("id", id)
+                .query((rs, n) -> java.util.Optional.ofNullable(rs.getString(1))).optional()
+                .orElseThrow(() -> new BusinessException(PaymentErrorCode.QR_CODE_NOT_FOUND)).orElse(null);
+        String path = store(id, image, type);
+        jdbc.sql("update payment_qr_codes set image_path = :path, image_url = null, updated_at = :now where id = :id")
+                .param("path", path).param("now", Timestamp.from(clock.instant())).param("id", id).update();
+        if (old != null && !old.equals(path)) {
+            files.delete(old);
         }
         audit.record("QR_CODE_IMAGE_REPLACED", "QR_CODE", id, Map.of("bytes", image.length));
         return one(id);
@@ -127,10 +139,24 @@ public class QrCodes {
     /** The uploaded picture of a code customers may see (active, not removed). */
     @Transactional(readOnly = true)
     public Optional<Image> image(UUID id) {
-        return jdbc.sql("select image, content_type, updated_at from payment_qr_codes where id = :id and image is not null and deleted_at is null and active")
-                .param("id", id)
-                .query((rs, n) -> new Image(rs.getBytes("image"), rs.getString("content_type"), rs.getTimestamp("updated_at").toInstant()))
-                .optional();
+        return jdbc.sql("select image_path, updated_at from payment_qr_codes where id = :id and image_path is not null and deleted_at is null and active")
+                .param("id", id).query((rs, n) -> Map.entry(rs.getString(1), rs.getTimestamp(2).toInstant())).optional()
+                .flatMap(e -> files.read(e.getKey()).map(bytes -> new Image(bytes, typeOf(e.getKey()), e.getValue())));
+    }
+
+    /** A new file for each picture (the name changes, so a replaced picture is never served from a cache). */
+    private String store(UUID id, byte[] image, String type) {
+        String extension = switch (type) {
+            case "image/png" -> "png";
+            case "image/jpeg" -> "jpg";
+            default -> "webp";
+        };
+        return files.save("qr-codes/" + com.multivendor.marketplace.shared.kernel.tenant.TenantContext.requireTenantId(),
+                id + "-" + clock.millis() + "." + extension, image);
+    }
+
+    private static String typeOf(String path) {
+        return path.endsWith(".png") ? "image/png" : path.endsWith(".jpg") ? "image/jpeg" : "image/webp";
     }
 
     private QrCode one(UUID id) {

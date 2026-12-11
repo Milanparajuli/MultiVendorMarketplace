@@ -529,6 +529,16 @@ class OrderFlowIntegrationTest {
         // Every unit back: the reversed commission adds up to the line's, to the paisa.
         assertThat(returned.get(0)[3].add(returned.get(1)[3])).isEqualByComparingTo(lineCommission);
 
+        // Finance checks the store's payout against what the customer bought: each line, its commission, what came back.
+        call(get("/api/v1/admin/orders/vendor-order-items").param("ids", part.toString()), ramToken, null).andExpect(status().isForbidden());
+        call(get("/api/v1/admin/orders/vendor-order-items").param("ids", part.toString()), adminToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].vendorOrderId").value(part.toString()))
+                .andExpect(jsonPath("$.data[0].paymentMethod").value("CASH_ON_DELIVERY"))
+                .andExpect(jsonPath("$.data[0].items[0].quantity").value(3))
+                .andExpect(jsonPath("$.data[0].items[0].returnedQuantity").value(3))
+                .andExpect(jsonPath("$.data[0].items[0].commission").value(lineCommission.doubleValue()));
+
         // After the window closes, no new requests.
         jdbc.sql("update order_items set return_window_ends_at = now() - interval '1 minute' where vendor_order_id = :id").param("id", part).update();
         call(post("/api/v1/orders/returns"), ramToken, Map.of("vendorOrderId", part, "variantId", novel, "quantity", 1, "reason", "OTHER"))

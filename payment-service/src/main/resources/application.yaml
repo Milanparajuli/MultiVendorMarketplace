@@ -48,6 +48,12 @@ mybatis:
 mvm:
   http:
     max-request-size: 256KB
+    # QR pictures (multipart) only: at most 1 MB each (QrCodes.MAX_BYTES), with room for the form around it.
+    max-upload-size: 2MB
+  uploads:
+    # Uploaded files are kept here; the database keeps only their path below it. In the project: uploads/ at the
+    # repository root (mounted into the container at /app/uploads).
+    dir: ${UPLOADS_DIR:../uploads}
   support:
     contact-email: ${SUPPORT_EMAIL}
   security:

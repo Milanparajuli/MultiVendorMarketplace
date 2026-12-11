@@ -13,7 +13,11 @@ RUN --mount=type=cache,target=/root/.m2 cd payment-service && ./mvnw -q -B packa
     && cp target/payment-service-*.jar /src/app.jar
 
 FROM eclipse-temurin:25-jre
-RUN groupadd --system app && useradd --system --gid app --no-create-home app
+# The app user gets the host user's id so it can write to the mounted uploads/ folder (QR pictures).
+ARG APP_UID=1000
+ARG APP_GID=1000
+RUN groupadd --system --non-unique --gid ${APP_GID} app && useradd --system --non-unique --uid ${APP_UID} --gid app --no-create-home app \
+    && mkdir -p /app/uploads && chown app:app /app/uploads
 WORKDIR /app
 COPY --from=build --chown=app:app /src/app.jar app.jar
 USER app

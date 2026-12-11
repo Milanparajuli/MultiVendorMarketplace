@@ -280,6 +280,10 @@ class ManualPaymentIntegrationTest {
                 .andExpect(jsonPath("$.data[?(@.method == 'QR')].qrCodes[1].name").value("eSewa"));
         mvc.perform(get("/api/v1/payments/qr-codes/" + nic + "/image")).andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "image/png")).andExpect(content().bytes(PNG));
+        // The picture is a file in the uploads folder; the database holds only its path.
+        String path = jdbc.sql("select image_path from payment_qr_codes where id = :id").param("id", UUID.fromString(nic)).query(String.class).single();
+        assertThat(path).matches("qr-codes/[0-9a-f-]{36}/" + nic + "-[0-9]+\\.png");
+        assertThat(java.nio.file.Files.readAllBytes(java.nio.file.Path.of("target/test-uploads", path))).isEqualTo(PNG);
 
         // One stops scanning: switched off, customers no longer see it, and it cannot be chosen.
         call(patch(qr + "/" + nic), adminToken, Map.of("active", false)).andExpect(jsonPath("$.data.active").value(false));
