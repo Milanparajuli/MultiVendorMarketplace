@@ -56,6 +56,10 @@ public class ManualPayment extends BaseEntity {
     private String decisionNote;
     @Column(name = "decided_at")
     private Instant decidedAt;
+    @Column(name = "qr_code_id", updatable = false)
+    private UUID qrCodeId;
+    @Column(name = "qr_code_name", updatable = false)
+    private String qrCodeName;
 
     protected ManualPayment() {
     }
@@ -120,4 +124,18 @@ public class ManualPayment extends BaseEntity {
     public UUID getDecidedBy() { return decidedBy; }
     public String getDecisionNote() { return decisionNote; }
     public Instant getDecidedAt() { return decidedAt; }
+
+    /** Which of the marketplace's QR codes the customer scanned; set once, before saving. */
+    void paidTo(UUID codeId, String codeName) {
+        this.qrCodeId = codeId;
+        this.qrCodeName = codeName;
+    }
+
+    public UUID getQrCodeId() {
+        return qrCodeId;
+    }
+
+    public String getQrCodeName() {
+        return qrCodeName;
+    }
 }

@@ -41,17 +41,24 @@ public class ManualPaymentController {
     private final ManualPayments payments;
     private final Instructions instructions;
     private final IdempotencyStore idempotency;
+    private final com.multivendor.marketplace.payment.qr.QrCodes qrCodes;
 
-    public ManualPaymentController(ManualPayments payments, Instructions instructions, IdempotencyStore idempotency) {
+    public ManualPaymentController(ManualPayments payments, Instructions instructions, IdempotencyStore idempotency,
+                                   com.multivendor.marketplace.payment.qr.QrCodes qrCodes) {
+        this.qrCodes = qrCodes;
         this.payments = payments;
         this.instructions = instructions;
         this.idempotency = idempotency;
     }
 
-    /** Where to pay: the bank account and/or the QR to scan, for the methods this marketplace offers. Put the order number in the remarks. */
+    /**
+     * Where to pay: the bank account and/or the QR codes to scan (any one; say which in the report), for the methods
+     * this marketplace offers. Put the order number in the remarks.
+     */
     @GetMapping("/instructions")
     public ApiResponse<List<InstructionsResponse>> instructions() {
-        return ApiResponse.ok(instructions.offered().stream().map(InstructionsResponse::from).toList(), "Payment instructions loaded.");
+        List<com.multivendor.marketplace.payment.qr.QrCodes.QrCode> codes = qrCodes.active();
+        return ApiResponse.ok(instructions.offered().stream().map(p -> InstructionsResponse.from(p, codes)).toList(), "Payment instructions loaded.");
     }
 
     /**

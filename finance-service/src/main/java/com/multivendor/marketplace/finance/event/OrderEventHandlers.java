@@ -23,7 +23,7 @@ public class OrderEventHandlers {
                      BigDecimal commission) {
     }
 
-    record Placed(UUID orderId, Instant placedAt, List<StorePart> vendorOrders) {
+    record Placed(UUID orderId, Instant placedAt, String paymentMethod, List<StorePart> vendorOrders) {
     }
 
     record Line(BigDecimal lineTotal, BigDecimal commission, Instant returnWindowEndsAt) {
@@ -49,7 +49,7 @@ public class OrderEventHandlers {
                     continue; // published before amounts were added to the event
                 }
                 earnings.placed(part.vendorOrderId(), part.vendorId(), part.vendorName(), p.orderId(), part.vendorOrderNumber(),
-                        part.goodsSubtotal(), part.commission(), p.placedAt());
+                        part.goodsSubtotal(), part.commission(), p.placedAt(), p.paymentMethod());
             }
         });
     }

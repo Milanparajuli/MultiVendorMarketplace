@@ -230,6 +230,61 @@ class FinanceFlowIntegrationTest {
     }
 
     @Test
+    void financeSeesWhichStoresAreOwedTodayAndTheirUnpaidOrdersCashApartFromOnline() throws Exception {
+        UUID pickles = UUID.randomUUID();
+        // Cash on delivery, return window over, cash not handed in yet; paid online and ready; cash, still returnable.
+        UUID codOrder = UUID.randomUUID();
+        UUID onlineOrder = UUID.randomUUID();
+        UUID recentOrder = UUID.randomUUID();
+        UUID codPart = UUID.randomUUID();
+        UUID onlinePart = UUID.randomUUID();
+        UUID recentPart = UUID.randomUUID();
+        deliver("order.placed", codOrder, Map.of("orderId", codOrder, "placedAt", past.toString(), "paymentMethod", "CASH_ON_DELIVERY",
+                "vendorOrders", List.of(part(codPart, pickles, "Pokhara Pickles", "1000.00", "100.00"))));
+        deliver("order.vendor-order-delivered", codOrder, delivered(codPart, pickles, "Pokhara Pickles", codOrder, "1000.00", "100.00", past));
+        // Delivered seen before placed: the payment method still arrives.
+        deliver("order.vendor-order-delivered", onlineOrder, delivered(onlinePart, pickles, "Pokhara Pickles", onlineOrder, "500.00", "50.00", past));
+        deliver("order.placed", onlineOrder, Map.of("orderId", onlineOrder, "placedAt", past.toString(), "paymentMethod", "ESEWA",
+                "vendorOrders", List.of(part(onlinePart, pickles, "Pokhara Pickles", "500.00", "50.00"))));
+        deliver("order.payment-completed", onlineOrder, Map.of("orderId", onlineOrder));
+        deliver("order.placed", recentOrder, Map.of("orderId", recentOrder, "placedAt", past.toString(), "paymentMethod", "CASH_ON_DELIVERY",
+                "vendorOrders", List.of(part(recentPart, pickles, "Pokhara Pickles", "200.00", "20.00"))));
+        deliver("order.payment-completed", recentOrder, Map.of("orderId", recentOrder));
+        deliver("order.vendor-order-delivered", recentOrder, delivered(recentPart, pickles, "Pokhara Pickles", recentOrder, "200.00", "20.00", future));
+
+        String url = "/api/v1/admin/finance/payouts-due";
+        call(get(url), FinanceTestSupport.userToken(UUID.randomUUID(), Role.VENDOR_OWNER), null).andExpect(status().isForbidden());
+        JsonNode store = storeOf(data(call(get(url), financeA, null).andExpect(status().isOk())).get("stores"), pickles);
+        assertThat(store.get("due").asBoolean()).isTrue();
+        assertThat(money(store, "readyToSettle")).isEqualByComparingTo("450.00");
+        assertThat(money(store, "awaitingCollection")).isEqualByComparingTo("900.00");
+        assertThat(money(store, "inReturnWindow")).isEqualByComparingTo("180.00");
+        assertThat(store.get("unpaidOrders").asInt()).isEqualTo(3);
+        assertThat(store.get("lastPaidOn").isNull()).isTrue();
+
+        // The courier's cash is verified: it is ready too.
+        deliver("order.payment-completed", codOrder, Map.of("orderId", codOrder));
+        store = storeOf(data(call(get(url), financeA, null)).get("stores"), pickles);
+        assertThat(money(store, "readyToSettle")).isEqualByComparingTo("1350.00");
+
+        // The store's orders since it began (never paid yet), cash on delivery apart from online.
+        JsonNode orders = data(call(get(url + "/" + pickles), financeA, null).andExpect(status().isOk()));
+        assertThat(orders.get("vendorName").asString()).isEqualTo("Pokhara Pickles");
+        assertThat(orders.get("orders").size()).isEqualTo(3);
+        assertThat(money(orders, "cashOnDelivery")).isEqualByComparingTo("1080.00");
+        assertThat(money(orders, "online")).isEqualByComparingTo("450.00");
+        JsonNode online = orders.get("orders").valueStream().filter(o -> "ESEWA".equals(o.get("paymentMethod").asString())).findFirst().orElseThrow();
+        assertThat(online.get("state").asString()).isEqualTo("READY_TO_SETTLE");
+        assertThat(orders.get("orders").valueStream().filter(o -> "IN_RETURN_WINDOW".equals(o.get("state").asString())).count()).isEqualTo(1);
+        // Out of the way of the other tests' settlements.
+        jdbc.sql("delete from earnings where vendor_id = :v").param("v", pickles).update();
+    }
+
+    private static JsonNode storeOf(JsonNode stores, UUID vendor) {
+        return stores.valueStream().filter(s -> vendor.toString().equals(s.get("vendorId").asString())).findFirst().orElseThrow();
+    }
+
+    @Test
     void tdsRatesChangeFromAFutureDateByAnAdministrator() throws Exception {
         Map<String, Object> rate = Map.of("effectiveFrom", today.plusDays(400).toString(), "rateBps", 150, "section", "s.95A");
         call(post("/api/v1/admin/finance/tds-rates"), financeA, rate).andExpect(status().isForbidden());

@@ -16,7 +16,7 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ApiSecurity apiSecurity) throws Exception {
-        return apiSecurity.build(http, registry -> {
-        });
+        return apiSecurity.build(http, registry -> registry
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/payments/qr-codes/*/image").permitAll());
     }
 }

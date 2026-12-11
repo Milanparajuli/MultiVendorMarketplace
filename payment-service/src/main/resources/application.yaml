@@ -12,6 +12,11 @@ server:
 spring:
   application:
     name: payment-service
+  servlet:
+    multipart:
+      # QR pictures are at most 1 MB (QrCodes.MAX_BYTES); a little room so the size gets our own error message.
+      max-file-size: 2MB
+      max-request-size: 3MB
   threads:
     virtual:
       enabled: true
