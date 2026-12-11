@@ -721,6 +721,54 @@ class OrderFlowIntegrationTest {
 
     String lastCoupon;
 
+    @Test
+    void automaticOffersApplyWithoutACodeAndFirstOrderCouponsOnlyOnce() throws Exception {
+        String tag = suffix();
+        Map<String, Object> flat = couponBody("FLAT" + tag, "FIXED", "300", "5000");
+        flat.putAll(Map.of("automatic", true, "description", "Rs 300 off over Rs 5,000 " + tag));
+        Map<String, Object> welcome = couponBody("HELLO" + tag, "PERCENT", "1000", null);
+        welcome.putAll(Map.of("automatic", true, "firstOrderOnly", true, "maxDiscount", "700", "description", "10% off your first order " + tag));
+        Map<String, Object> typed = couponBody("FIRST" + tag, "FIXED", "500", null);
+        typed.put("firstOrderOnly", true);
+        List<Map<String, Object>> autos = List.of(flat, welcome);
+        List<UUID> ids = new ArrayList<>();
+        try {
+            for (Map<String, Object> c : List.of(flat, welcome, typed)) {
+                ids.add(uuid(body(call(post("/api/v1/admin/coupons"), adminToken, c).andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.data.automatic").value(c.getOrDefault("automatic", false)))).get("data").get("id")));
+            }
+            // The storefront sees the automatic offers, without codes; the typed coupon stays private.
+            String offers = mvc.perform(get("/api/v1/offers")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertThat(offers).contains("10% off your first order " + tag, "Rs 300 off over Rs 5,000 " + tag).doesNotContain("FIRST" + tag, "FLAT" + tag, "HELLO" + tag);
+
+            String token = OrderTestSupport.userToken(UUID.randomUUID(), Role.CUSTOMER);
+            fillCart(token);
+            UUID address = address(token);
+            // No code: of the two that fit 9,000 of goods, the larger (10% capped at 700) is applied by itself.
+            call(post("/api/v1/checkout/preview"), token, Map.of()).andExpect(jsonPath("$.data.discount").value(700.00))
+                    .andExpect(jsonPath("$.data.couponCode").value("HELLO" + tag)).andExpect(jsonPath("$.data.couponAutomatic").value(true));
+            // A typed code replaces it: one discount per order.
+            call(post("/api/v1/checkout/preview"), token, Map.of("couponCode", "FIRST" + tag)).andExpect(jsonPath("$.data.discount").value(500.00))
+                    .andExpect(jsonPath("$.data.couponAutomatic").value(false));
+            call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "8800.00"))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.data.discountTotal").value(700.00));
+
+            // The second order: no longer a first order, so only the Rs 300 offer applies, and the first-order code is refused.
+            fillCart(token);
+            call(post("/api/v1/checkout/preview"), token, Map.of()).andExpect(jsonPath("$.data.discount").value(300.00))
+                    .andExpect(jsonPath("$.data.couponCode").value("FLAT" + tag));
+            call(post("/api/v1/checkout/preview"), token, Map.of("couponCode", "FIRST" + tag))
+                    .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("COUPON_FIRST_ORDER_ONLY"));
+        } finally {
+            // Switch the automatic offers off so other tests' totals are not discounted.
+            for (int i = 0; i < Math.min(ids.size(), autos.size()); i++) {
+                Map<String, Object> off = new HashMap<>(autos.get(i));
+                off.put("active", false);
+                call(put("/api/v1/admin/coupons/" + ids.get(i)), adminToken, off).andExpect(status().isOk());
+            }
+        }
+    }
+
     private void coupon(String code, String type, String value, String minimum) throws Exception {
         call(post("/api/v1/admin/coupons"), adminToken, couponBody(code, type, value, minimum)).andExpect(status().isCreated());
         lastCoupon = code;

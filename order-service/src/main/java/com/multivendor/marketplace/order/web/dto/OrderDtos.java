@@ -112,11 +112,11 @@ public final class OrderDtos {
      */
     public record QuoteResponse(List<StoreGroup> stores, BigDecimal goodsSubtotal, BigDecimal discount, String couponCode,
                                 BigDecimal deliveryCharge, BigDecimal total, int itemCount, boolean blocked,
-                                String deliveryMode, String deliveryIssue) {
+                                String deliveryMode, String deliveryIssue, boolean couponAutomatic) {
 
         public static QuoteResponse empty() {
             return new QuoteResponse(List.of(), BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2), null,
-                    BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2), 0, false, "FLAT", null);
+                    BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2), 0, false, "FLAT", null, false);
         }
 
         public static QuoteResponse from(Pricing.Quote quote) {
@@ -144,7 +144,7 @@ public final class OrderDtos {
                     : d.has(com.multivendor.marketplace.order.delivery.DeliveryPricer.Issue.NEEDS_LOCATION) ? "NEEDS_LOCATION" : null;
             return new QuoteResponse(List.copyOf(groups.values()), quote.subtotal(), quote.discount(),
                     quote.coupon() == null ? null : quote.coupon().code(), quote.deliveryCharge(), quote.total(), items, quote.blocked(),
-                    d.mode().name(), issue);
+                    d.mode().name(), issue, quote.coupon() != null && quote.coupon().automatic());
         }
     }
 
@@ -218,22 +218,35 @@ public final class OrderDtos {
             @NotNull Instant endsAt,
             @Min(1) Integer usageLimit,
             @Min(1) @Max(100) int perCustomerLimit,
-            boolean active) {
+            boolean active,
+            Boolean firstOrderOnly,
+            Boolean automatic) {
 
         public Coupon.Terms toTerms() {
             return new Coupon.Terms(blankToNull(description), discountType, discountValue, maxDiscount, minOrderValue, startsAt,
-                    endsAt, usageLimit, perCustomerLimit, active);
+                    endsAt, usageLimit, perCustomerLimit, active, Boolean.TRUE.equals(firstOrderOnly), Boolean.TRUE.equals(automatic));
         }
     }
 
     public record CouponResponse(UUID id, String code, String description, DiscountType discountType, BigDecimal discountValue,
                                  BigDecimal maxDiscount, BigDecimal minOrderValue, Instant startsAt, Instant endsAt,
-                                 Integer usageLimit, int perCustomerLimit, int usedCount, String fundedBy, boolean active) {
+                                 Integer usageLimit, int perCustomerLimit, int usedCount, String fundedBy, boolean active,
+                                 boolean firstOrderOnly, boolean automatic) {
 
         public static CouponResponse from(Coupon c) {
             return new CouponResponse(c.getId(), c.getCode(), c.getDescription(), c.getDiscountType(), c.getDiscountValue(),
                     c.getMaxDiscount(), c.getMinOrderValue(), c.getStartsAt(), c.getEndsAt(), c.getUsageLimit(),
-                    c.getPerCustomerLimit(), c.getUsedCount(), c.getFundedBy(), c.isActive());
+                    c.getPerCustomerLimit(), c.getUsedCount(), c.getFundedBy(), c.isActive(), c.isFirstOrderOnly(), c.isAutomatic());
+        }
+    }
+
+    /** An automatic offer as the storefront shows it: no code, no usage figures. */
+    public record OfferResponse(String description, DiscountType discountType, BigDecimal discountValue, BigDecimal maxDiscount,
+                                BigDecimal minOrderValue, boolean firstOrderOnly, Instant endsAt) {
+
+        public static OfferResponse from(Coupon c) {
+            return new OfferResponse(c.getDescription(), c.getDiscountType(), c.getDiscountValue(), c.getMaxDiscount(),
+                    c.getMinOrderValue(), c.isFirstOrderOnly(), c.getEndsAt());
         }
     }
 

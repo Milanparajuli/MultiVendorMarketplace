@@ -83,6 +83,11 @@ public class Pricing {
         if (couponCode != null && !couponCode.isBlank() && subtotal.signum() > 0) {
             coupon = coupons.check(couponCode, customerId, subtotal);
             discount = coupon.discount();
+        } else if (customerId != null && subtotal.signum() > 0
+                && entitlements.has(com.multivendor.marketplace.shared.kernel.tenant.Feature.COUPONS)) {
+            // No code typed: the best automatic offer this customer qualifies for, if any.
+            coupon = coupons.bestAutomatic(customerId, subtotal);
+            discount = coupon == null ? discount : coupon.discount();
         }
         List<OrderItem.Line> priced = new ArrayList<>();
         if (!billable.isEmpty()) {

@@ -20,6 +20,7 @@ public enum OrderErrorCode implements ErrorCode {
     COUPON_ALREADY_USED(HttpStatus.UNPROCESSABLE_CONTENT, "You have already used this coupon."),
     COUPON_USAGE_LIMIT_REACHED(HttpStatus.UNPROCESSABLE_CONTENT, "This coupon has been fully used."),
     COUPON_CODE_TAKEN(HttpStatus.CONFLICT, "A coupon with this code already exists."),
+    COUPON_FIRST_ORDER_ONLY(HttpStatus.UNPROCESSABLE_CONTENT, "This coupon is only for your first order."),
     ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "Order not found."),
     RETURN_NOT_FOUND(HttpStatus.NOT_FOUND, "Return request not found."),
     RETURN_NOT_ALLOWED(HttpStatus.UNPROCESSABLE_CONTENT, "This item can be returned only after delivery, while its return window is open."),

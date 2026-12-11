@@ -66,15 +66,42 @@ public class CouponService {
     @Transactional(readOnly = true)
     public Applied check(String code, UUID customerId, BigDecimal subtotal) {
         Coupon coupon = coupons.findByCode(normalize(code)).orElseThrow(() -> new BusinessException(OrderErrorCode.COUPON_NOT_FOUND));
-        verify(coupon, customerId, subtotal);
-        return new Applied(coupon.getId(), coupon.getCode(), coupon.discountFor(subtotal));
+        verify(coupon, customerId, subtotal, null);
+        return new Applied(coupon.getId(), coupon.getCode(), coupon.discountFor(subtotal), coupon.isAutomatic());
+    }
+
+    /**
+     * The largest automatic offer this customer qualifies for on this subtotal, or null. Nothing is changed.
+     */
+    @Transactional(readOnly = true)
+    public Applied bestAutomatic(UUID customerId, BigDecimal subtotal) {
+        Applied best = null;
+        for (Coupon coupon : coupons.findAutomatic(clock.instant())) {
+            try {
+                verify(coupon, customerId, subtotal, null);
+            } catch (BusinessException notThisOne) {
+                continue;
+            }
+            BigDecimal discount = coupon.discountFor(subtotal);
+            if (discount.signum() > 0 && (best == null || discount.compareTo(best.discount()) > 0)) {
+                best = new Applied(coupon.getId(), coupon.getCode(), discount, true);
+            }
+        }
+        return best;
+    }
+
+    /** Automatic offers running now, for the storefront to advertise. */
+    @Transactional(readOnly = true)
+    public List<Coupon> runningOffers() {
+        return coupons.findAutomatic(clock.instant()).stream().filter(c -> !c.isExhausted()).toList();
     }
 
     /** Re-checks under a row lock and records the use. Runs inside the order's transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void redeem(UUID couponId, UUID customerId, UUID orderId, BigDecimal subtotal, BigDecimal discount) {
         Coupon coupon = coupons.lockById(couponId).orElseThrow(() -> new BusinessException(OrderErrorCode.COUPON_NOT_FOUND));
-        verify(coupon, customerId, subtotal);
+        // After the lock, so of two first orders racing for the same coupon the second sees the first.
+        verify(coupon, customerId, subtotal, orderId);
         if (coupon.discountFor(subtotal).compareTo(discount) != 0) {
             throw new BusinessException(OrderErrorCode.PRICE_CHANGED);
         }
@@ -98,7 +125,8 @@ public class CouponService {
         }
     }
 
-    private void verify(Coupon coupon, UUID customerId, BigDecimal subtotal) {
+    /** @param placingOrderId the order being placed, which does not count as an earlier one; null when previewing */
+    private void verify(Coupon coupon, UUID customerId, BigDecimal subtotal, UUID placingOrderId) {
         Instant now = clock.instant();
         if (!coupon.isUsableAt(now)) {
             throw new BusinessException(OrderErrorCode.COUPON_NOT_ACTIVE);
@@ -114,6 +142,12 @@ public class CouponService {
         if (used >= coupon.getPerCustomerLimit()) {
             throw new BusinessException(OrderErrorCode.COUPON_ALREADY_USED);
         }
+        if (coupon.isFirstOrderOnly() && jdbc.sql("""
+                        select exists (select 1 from customer_orders where customer_id = :customer and status <> 'CANCELLED'
+                                       and (cast(:placing as uuid) is null or id <> :placing))""")
+                .param("customer", customerId).param("placing", placingOrderId).query(Boolean.class).single()) {
+            throw new BusinessException(OrderErrorCode.COUPON_FIRST_ORDER_ONLY);
+        }
     }
 
     private static void validateTerms(Coupon.Terms t) {
@@ -128,6 +162,7 @@ public class CouponService {
         }
     }
 
-    public record Applied(UUID couponId, String code, BigDecimal discount) {
+    /** @param automatic applied without the customer typing a code */
+    public record Applied(UUID couponId, String code, BigDecimal discount, boolean automatic) {
     }
 }

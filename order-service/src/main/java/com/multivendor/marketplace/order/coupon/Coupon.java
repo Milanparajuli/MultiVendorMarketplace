@@ -56,6 +56,12 @@ public class Coupon extends BaseEntity {
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
+    @Column(name = "first_order_only", nullable = false)
+    private boolean firstOrderOnly;
+
+    @Column(name = "automatic", nullable = false)
+    private boolean automatic;
+
     protected Coupon() {
     }
 
@@ -75,6 +81,18 @@ public class Coupon extends BaseEntity {
         this.usageLimit = t.usageLimit();
         this.perCustomerLimit = t.perCustomerLimit();
         this.active = t.active();
+        this.firstOrderOnly = t.firstOrderOnly();
+        this.automatic = t.automatic();
+    }
+
+    /** Only for a customer's first order (earlier cancelled orders do not count). */
+    public boolean isFirstOrderOnly() {
+        return firstOrderOnly;
+    }
+
+    /** Applied at checkout without a code when the customer qualifies. */
+    public boolean isAutomatic() {
+        return automatic;
     }
 
     public boolean isUsableAt(Instant now) {
@@ -159,6 +177,6 @@ public class Coupon extends BaseEntity {
 
     public record Terms(String description, DiscountType discountType, BigDecimal discountValue, BigDecimal maxDiscount,
                         BigDecimal minOrderValue, Instant startsAt, Instant endsAt, Integer usageLimit, int perCustomerLimit,
-                        boolean active) {
+                        boolean active, boolean firstOrderOnly, boolean automatic) {
     }
 }
