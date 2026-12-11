@@ -53,7 +53,7 @@ spring:
             - id: order
               uri: ${ORDER_URL}
               predicates:
-                - Path=/api/v1/addresses/**,/api/v1/cart/**,/api/v1/checkout/**,/api/v1/orders/**,/api/v1/sales/**,/api/v1/admin/orders/**,/api/v1/admin/coupons/**
+                - Path=/api/v1/addresses/**,/api/v1/cart/**,/api/v1/checkout/**,/api/v1/orders/**,/api/v1/sales/**,/api/v1/admin/orders/**,/api/v1/admin/coupons/**,/api/v1/admin/delivery-settings/**,/api/v1/offers/**
             - id: payment
               uri: ${PAYMENT_URL}
               predicates:

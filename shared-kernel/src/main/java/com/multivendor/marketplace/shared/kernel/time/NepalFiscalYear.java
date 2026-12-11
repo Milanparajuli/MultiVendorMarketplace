@@ -1,4 +1,4 @@
-package com.multivendor.marketplace.order.orders;
+package com.multivendor.marketplace.shared.kernel.time;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -38,6 +38,12 @@ public final class NepalFiscalYear {
         }
         // Before 2070: about 56 years and 8.5 months ahead of AD.
         return date.isBefore(LocalDate.of(date.getYear(), 7, 16)) ? date.getYear() + 56 : date.getYear() + 57;
+    }
+
+    /** e.g. "2083-84": the fiscal year as reference numbers start. */
+    public static String code(LocalDate date) {
+        int start = startYear(date);
+        return start + "-" + "%02d".formatted((start + 1) % 100);
     }
 
     /** e.g. "2083/84". */

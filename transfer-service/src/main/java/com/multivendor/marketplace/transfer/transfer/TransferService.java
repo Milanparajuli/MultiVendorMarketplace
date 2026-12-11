@@ -69,7 +69,7 @@ public class TransferService {
         Prepared prepared = prepare(vendorId, draft);
         try {
             return new Created(tx.execute(status -> {
-                Transfer transfer = new Transfer(vendorId, requestId, "TR-%06d".formatted(transfers.nextNumber()), prepared.route(),
+                Transfer transfer = new Transfer(vendorId, requestId, com.multivendor.marketplace.shared.kernel.time.FiscalReference.next(clock, transfers::existsByNumber), prepared.route(),
                         draft.note(), actor, prepared.lines());
                 transfers.saveAndFlush(transfer);
                 history.record(transfer, null, actor, null);

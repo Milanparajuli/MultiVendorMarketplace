@@ -55,6 +55,7 @@ public class InternalInventoryController {
     private final ReservationService reservations;
     private final ReturnService returns;
     private final InventoryQueryService queries;
+    private final com.multivendor.marketplace.inventory.warehouse.WarehouseService warehouses;
     private final Clock clock;
 
     /** Hold stock for an order, all lines or none. Idempotent on reference. Optional expiresAt (at most 7 days) releases an unpaid hold automatically. INSUFFICIENT_STOCK lists each short line. Scope inventory.reserve. */
@@ -143,6 +144,14 @@ public class InternalInventoryController {
         var levels = returns.recordReturn(body.reference(), body.variantId(), body.quantity(), body.resaleable());
         return ApiResponse.ok(StockLevelsResponse.from(levels),
                 body.resaleable() ? "Returned units are back on sale." : "Returned units recorded as damaged.");
+    }
+
+    /** Each store's pickup point on the map, for delivery priced by distance. Scope inventory.read. */
+    @GetMapping("/pickup-points")
+    @PreAuthorize("hasAuthority('SCOPE_inventory.read')")
+    public ApiResponse<List<com.multivendor.marketplace.inventory.warehouse.WarehouseService.PickupPoint>> pickupPoints(
+            @RequestParam @NotEmpty @Size(max = 50) List<UUID> vendorIds) {
+        return ApiResponse.ok(warehouses.pickupPoints(new LinkedHashSet<>(vendorIds)), "Pickup points loaded.");
     }
 
     /** Available units (physical minus reserved) for up to 100 variants. Scope inventory.read. */

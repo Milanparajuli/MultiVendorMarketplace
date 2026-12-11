@@ -39,6 +39,12 @@ public class Address extends BaseEntity {
     @Column(name = "landmark", length = 200)
     private String landmark;
 
+    @Column(name = "latitude", precision = 9, scale = 6)
+    private java.math.BigDecimal latitude;
+
+    @Column(name = "longitude", precision = 9, scale = 6)
+    private java.math.BigDecimal longitude;
+
     @Column(name = "is_default", nullable = false)
     private boolean defaultAddress;
 
@@ -59,6 +65,22 @@ public class Address extends BaseEntity {
         this.city = d.city();
         this.area = d.area();
         this.landmark = d.landmark();
+        boolean pinned = d.latitude() != null && d.longitude() != null;
+        this.latitude = pinned ? d.latitude() : null;
+        this.longitude = pinned ? d.longitude() : null;
+    }
+
+    public java.math.BigDecimal getLatitude() {
+        return latitude;
+    }
+
+    public java.math.BigDecimal getLongitude() {
+        return longitude;
+    }
+
+    /** Null unless the customer put this address on the map. */
+    public com.multivendor.marketplace.order.delivery.GeoPoint location() {
+        return com.multivendor.marketplace.order.delivery.GeoPoint.of(latitude, longitude);
     }
 
     void setDefault(boolean value) {
@@ -105,7 +127,8 @@ public class Address extends BaseEntity {
         return defaultAddress;
     }
 
+    /** latitude and longitude: the pin on the map, both or neither. */
     public record Details(String label, String recipientName, String phone, String province, String district, String city,
-                          String area, String landmark) {
+                          String area, String landmark, java.math.BigDecimal latitude, java.math.BigDecimal longitude) {
     }
 }

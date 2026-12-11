@@ -32,7 +32,12 @@
         join vendor_states vs on vs.vendor_id = p.vendor_id
         <where>
             <include refid="publicVisible"/>
-            <if test="f.pattern != null">and lower(p.title) like lower(#{f.pattern}) escape '\'</if>
+            <if test="f.text != null">
+                and (p.search_document @@ to_tsquery('english', #{f.tsQuery})
+                     or public.word_similarity(#{f.text}, lower(p.title)) &gt;= 0.4
+                     or exists (select 1 from brands b where b.id = p.brand_id
+                                and public.word_similarity(#{f.text}, lower(b.name)) &gt;= 0.5))
+            </if>
             <if test="f.vendorId != null">and p.vendor_id = #{f.vendorId}</if>
             <if test="f.brandId != null">and p.brand_id = #{f.brandId}</if>
             <if test="f.minPrice != null">and p.min_price &gt;= #{f.minPrice}</if>
@@ -61,9 +66,14 @@
         <choose>
             <when test="sort == 'price_asc'">p.min_price asc, p.id asc</when>
             <when test="sort == 'price_desc'">p.min_price desc, p.id desc</when>
+            <when test="sort == 'relevance'">
+                ts_rank_cd(p.search_document, to_tsquery('english', #{f.tsQuery}))
+                    + public.word_similarity(#{f.text}, lower(p.title)) desc, p.published_at desc, p.id desc
+            </when>
             <otherwise>p.published_at desc, p.id desc</otherwise>
         </choose>
         limit #{limit}
+        <if test="sort == 'relevance'">offset #{offset}</if>
     </select>
 
     <select id="findPublicProduct" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$PublicProductRow">
@@ -89,6 +99,18 @@
         join vendor_states vs on vs.vendor_id = p.vendor_id
         where w.customer_id = #{customerId} and <include refid="publicVisible"/>
         order by w.added_at desc, p.id
+    </select>
+
+    <!-- Product cards by id, for recommendations, sponsored slots and recently viewed (the caller keeps the order). -->
+    <select id="cardsByIds" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$ProductCardRow">
+        select p.id, p.slug, p.title, p.min_price, p.max_price, <include refid="firstImage"/> as image_url,
+               <include refid="inStock"/> as in_stock,
+               p.vendor_id, vs.slug as vendor_slug, vs.display_name as vendor_name, p.category_id, p.published_at,
+               <include refid="rating"/>
+        from products p
+        join vendor_states vs on vs.vendor_id = p.vendor_id
+        where <include refid="publicVisible"/>
+          and p.id in <foreach item="id" collection="ids" open="(" separator="," close=")">#{id}</foreach>
     </select>
 
     <select id="findPublicVariants" resultType="com.multivendor.marketplace.catalog.query.CatalogRows$PublicVariantRow">

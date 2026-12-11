@@ -51,6 +51,13 @@ public interface InventoryClient {
     record Line(UUID variantId, int quantity) {
     }
 
+    @GetExchange("/pickup-points")
+    ApiResponse<List<PickupPoint>> pickupPoints(@RequestParam List<UUID> vendorIds);
+
+    /** Where a store's parcels leave from, on the map. Stores with none are absent. */
+    record PickupPoint(UUID vendorId, UUID warehouseId, java.math.BigDecimal latitude, java.math.BigDecimal longitude) {
+    }
+
     record Availability(UUID variantId, int available) {
     }
 }

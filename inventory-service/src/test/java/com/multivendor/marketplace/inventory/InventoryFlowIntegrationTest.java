@@ -330,6 +330,49 @@ class InventoryFlowIntegrationTest {
     }
 
     @Test
+    void openingStockFromABulkImportLandsInTheNamedWarehousesOnce() throws Exception {
+        String base = "/api/v1/inventory/vendors/" + vendor + "/warehouses";
+        UUID cap = newVariant("IMP-CAP");
+        UUID jug = newVariant("IMP-JUG");
+        String code = "D" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        UUID depot = uuid(body(call(post(base), ownerToken, Map.of("name", "Depot", "code", code)).andExpect(status().isCreated()))
+                .get("data").get("id"));
+        UUID importId = UUID.randomUUID();
+        Map<String, Object> payload = Map.of("importId", importId, "vendorId", vendor, "actor", owner.toString(), "lines", List.of(
+                Map.of("variantId", cap, "warehouseCode", "MAIN", "quantity", 10),
+                Map.of("variantId", cap, "warehouseCode", code.toLowerCase(), "quantity", 5),
+                Map.of("variantId", jug, "warehouseCode", "NOPE", "quantity", 3),
+                Map.of("variantId", jug, "warehouseCode", "DEPOT", "quantity", 2)));   // by its name
+        String event = json.writeValueAsString(Map.of("id", UUID.randomUUID(), "type", "catalog.stock-imported", "aggregateId", importId,
+                "source", "catalog-service", "occurredAt", Instant.now().toString(), "payload", payload));
+        for (int i = 0; i < 2; i++) {   // delivered twice: counted once
+            mvc.perform(post("/internal/v1/events").contentType(MediaType.APPLICATION_JSON).content(event)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + InventoryTestSupport.serviceToken("catalog-service", "internal events.deliver")))
+                    .andExpect(status().isOk());
+        }
+        levels(cap, 15, 0, 15);
+        levels(jug, 5, 0, 5);
+        call(get(items() + "/" + jug + "/warehouses"), ownerToken, null)
+                .andExpect(jsonPath("$.data[?(@.warehouseId == '" + depot + "')].physical").value(2));
+        call(get(items() + "/" + cap + "/warehouses"), ownerToken, null)
+                .andExpect(jsonPath("$.data[?(@.warehouseId == '" + depot + "')].physical").value(5));
+        call(get(items() + "/" + jug + "/movements"), ownerToken, null)
+                .andExpect(jsonPath("$.data.content[1].movementType").value("RESTOCK"))
+                .andExpect(jsonPath("$.data.content[1].reason").value(org.hamcrest.Matchers.containsString("not found, booked to the main warehouse")));
+
+        // An item inventory does not know yet: the whole event fails (and is delivered again later); nothing changes.
+        String early = json.writeValueAsString(Map.of("id", UUID.randomUUID(), "type", "catalog.stock-imported", "aggregateId", importId,
+                "source", "catalog-service", "occurredAt", Instant.now().toString(), "payload", Map.of("importId", UUID.randomUUID(),
+                        "vendorId", vendor, "actor", owner.toString(), "lines", List.of(Map.of("variantId", cap, "warehouseCode", "MAIN", "quantity", 1),
+                                Map.of("variantId", UUID.randomUUID(), "warehouseCode", "MAIN", "quantity", 1)))));
+        int code2 = mvc.perform(post("/internal/v1/events").contentType(MediaType.APPLICATION_JSON).content(early)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + InventoryTestSupport.serviceToken("catalog-service", "internal events.deliver")))
+                .andReturn().getResponse().getStatus();
+        org.assertj.core.api.Assertions.assertThat(code2).isNotEqualTo(200);
+        levels(cap, 15, 0, 15);
+    }
+
+    @Test
     void returnsAndCorrections() throws Exception {
         UUID scarf = newVariant("EW-SCARF-2");
         move(scarf, "RESTOCK", 5, null);

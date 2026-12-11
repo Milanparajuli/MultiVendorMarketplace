@@ -70,6 +70,8 @@ class OrderFlowIntegrationTest {
     OrderService orderService;
     @Autowired
     OrderDeadlines deadlines;
+    @Autowired
+    com.multivendor.marketplace.order.cart.CartReminders cartReminders;
     @MockitoBean
     CatalogClient catalog;
     @MockitoBean
@@ -132,6 +134,81 @@ class OrderFlowIntegrationTest {
     }
 
     @Test
+    void deliveryWithinTheCityIsPricedByDistanceForEachStorePart() throws Exception {
+        // Handicrafts ships from Thamel, the bookshop from Patan; the tea house has not put a warehouse on the map.
+        given(inventory.pickupPoints(any())).willReturn(ApiResponse.ok(List.of(
+                new InventoryClient.PickupPoint(handicrafts, UUID.randomUUID(), new BigDecimal("27.7154"), new BigDecimal("85.3123")),
+                new InventoryClient.PickupPoint(books, UUID.randomUUID(), new BigDecimal("27.6727"), new BigDecimal("85.3253"))), "ok"));
+        String settings = "/api/v1/admin/delivery-settings";
+        call(put(settings), sitaToken, distanceSettings()).andExpect(status().isForbidden());
+        // A farther band may not be cheaper than a nearer one.
+        Map<String, Object> cheaper = distanceSettings();
+        cheaper.put("bands", List.of(Map.of("upToKm", 3, "charge", 100), Map.of("upToKm", 6, "charge", 50)));
+        call(put(settings), adminToken, cheaper).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("DELIVERY_SETTINGS_INVALID"));
+        call(put(settings), adminToken, distanceSettings()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mode").value("DISTANCE")).andExpect(jsonPath("$.data.bands", hasSize(3)));
+        try {
+            fillCart(sitaToken);
+            UUID noPin = address(sitaToken);
+            UUID baneshwor = pinnedAddress("27.6915", "85.3420");
+            UUID pokhara = pinnedAddress("28.2096", "83.9856");
+
+            // Without a pin the charge is not known, and the order cannot be placed.
+            call(post("/api/v1/checkout/preview"), sitaToken, Map.of("addressId", noPin))
+                    .andExpect(jsonPath("$.data.deliveryMode").value("DISTANCE"))
+                    .andExpect(jsonPath("$.data.deliveryIssue").value("NEEDS_LOCATION"));
+            call(post("/api/v1/orders"), sitaToken, place(UUID.randomUUID(), noPin, null, "CASH_ON_DELIVERY", "9000.00"))
+                    .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("ADDRESS_LOCATION_REQUIRED"));
+            // Pokhara is beyond the last band for the two stores on the map.
+            call(post("/api/v1/checkout/preview"), sitaToken, Map.of("addressId", pokhara))
+                    .andExpect(jsonPath("$.data.deliveryIssue").value("OUT_OF_AREA"));
+            call(post("/api/v1/orders"), sitaToken, place(UUID.randomUUID(), pokhara, null, "CASH_ON_DELIVERY", "9000.00"))
+                    .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("DELIVERY_OUT_OF_AREA"));
+
+            // Baneshwor: Thamel is 3.95 km away in a straight line, 5.1 km by road (x1.30): Rs 150, but the bowl's
+            // 4,000 reaches the free-delivery amount. Patan: 3.5 km, Rs 150. The tea house: the flat Rs 500.
+            JsonNode preview = body(call(post("/api/v1/checkout/preview"), sitaToken, Map.of("addressId", baneshwor))
+                    .andExpect(jsonPath("$.data.deliveryIssue").doesNotExist())
+                    .andExpect(jsonPath("$.data.deliveryCharge").value(650.00))
+                    .andExpect(jsonPath("$.data.total").value(9650.00)));
+            Map<String, String> byStore = new HashMap<>();
+            preview.get("data").get("stores").forEach(g -> byStore.put(g.get("vendorId").asString(),
+                    g.get("deliveryCharge").decimalValue().setScale(2).toPlainString() + "@" + (g.get("distanceKm").isNull() ? "-" : g.get("distanceKm").asString())));
+            assertThat(byStore).containsEntry(handicrafts.toString(), "0.00@5.1").containsEntry(books.toString(), "150.00@3.5")
+                    .containsEntry(tea.toString(), "500.00@-");
+
+            JsonNode order = body(call(post("/api/v1/orders"), sitaToken, place(UUID.randomUUID(), baneshwor, null, "CASH_ON_DELIVERY", "9650.00"))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.data.deliveryCharge").value(650.00))
+                    .andExpect(jsonPath("$.data.totalPayable").value(9650.00)));
+            UUID bookPart = partOf(order.get("data").get("vendorOrders"), books);
+            order.get("data").get("vendorOrders").forEach(v -> {
+                if (v.get("vendorId").asString().equals(books.toString())) {
+                    assertThat(v.get("deliveryCharge").decimalValue()).isEqualByComparingTo("150");
+                    assertThat(v.get("distanceKm").decimalValue()).isEqualByComparingTo("3.5");
+                }
+            });
+            assertThat(jdbc.sql("select ship_latitude from customer_orders where id = :id")
+                    .param("id", uuid(order.get("data").get("id"))).query(BigDecimal.class).single()).isEqualByComparingTo("27.6915");
+            assertThat(bookPart).isNotNull();
+        } finally {
+            call(put(settings), adminToken, Map.of("mode", "FLAT", "roadFactor", 1.30, "bands", List.of())).andExpect(status().isOk());
+        }
+    }
+
+    private Map<String, Object> distanceSettings() {
+        return new HashMap<>(Map.of("mode", "DISTANCE", "roadFactor", 1.30, "freeOver", 3500, "bands",
+                List.of(Map.of("upToKm", 3, "charge", 100), Map.of("upToKm", 6, "charge", 150), Map.of("upToKm", 10, "charge", 250))));
+    }
+
+    private UUID pinnedAddress(String latitude, String longitude) throws Exception {
+        return uuid(body(call(post("/api/v1/addresses"), sitaToken, Map.of("recipientName", "Sita Sharma", "phone", "+9779812345678",
+                "province", "Bagmati", "district", "Kathmandu", "city", "Kathmandu", "area", "Baneshwor-10", "makeDefault", false,
+                "latitude", new BigDecimal(latitude), "longitude", new BigDecimal(longitude)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.latitude").value(Double.parseDouble(latitude)))).get("data").get("id"));
+    }
+
+    @Test
     void threeStoresOneCouponOneTotalAsInTheGuide() throws Exception {
         coupon("FEST" + suffix(), "PERCENT", "500", null);
         String code = lastCoupon;
@@ -164,10 +241,10 @@ class OrderFlowIntegrationTest {
                 .andExpect(jsonPath("$.data.vendorOrders[0].items[0].commissionRateBps").doesNotExist()));
         UUID orderId = uuid(order.get("data").get("id"));
         String number = order.get("data").get("orderNumber").asString();
-        // Numbered by Nepal's fiscal year: 2083/84-000001, from 1 again each Shrawan.
-        assertThat(number).matches("^[0-9]{4}/[0-9]{2}-[0-9]{6}$")
-                .startsWith(com.multivendor.marketplace.order.orders.NepalFiscalYear.label(
-                        java.time.LocalDate.now(com.multivendor.marketplace.order.orders.NepalFiscalYear.NEPAL)) + "-");
+        // The Nepal fiscal year and a random code: 2083-84-K7Q2M9.
+        assertThat(number).matches(com.multivendor.marketplace.shared.kernel.time.FiscalReference.FORMAT.pattern())
+                .startsWith(com.multivendor.marketplace.shared.kernel.time.NepalFiscalYear.code(
+                        java.time.LocalDate.now(com.multivendor.marketplace.shared.kernel.time.NepalFiscalYear.NEPAL)) + "-");
         assertThat(order.get("data").get("vendorOrders").get(0).get("orderNumber").asString()).isEqualTo(number + "-A");
         // The number is inventory's reservation reference: it must pass inventory-service's InventoryDtos.REFERENCE.
         assertThat(number).matches("^[A-Za-z0-9][A-Za-z0-9._:/-]{2,99}$");
@@ -260,6 +337,85 @@ class OrderFlowIntegrationTest {
         // History cannot be rewritten, even by the service's own database user.
         assertThatThrownBy(() -> jdbc.sql("update order_status_history set reason = 'edited'").update()).hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbc.sql("delete from delivery_events").update()).hasMessageContaining("append-only");
+    }
+
+    @Test
+    void leftCartsAreRemindedOncePerChangeUnlessTheCustomerOrderedSince() throws Exception {
+        UUID hari = UUID.randomUUID();
+        UUID gita = UUID.randomUUID();
+        UUID fresh = UUID.randomUUID();
+        String hariToken = OrderTestSupport.userToken(hari, Role.CUSTOMER);
+        String gitaToken = OrderTestSupport.userToken(gita, Role.CUSTOMER);
+        call(post("/api/v1/cart/items"), hariToken, Map.of("variantId", novel, "quantity", 2)).andExpect(status().isOk());
+        call(post("/api/v1/cart/items"), OrderTestSupport.userToken(fresh, Role.CUSTOMER), Map.of("variantId", novel, "quantity", 1))
+                .andExpect(status().isOk());
+        // Gita orders now, then puts something back in her cart: that cart is older than her order.
+        UUID address = address(gitaToken);
+        call(post("/api/v1/cart/items"), gitaToken, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
+        call(post("/api/v1/orders"), gitaToken, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "2500.00")).andExpect(status().isCreated());
+        call(post("/api/v1/cart/items"), gitaToken, Map.of("variantId", teaBox, "quantity", 1)).andExpect(status().isOk());
+        backdateCart(hari, 4);
+        backdateCart(gita, 4);
+
+        cartReminders.batch();
+        cartReminders.batch();
+        assertThat(cartReminders(hari)).isEqualTo(1);
+        assertThat(cartReminders(gita)).isZero();
+        assertThat(cartReminders(fresh)).isZero();
+        JsonNode payload = json.readTree(jdbc.sql("select payload::text from outbox_events where event_type = 'order.cart-abandoned' and payload ->> 'customerId' = :c")
+                .param("c", hari.toString()).query(String.class).single());
+        assertThat(payload.get("items").asInt()).isEqualTo(2);
+        assertThat(payload.get("subtotal").decimalValue()).isEqualByComparingTo("4000.00");
+
+        // Hari changes his cart and leaves again: a new reminder.
+        call(post("/api/v1/cart/items"), hariToken, Map.of("variantId", teaBox, "quantity", 1)).andExpect(status().isOk());
+        backdateCart(hari, 3.5);
+        cartReminders.batch();
+        assertThat(cartReminders(hari)).isEqualTo(2);
+    }
+
+    private void backdateCart(UUID customer, double hours) {
+        jdbc.sql("update cart_items set updated_at = now() - make_interval(secs => :s), added_at = now() - make_interval(secs => :s) where customer_id = :c")
+                .param("s", hours * 3600).param("c", customer).update();
+    }
+
+    private long cartReminders(UUID customer) {
+        return jdbc.sql("select count(*) from outbox_events where event_type = 'order.cart-abandoned' and payload ->> 'customerId' = :c")
+                .param("c", customer.toString()).query(Long.class).single();
+    }
+
+    @Test
+    void storesPrintLabelsOnceAcceptedAndTheDeliveryChargeIsCollectedOnce() throws Exception {
+        UUID shopper = UUID.randomUUID();
+        String token = OrderTestSupport.userToken(shopper, Role.CUSTOMER);
+        fillCart(token);
+        UUID address = address(token);
+        JsonNode order = body(call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "9500.00"))
+                .andExpect(status().isCreated())).get("data");
+        Map<UUID, UUID> parts = new HashMap<>();
+        order.get("vendorOrders").forEach(p -> parts.put(uuid(p.get("vendorId")), uuid(p.get("id"))));
+
+        String labels = "/api/v1/sales/vendors/" + books + "/orders/labels";
+        call(get(labels).param("ids", parts.get(books).toString()), vendorToken, null)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LABEL_NOT_AVAILABLE"));
+        call(get(labels).param("ids", parts.get(tea).toString()), vendorToken, null)
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));   // another store's order
+
+        BigDecimal delivery = BigDecimal.ZERO;
+        BigDecimal collected = BigDecimal.ZERO;
+        for (UUID vendor : List.of(handicrafts, tea, books)) {
+            call(post(sale(vendor, parts.get(vendor)) + "/accept"), vendorToken, null).andExpect(status().isOk());
+            JsonNode label = body(call(get("/api/v1/sales/vendors/" + vendor + "/orders/labels").param("ids", parts.get(vendor).toString()),
+                    vendorToken, null).andExpect(status().isOk())).get("data").get(0);
+            assertThat(label.get("shipTo").get("phone").asString()).isEqualTo("+9779812345678");
+            assertThat(label.get("cashOnDelivery").asBoolean()).isTrue();
+            delivery = delivery.add(label.get("collectDelivery").decimalValue());
+            collected = collected.add(label.get("collectAmount").decimalValue());
+        }
+        assertThat(delivery).isEqualByComparingTo("500.00");
+        assertThat(collected).isEqualByComparingTo("9500.00");
+        assertThat(jdbc.sql("select count(*) from audit_log where action = 'SHIPPING_LABEL_PRINTED' and entity_id = :id")
+                .param("id", parts.get(books).toString()).query(Long.class).single()).isEqualTo(1);
     }
 
     @Test
@@ -564,6 +720,54 @@ class OrderFlowIntegrationTest {
     // ---- helpers ------------------------------------------------------------------------------------------
 
     String lastCoupon;
+
+    @Test
+    void automaticOffersApplyWithoutACodeAndFirstOrderCouponsOnlyOnce() throws Exception {
+        String tag = suffix();
+        Map<String, Object> flat = couponBody("FLAT" + tag, "FIXED", "300", "5000");
+        flat.putAll(Map.of("automatic", true, "description", "Rs 300 off over Rs 5,000 " + tag));
+        Map<String, Object> welcome = couponBody("HELLO" + tag, "PERCENT", "1000", null);
+        welcome.putAll(Map.of("automatic", true, "firstOrderOnly", true, "maxDiscount", "700", "description", "10% off your first order " + tag));
+        Map<String, Object> typed = couponBody("FIRST" + tag, "FIXED", "500", null);
+        typed.put("firstOrderOnly", true);
+        List<Map<String, Object>> autos = List.of(flat, welcome);
+        List<UUID> ids = new ArrayList<>();
+        try {
+            for (Map<String, Object> c : List.of(flat, welcome, typed)) {
+                ids.add(uuid(body(call(post("/api/v1/admin/coupons"), adminToken, c).andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.data.automatic").value(c.getOrDefault("automatic", false)))).get("data").get("id")));
+            }
+            // The storefront sees the automatic offers, without codes; the typed coupon stays private.
+            String offers = mvc.perform(get("/api/v1/offers")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertThat(offers).contains("10% off your first order " + tag, "Rs 300 off over Rs 5,000 " + tag).doesNotContain("FIRST" + tag, "FLAT" + tag, "HELLO" + tag);
+
+            String token = OrderTestSupport.userToken(UUID.randomUUID(), Role.CUSTOMER);
+            fillCart(token);
+            UUID address = address(token);
+            // No code: of the two that fit 9,000 of goods, the larger (10% capped at 700) is applied by itself.
+            call(post("/api/v1/checkout/preview"), token, Map.of()).andExpect(jsonPath("$.data.discount").value(700.00))
+                    .andExpect(jsonPath("$.data.couponCode").value("HELLO" + tag)).andExpect(jsonPath("$.data.couponAutomatic").value(true));
+            // A typed code replaces it: one discount per order.
+            call(post("/api/v1/checkout/preview"), token, Map.of("couponCode", "FIRST" + tag)).andExpect(jsonPath("$.data.discount").value(500.00))
+                    .andExpect(jsonPath("$.data.couponAutomatic").value(false));
+            call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "CASH_ON_DELIVERY", "8800.00"))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.data.discountTotal").value(700.00));
+
+            // The second order: no longer a first order, so only the Rs 300 offer applies, and the first-order code is refused.
+            fillCart(token);
+            call(post("/api/v1/checkout/preview"), token, Map.of()).andExpect(jsonPath("$.data.discount").value(300.00))
+                    .andExpect(jsonPath("$.data.couponCode").value("FLAT" + tag));
+            call(post("/api/v1/checkout/preview"), token, Map.of("couponCode", "FIRST" + tag))
+                    .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("COUPON_FIRST_ORDER_ONLY"));
+        } finally {
+            // Switch the automatic offers off so other tests' totals are not discounted.
+            for (int i = 0; i < Math.min(ids.size(), autos.size()); i++) {
+                Map<String, Object> off = new HashMap<>(autos.get(i));
+                off.put("active", false);
+                call(put("/api/v1/admin/coupons/" + ids.get(i)), adminToken, off).andExpect(status().isOk());
+            }
+        }
+    }
 
     private void coupon(String code, String type, String value, String minimum) throws Exception {
         call(post("/api/v1/admin/coupons"), adminToken, couponBody(code, type, value, minimum)).andExpect(status().isCreated());

@@ -51,7 +51,7 @@ public class AdminOrderController {
     public ApiResponse<PageResponse<AdminOrderRow>> list(
             @RequestParam(required = false) @Pattern(regexp = "PLACED|CONFIRMED|PARTIALLY_DISPATCHED|DISPATCHED|PARTIALLY_DELIVERED|DELIVERED|PARTIALLY_CANCELLED|CANCELLED") String status,
             @RequestParam(required = false) @Pattern(regexp = "UNPAID|PARTIALLY_PAID|PAID|OVERPAID|PARTIALLY_REFUNDED|REFUNDED") String paymentStatus,
-            @RequestParam(required = false) @Pattern(regexp = "^([0-9]{4}/[0-9]{2}-[0-9]{6}|HB-[0-9]{4,12})$") String orderNumber,
+            @RequestParam(required = false) @Pattern(regexp = "^(" + com.multivendor.marketplace.shared.kernel.time.FiscalReference.REGEX + "|[0-9]{4}/[0-9]{2}-[0-9]{6}|HB-[0-9]{4,12})$") String orderNumber,
             @RequestParam(required = false) UUID customerId,
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to,

@@ -16,6 +16,11 @@ public class SecurityConfig {
                 // The shop window: active products of active vendors, and the category tree.
                 .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*", "/api/v1/categories", "/api/v1/catalog/brands", "/api/v1/catalog/brands/*").permitAll()
                 // Product reviews (summary and list); writing one needs a signed-in customer who received it.
-                .requestMatchers(HttpMethod.GET, "/api/v1/products/*/reviews").permitAll());
+                .requestMatchers(HttpMethod.GET, "/api/v1/products/*/reviews").permitAll()
+                // Discovery: recommendations, questions, sponsored slots; recording views and sponsored clicks.
+                .requestMatchers(HttpMethod.GET, "/api/v1/products/*/similar", "/api/v1/products/*/bought-together",
+                        "/api/v1/products/*/questions", "/api/v1/catalog/recommendations/*", "/api/v1/catalog/cards",
+                        "/api/v1/catalog/sponsored").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/products/*/views", "/api/v1/catalog/sponsored/*/click").permitAll());
     }
 }

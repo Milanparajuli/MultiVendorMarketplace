@@ -87,13 +87,15 @@ public class CheckoutService {
         this.tx = new TransactionTemplate(transactionManager);
     }
 
-    public Pricing.Quote preview(String couponCode) {
+    /** @param addressId the address chosen so far, or null: delivery priced by distance needs its pin */
+    public Pricing.Quote preview(String couponCode, UUID addressId) {
         UUID customerId = CurrentUser.require().id();
+        var destination = addressId == null ? null : addresses.own(addressId, customerId).location();
         List<CartService.CartLine> lines = cart.lines(customerId);
         if (lines.isEmpty()) {
             throw new BusinessException(OrderErrorCode.CART_EMPTY);
         }
-        return pricing.quote(customerId, lines, couponCode);
+        return pricing.quote(customerId, lines, couponCode, destination);
     }
 
     public Placed place(UUID checkoutId, UUID addressId, String couponCode, PaymentMethod method, BigDecimal expectedTotal) {
@@ -109,7 +111,13 @@ public class CheckoutService {
         if (lines.isEmpty()) {
             throw new BusinessException(OrderErrorCode.CART_EMPTY);
         }
-        Pricing.Quote quote = pricing.quote(customerId, lines, couponCode);
+        Pricing.Quote quote = pricing.quote(customerId, lines, couponCode, address.location());
+        if (quote.delivery().has(com.multivendor.marketplace.order.delivery.DeliveryPricer.Issue.NEEDS_LOCATION)) {
+            throw new BusinessException(OrderErrorCode.ADDRESS_LOCATION_REQUIRED);
+        }
+        if (quote.delivery().has(com.multivendor.marketplace.order.delivery.DeliveryPricer.Issue.OUT_OF_AREA)) {
+            throw new BusinessException(OrderErrorCode.DELIVERY_OUT_OF_AREA);
+        }
         if (quote.has(Pricing.Issue.UNAVAILABLE)) {
             throw new BusinessException(OrderErrorCode.PRODUCT_UNAVAILABLE);
         }
@@ -142,6 +150,7 @@ public class CheckoutService {
                         quote.deliveryCharge(), quote.coupon() == null ? null : quote.coupon().couponId(),
                         quote.coupon() == null ? null : quote.coupon().code(), now, paymentDue,
                         now.plus(rules.duration(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_ACCEPTANCE_WINDOW)));
+                order.priceDeliveryByPart(quote.delivery().parts());
                 quotas.claim(com.multivendor.marketplace.shared.kernel.tenant.Quota.ORDERS_PER_MONTH);
                 orders.saveAndFlush(order);
                 if (!ownStores.isEmpty()) {

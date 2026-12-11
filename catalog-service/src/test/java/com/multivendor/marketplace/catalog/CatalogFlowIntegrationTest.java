@@ -282,6 +282,53 @@ class CatalogFlowIntegrationTest {
     }
 
     @Test
+    void searchFindsPartWordsPluralsAndTyposBestMatchFirst() throws Exception {
+        UUID category = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
+                Map.of("name", "Shawls " + suffix(), "commissionRateBps", 1200, "returnWindowDays", 7)));
+        vendorEvent("ACTIVE", Instant.now());
+        String tag = suffix();
+        for (String title : List.of("Pashmina shawl " + tag, "Pashmina blanket " + tag, "Cotton shawl " + tag)) {
+            UUID p = id(call(post(products()), gitaToken, bowl(category, title, List.of(variant("SR-" + suffix(), "One size", "2500")))));
+            call(post(products() + "/" + p + "/submit"), gitaToken, null).andExpect(status().isOk());
+            call(post("/api/v1/admin/catalog/products/" + p + "/approve"), mayaToken, null).andExpect(status().isOk());
+        }
+        java.util.function.Function<String, List<String>> search = q -> {
+            try {
+                List<String> titles = new java.util.ArrayList<>();
+                body(mvc.perform(get("/api/v1/products").param("categoryId", category.toString()).param("q", q)))
+                        .get("data").get("content").forEach(c -> titles.add(c.get("title").asString().replace(" " + tag, "")));
+                return titles;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        // A word being typed, a plural, a typo; and the closest match first.
+        assertThat(search.apply("pashm")).containsExactlyInAnyOrder("Pashmina shawl", "Pashmina blanket");
+        assertThat(search.apply("shawls")).containsExactlyInAnyOrder("Pashmina shawl", "Cotton shawl");
+        assertThat(search.apply("pashmena")).containsExactlyInAnyOrder("Pashmina shawl", "Pashmina blanket");
+        assertThat(search.apply("pashmina shawl").getFirst()).isEqualTo("Pashmina shawl");
+        assertThat(search.apply("<>!!")).hasSize(3);   // nothing searchable: the whole category
+
+        // Best-match order pages by position without repeats.
+        List<String> seen = new java.util.ArrayList<>();
+        String cursor = null;
+        do {
+            var request = get("/api/v1/products").param("categoryId", category.toString()).param("q", "shawl").param("size", "1");
+            if (cursor != null) {
+                request.param("cursor", cursor);
+            }
+            JsonNode page = body(mvc.perform(request)).get("data");
+            page.get("content").forEach(card -> seen.add(card.get("title").asString()));
+            cursor = page.get("hasMore").asBoolean() ? page.get("nextCursor").asString() : null;
+        } while (cursor != null);
+        assertThat(seen).hasSize(2).doesNotHaveDuplicates();
+
+        mvc.perform(get("/api/v1/products/suggestions").param("q", "pashmin " + tag.toLowerCase()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.products[0].title").value(org.hamcrest.Matchers.startsWith("Pashmina")));
+        mvc.perform(get("/api/v1/products/suggestions").param("q", "p")).andExpect(jsonPath("$.data.products").isEmpty());
+    }
+
+    @Test
     void thePlansProductLimitCountsCreatedProductsAndDeletedDraftsGiveTheirPlaceBack() throws Exception {
         UUID category = id(call(post("/api/v1/admin/catalog/categories"), adminToken,
                 Map.of("name", "Limits " + suffix(), "commissionRateBps", 1000, "returnWindowDays", 7)));

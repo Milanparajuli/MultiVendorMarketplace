@@ -56,6 +56,16 @@ public record NotificationContent(String title, String body, String link) {
             case PAYMENT_AWAITING_CHECK -> new NotificationContent("Payment for order " + order + " waiting over a day",
                     "A " + t(p, "method").replace('_', ' ').toLowerCase() + " payment of Rs " + t(p, "amount")
                             + " has not been verified yet. Check it so the order can go ahead.", "/admin/payments/manual");
+            case BACK_IN_STOCK -> new NotificationContent("Back in stock: " + t(p, "title"),
+                    "\"" + t(p, "title") + "\"" + (t(p, "variant").isEmpty() ? "" : " (" + t(p, "variant") + ")")
+                            + " is available again. Order soon; stock may be limited.", "/products/" + t(p, "slug"));
+            case QUESTION_ANSWERED -> new NotificationContent("Your question was answered",
+                    "The store answered your question about \"" + t(p, "title") + "\".", "/products/" + t(p, "slug") + "#questions");
+            case CART_REMINDER -> new NotificationContent("You left something in your cart",
+                    t(p, "items") + " item" + ("1".equals(t(p, "items")) ? " is" : "s are") + " waiting in your cart (Rs " + t(p, "subtotal")
+                            + "). Complete your order before they sell out.", "/cart");
+            case QUESTION_ASKED -> new NotificationContent("New question about " + t(p, "title"),
+                    "A customer asked: \"" + t(p, "question") + "\"", storeHome + "/questions");
             case CAMPAIGN -> new NotificationContent(t(p, "title"), t(p, "body"), t(p, "link").isEmpty() ? null : t(p, "link"));
             case NEW_STORE_ORDER -> new NotificationContent("New order " + order,
                     "A customer ordered from your store. Accept it in time, or it is cancelled automatically.", storeOrder);

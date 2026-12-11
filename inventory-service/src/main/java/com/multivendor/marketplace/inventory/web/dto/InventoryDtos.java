@@ -72,7 +72,11 @@ public final class InventoryDtos {
                                    @Size(max = 60) @Pattern(regexp = SAFE_TEXT) String district,
                                    @Size(max = 60) @Pattern(regexp = SAFE_TEXT) String city,
                                    @Size(max = 150) @Pattern(regexp = SAFE_TEXT) String area,
-                                   @Pattern(regexp = "^(\\+?[0-9]{7,15})?$") String phone) {
+                                   @Pattern(regexp = "^(\\+?[0-9]{7,15})?$") String phone,
+                                   @jakarta.validation.constraints.DecimalMin("-90") @jakarta.validation.constraints.DecimalMax("90")
+                                   @jakarta.validation.constraints.Digits(integer = 2, fraction = 6) java.math.BigDecimal latitude,
+                                   @jakarta.validation.constraints.DecimalMin("-180") @jakarta.validation.constraints.DecimalMax("180")
+                                   @jakarta.validation.constraints.Digits(integer = 3, fraction = 6) java.math.BigDecimal longitude) {
     }
 
     public record ThresholdRequest(@Min(0) @Max(MAX_QUANTITY) int threshold) {

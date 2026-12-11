@@ -98,7 +98,7 @@ class TransferFlowIntegrationTest {
     @Test
     void aTransferGoesFromDraftToReceivedWithDamageAndLoss() throws Exception {
         UUID id = draft(Map.of(mug, 5)).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.status").value("DRAFT")).andExpect(jsonPath("$.data.number").value(org.hamcrest.Matchers.startsWith("TR-")))
+                .andExpect(jsonPath("$.data.status").value("DRAFT")).andExpect(jsonPath("$.data.number").value(org.hamcrest.Matchers.matchesPattern(com.multivendor.marketplace.shared.kernel.time.FiscalReference.FORMAT)))
                 .andExpect(jsonPath("$.data.from.name").value("Main warehouse")).andExpect(jsonPath("$.data.lines[0].sku").value("MUG-1"))
                 .andReturn().getResponse().getContentAsString().transform(this::id);
 

@@ -21,6 +21,8 @@ import java.util.UUID;
 public class OrderEvents {
 
     public static final String PLACED = "order.placed";
+    /** For communication-service: remind the customer of the cart they left. */
+    public static final String CART_ABANDONED = "order.cart-abandoned";
     public static final String PAYMENT_COMPLETED = "order.payment-completed";
     public static final String STOCK_RELEASED = "order.stock-released";
     public static final String VENDOR_ORDER_DISPATCHED = "order.vendor-order-dispatched";
@@ -169,5 +171,12 @@ public class OrderEvents {
                                  String vendorOrderNumber, UUID vendorId, UUID orderItemId, UUID variantId, String sku, int quantity,
                                  BigDecimal goodsAmount, BigDecimal refundAmount, BigDecimal commissionAmount, int commissionRateBps,
                                  String reason, boolean resaleable, Instant receivedAt) {
+    }
+
+    public void cartAbandoned(CartAbandoned e) {
+        outbox.publish(CART_ABANDONED, e.customerId(), e);
+    }
+
+    public record CartAbandoned(UUID customerId, int items, java.math.BigDecimal subtotal, java.time.Instant cartChangedAt) {
     }
 }

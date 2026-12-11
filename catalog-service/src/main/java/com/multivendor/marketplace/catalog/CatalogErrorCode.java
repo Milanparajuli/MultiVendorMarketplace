@@ -30,7 +30,17 @@ public enum CatalogErrorCode implements ErrorCode {
     PRODUCT_HAS_VARIANTS(HttpStatus.UNPROCESSABLE_CONTENT, "This product has variants. Change the price on each variant."),
     REVIEW_NOT_ALLOWED(HttpStatus.UNPROCESSABLE_CONTENT, "You can review a product once it has been delivered to you."),
     REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "Review not found."),
-    WISHLIST_FULL(HttpStatus.UNPROCESSABLE_CONTENT, "Your wishlist can hold up to 200 products. Please remove one first.");
+    WISHLIST_FULL(HttpStatus.UNPROCESSABLE_CONTENT, "Your wishlist can hold up to 200 products. Please remove one first."),
+    ALREADY_IN_STOCK(HttpStatus.CONFLICT, "This item is in stock. You can order it now."),
+    TOO_MANY_STOCK_ALERTS(HttpStatus.UNPROCESSABLE_CONTENT, "You are already waiting for 50 items. Please remove one first."),
+    QUESTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Question not found."),
+    TOO_MANY_QUESTIONS(HttpStatus.TOO_MANY_REQUESTS, "You have asked several questions today. Please wait for the answers."),
+    SPONSORSHIP_NOT_FOUND(HttpStatus.NOT_FOUND, "Sponsorship not found."),
+    SPONSORSHIP_UNAVAILABLE(HttpStatus.UNPROCESSABLE_CONTENT, "Sponsored placements are not offered on this marketplace right now."),
+    SPONSORSHIP_NOT_PENDING(HttpStatus.CONFLICT, "This sponsorship has already been decided."),
+    SPONSORSHIP_PRODUCT_NOT_LIVE(HttpStatus.UNPROCESSABLE_CONTENT, "Only a product that is live in the shop can be sponsored."),
+    SPONSORSHIP_ALREADY_REQUESTED(HttpStatus.CONFLICT, "This product already has a sponsorship requested or running."),
+    IMPORT_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "The file has errors. Nothing was imported; please fix the rows listed and try again.");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

@@ -17,9 +17,12 @@ public interface ProductQueryMapper {
     /** Shop window, keyset-paginated; see {@link ProductCursor} for the sort keys. */
     List<CatalogRows.ProductCardRow> browse(@Param("f") BrowseFilter filter, @Param("sort") String sort,
                                             @Param("afterAt") Instant afterAt, @Param("afterPrice") BigDecimal afterPrice,
-                                            @Param("afterId") UUID afterId, @Param("limit") int limit);
+                                            @Param("afterId") UUID afterId, @Param("offset") int offset, @Param("limit") int limit);
 
     CatalogRows.PublicProductRow findPublicProduct(@Param("slug") String slug);
+
+    /** Cards of the given products still in the shop window, in no particular order. */
+    List<CatalogRows.ProductCardRow> cardsByIds(@Param("ids") Collection<UUID> ids);
 
     List<CatalogRows.ProductCardRow> wishlist(@Param("customerId") UUID customerId);
 
@@ -39,7 +42,11 @@ public interface ProductQueryMapper {
      * @param pattern     escaped LIKE pattern for the title, or null
      * @param minPrice    lowest acceptable starting price, or null
      */
-    record BrowseFilter(String pattern, UUID categoryId, UUID vendorId, BigDecimal minPrice, BigDecimal maxPrice,
+    /**
+     * @param text    the searched words (see {@link SearchText#text}), or null
+     * @param tsQuery the same as a prefix query for to_tsquery, or null
+     */
+    record BrowseFilter(String text, String tsQuery, UUID categoryId, UUID vendorId, BigDecimal minPrice, BigDecimal maxPrice,
                         boolean inStockOnly, UUID brandId) {
     }
 

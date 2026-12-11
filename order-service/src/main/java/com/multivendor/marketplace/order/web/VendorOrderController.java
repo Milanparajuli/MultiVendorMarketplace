@@ -40,6 +40,7 @@ public class VendorOrderController {
     private final OrderService orders;
     private final OrderQueryService queries;
     private final VendorAccess access;
+    private final com.multivendor.marketplace.order.orders.ShippingLabels labels;
 
     /** The store's orders, optionally by status (e.g. AWAITING_ACCEPTANCE). Sort: placedAt (default, newest first) or acceptanceDueAt. Needs MANAGE_ORDERS. */
     @GetMapping
@@ -52,6 +53,17 @@ public class VendorOrderController {
         access.require(vendorId, OrderService.VIEW);
         QueryPage query = QueryPage.of(Pages.request(page, size, sort, SORTS, Sort.by(Sort.Direction.DESC, "placedAt")));
         return ApiResponse.ok(queries.vendorOrders(vendorId, status, query), "Orders loaded.");
+    }
+
+    /**
+     * Packing slips and shipping labels for up to 50 of the store's orders, in the order asked: recipient, phone,
+     * address and the cash the courier collects. Only for accepted or dispatched orders; each print is audited.
+     * Needs MANAGE_ORDERS.
+     */
+    @GetMapping("/labels")
+    public ApiResponse<java.util.List<com.multivendor.marketplace.order.orders.ShippingLabels.ShippingLabel>> labels(
+            @PathVariable UUID vendorId, @RequestParam @jakarta.validation.constraints.Size(min = 1, max = 50) java.util.List<UUID> ids) {
+        return ApiResponse.ok(labels.labels(vendorId, ids), "Labels ready to print.");
     }
 
     /** One of the store's orders with its items and frozen commission rates. No customer contact details. Needs MANAGE_ORDERS. */

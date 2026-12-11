@@ -162,6 +162,34 @@ class NotificationFlowIntegrationTest {
     }
 
     @Test
+    void backInStockQuestionsAndCartRemindersReachTheRightPeople() throws Exception {
+        UUID other = UUID.randomUUID();
+        when(users.get(other)).thenReturn(ApiResponse.ok(new AuthUsersClient.UserContact(other, other + "@shop.test", "Person", "ACTIVE"), "ok"));
+        when(devices.forUser(other)).thenReturn(ApiResponse.ok(List.of(), "ok"));
+        when(vendors.members(vendor, "REPLY_REVIEWS")).thenReturn(ApiResponse.ok(List.of(new VendorMembersClient.Member(vendor, owner)), "ok"));
+        UUID product = UUID.randomUUID();
+        deliver(event("catalog.back-in-stock", "catalog-service", Map.of("productId", product, "slug", "goldstar-shoe", "title", "Goldstar shoe",
+                "variant", "Size 42", "variantId", UUID.randomUUID(), "customerIds", List.of(customer, other))), "catalog-service").andExpect(status().isOk());
+        deliver(event("catalog.question-asked", "catalog-service", Map.of("questionId", UUID.randomUUID(), "productId", product, "vendorId", vendor,
+                "slug", "goldstar-shoe", "title", "Goldstar shoe", "question", "Is it true to size?")), "catalog-service").andExpect(status().isOk());
+        deliver(event("catalog.question-answered", "catalog-service", Map.of("questionId", UUID.randomUUID(), "productId", product,
+                "customerId", customer, "slug", "goldstar-shoe", "title", "Goldstar shoe")), "catalog-service").andExpect(status().isOk());
+        deliver(event("order.cart-abandoned", "order-service", Map.of("customerId", customer, "items", 2, "subtotal", "4000",
+                "cartChangedAt", Instant.now().toString())), "order-service").andExpect(status().isOk());
+        drain();
+
+        assertThat(count("select count(*) from notifications where kind = 'BACK_IN_STOCK'")).isEqualTo(2);
+        assertThat(count("select count(*) from notifications where kind = 'QUESTION_ASKED' and user_id = '" + owner + "'")).isEqualTo(1);
+        assertThat(jdbc.sql("select link from notifications where kind = 'QUESTION_ANSWERED'").query(String.class).single())
+                .isEqualTo("/products/goldstar-shoe#questions");
+        assertThat(jdbc.sql("select body from notifications where kind = 'CART_REMINDER'").query(String.class).single())
+                .contains("2 items are waiting in your cart (Rs 4000.00)");
+        ArgumentCaptor<EmailMessage> emails = ArgumentCaptor.forClass(EmailMessage.class);
+        verify(mail, times(3)).send(emails.capture());   // back in stock (2) and the cart; questions are in the app only
+        assertThat(emails.getAllValues()).anyMatch(m -> m.subject().equals("Back in stock: Goldstar shoe"));
+    }
+
+    @Test
     void aFailedEmailIsRetriedAndOnlyThatChannel() throws Exception {
         doThrow(new DeliveryException("SMTP down")).when(mail).send(any());
         deliver(event("auth.password-changed", "auth-service", Map.of("userId", customer, "how", "RESET")), "auth-service")

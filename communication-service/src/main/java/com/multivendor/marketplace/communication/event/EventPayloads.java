@@ -35,6 +35,18 @@ final class EventPayloads {
     record ProductReviewed(UUID productId, UUID vendorId, String title, String decision, String reason) {
     }
 
+    record BackInStock(UUID productId, String slug, String title, String variant, UUID variantId, java.util.List<UUID> customerIds) {
+    }
+
+    record QuestionAsked(UUID questionId, UUID productId, UUID vendorId, String slug, String title, String question) {
+    }
+
+    record QuestionAnswered(UUID questionId, UUID productId, UUID customerId, String slug, String title) {
+    }
+
+    record CartAbandoned(UUID customerId, int items, java.math.BigDecimal subtotal, java.time.Instant cartChangedAt) {
+    }
+
     /** inventory.low-stock */
     record LowStock(UUID variantId, UUID vendorId, String sku, int available, int threshold) {
     }

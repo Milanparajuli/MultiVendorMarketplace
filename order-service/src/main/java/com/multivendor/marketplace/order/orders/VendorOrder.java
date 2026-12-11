@@ -51,6 +51,13 @@ public class VendorOrder extends BaseEntity {
     @Column(name = "discount_total", nullable = false, updatable = false, precision = 12, scale = 2)
     private BigDecimal discountTotal;
 
+    /** This part's share of the order's delivery when priced by distance; null when the order has one flat charge. */
+    @Column(name = "delivery_charge", updatable = false, precision = 12, scale = 2)
+    private BigDecimal deliveryCharge;
+
+    @Column(name = "distance_km", updatable = false, precision = 6, scale = 1)
+    private BigDecimal distanceKm;
+
     /** What received returns took off this part (refund due to the customer). */
     @Column(name = "returned_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal returnedAmount = BigDecimal.ZERO.setScale(2);
@@ -190,6 +197,19 @@ public class VendorOrder extends BaseEntity {
 
     public BigDecimal getDiscountTotal() {
         return discountTotal;
+    }
+
+    public BigDecimal getDeliveryCharge() {
+        return deliveryCharge;
+    }
+
+    public BigDecimal getDistanceKm() {
+        return distanceKm;
+    }
+
+    void priceDelivery(BigDecimal charge, BigDecimal km) {
+        this.deliveryCharge = charge;
+        this.distanceKm = km;
     }
 
     public Instant getAcceptanceDueAt() {

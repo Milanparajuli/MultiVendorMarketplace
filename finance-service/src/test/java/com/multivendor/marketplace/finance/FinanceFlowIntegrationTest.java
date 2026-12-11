@@ -200,6 +200,36 @@ class FinanceFlowIntegrationTest {
     }
 
     @Test
+    void anApprovedSponsorshipIsChargedOnTheNextStatementWithVat() throws Exception {
+        UUID ads = UUID.randomUUID();
+        given(accounting.taxProfile()).willReturn(ApiResponse.ok(new AccountingClient.TaxProfile(true, 1300), "ok"));
+        given(vendors.profile(any())).willAnswer(inv -> profile(inv.getArgument(0), "Store", true, past.minus(30, ChronoUnit.DAYS)));
+        UUID sponsorship = UUID.randomUUID();
+        Map<String, Object> approved = new java.util.HashMap<>(Map.of("sponsorshipId", sponsorship, "vendorId", ads, "vendorName",
+                "Pashmina House", "productId", UUID.randomUUID(), "title", "Pashmina shawl", "days", 7, "fee", "1400.00", "vat", "182.00"));
+        approved.put("approvedAt", Instant.now().toString());
+        for (int i = 0; i < 2; i++) {   // delivered twice: charged once
+            String event = json.writeValueAsString(Map.of("id", UUID.randomUUID(), "type", "catalog.sponsorship-approved",
+                    "aggregateId", sponsorship.toString(), "source", "catalog-service", "occurredAt", Instant.now().toString(), "payload", approved));
+            mvc.perform(post("/internal/v1/events").contentType(MediaType.APPLICATION_JSON).content(event)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + FinanceTestSupport.serviceToken("catalog-service", "internal events.deliver")))
+                    .andExpect(status().isOk());
+        }
+        assertThat(jdbc.sql("select count(*) from outbox_events where event_type = 'finance.adjustment-recorded' and payload ->> 'vendorId' = :v"
+                        + " and payload ->> 'kind' = 'ADVERTISING'").param("v", ads.toString()).query(Integer.class).single()).isEqualTo(1);
+
+        String settlement = data(call(post("/api/v1/admin/finance/settlements"), financeA, null).andExpect(status().isCreated())).get("id").asString();
+        try {
+            JsonNode statement = statementOf(data(call(get("/api/v1/admin/finance/settlements/" + settlement), financeA, null)).get("statements"), ads);
+            assertThat(money(statement, "adjustmentEarning")).isEqualByComparingTo("-1400.00");
+            assertThat(money(statement, "vatOnCommission")).isEqualByComparingTo("182.00");
+            assertThat(money(statement, "grossPayable")).isEqualByComparingTo("-1582.00");   // carried to later sales
+        } finally {
+            call(post("/api/v1/admin/finance/settlements/" + settlement + "/cancel"), financeA, null).andExpect(status().isOk());
+        }
+    }
+
+    @Test
     void tdsRatesChangeFromAFutureDateByAnAdministrator() throws Exception {
         Map<String, Object> rate = Map.of("effectiveFrom", today.plusDays(400).toString(), "rateBps", 150, "section", "s.95A");
         call(post("/api/v1/admin/finance/tds-rates"), financeA, rate).andExpect(status().isForbidden());

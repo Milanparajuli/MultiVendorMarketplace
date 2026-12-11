@@ -22,4 +22,8 @@ public interface CouponRepository extends JpaRepository<Coupon, UUID> {
     Optional<Coupon> lockById(@Param("id") UUID id);
 
     List<Coupon> findAllByOrderByCreatedAtDesc();
+
+    /** Switched-on automatic offers within their dates; usage limits are checked by the caller. */
+    @Query("select c from Coupon c where c.automatic and c.active and c.startsAt <= :now and c.endsAt > :now order by c.endsAt")
+    List<Coupon> findAutomatic(@Param("now") java.time.Instant now);
 }

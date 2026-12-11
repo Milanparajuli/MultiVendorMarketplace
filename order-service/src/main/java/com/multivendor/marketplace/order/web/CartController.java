@@ -98,7 +98,7 @@ public class CartController {
      */
     @PostMapping("/api/v1/checkout/preview")
     public ApiResponse<QuoteResponse> preview(@Valid @RequestBody PreviewRequest body) {
-        return ApiResponse.ok(QuoteResponse.from(checkout.preview(body.couponCode())), "Checkout summary calculated.");
+        return ApiResponse.ok(QuoteResponse.from(checkout.preview(body.couponCode(), body.addressId())), "Checkout summary calculated.");
     }
 
     private QuoteResponse quote() {

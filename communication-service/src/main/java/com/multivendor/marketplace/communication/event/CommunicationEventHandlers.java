@@ -7,6 +7,7 @@ import com.multivendor.marketplace.shared.kernel.event.EventEnvelope;
 import com.multivendor.marketplace.shared.persistence.event.EventHandler;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -98,6 +99,38 @@ public class CommunicationEventHandlers {
             requests.toStore(e.id(), kind, p.vendorId(), "MANAGE_PRODUCTS", Map.of("vendorId", p.vendorId(),
                     "productId", p.productId(), "title", p.title(), "reason", p.reason() == null ? "" : p.reason()));
         });
+    }
+
+    @Bean
+    EventHandler backInStock(NotificationRequests requests, JsonMapper json) {
+        return handler("catalog.back-in-stock", "catalog-service", json, BackInStock.class, (e, p) -> {
+            for (UUID customer : p.customerIds()) {
+                requests.toUser(e.id(), NotificationKind.BACK_IN_STOCK, customer, Map.of("productId", p.productId(), "slug", p.slug(),
+                        "title", p.title(), "variant", p.variant() == null ? "" : p.variant()));
+            }
+        });
+    }
+
+    @Bean
+    EventHandler questionAsked(NotificationRequests requests, JsonMapper json) {
+        return handler("catalog.question-asked", "catalog-service", json, QuestionAsked.class, (e, p) ->
+                requests.toStore(e.id(), NotificationKind.QUESTION_ASKED, p.vendorId(), "REPLY_REVIEWS", Map.of("vendorId", p.vendorId(),
+                        "productId", p.productId(), "title", p.title(),
+                        "question", p.question().length() > 140 ? p.question().substring(0, 137) + "..." : p.question())));
+    }
+
+    @Bean
+    EventHandler questionAnswered(NotificationRequests requests, JsonMapper json) {
+        return handler("catalog.question-answered", "catalog-service", json, QuestionAnswered.class, (e, p) ->
+                requests.toUser(e.id(), NotificationKind.QUESTION_ANSWERED, p.customerId(), Map.of("productId", p.productId(),
+                        "slug", p.slug(), "title", p.title())));
+    }
+
+    @Bean
+    EventHandler cartAbandoned(NotificationRequests requests, JsonMapper json) {
+        return handler("order.cart-abandoned", "order-service", json, CartAbandoned.class, (e, p) ->
+                requests.toUser(e.id(), NotificationKind.CART_REMINDER, p.customerId(), Map.of("items", p.items(),
+                        "subtotal", p.subtotal().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString())));
     }
 
     @Bean

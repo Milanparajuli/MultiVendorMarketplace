@@ -25,12 +25,15 @@ public class ProductQueryService {
     @Transactional(readOnly = true)
     public CursorPage<CatalogRows.ProductCardRow> browse(ProductQueryMapper.BrowseFilter filter, String sort, String cursor, int size) {
         ProductCursor after = ProductCursor.decode(cursor, sort);
+        boolean relevance = ProductCursor.RELEVANCE.equals(sort);
+        int offset = relevance && after != null ? after.offset() : 0;
         // One extra row tells whether another slice exists, without counting.
         List<CatalogRows.ProductCardRow> rows = mapper.browse(filter, sort,
-                after == null ? null : after.at(), after == null ? null : after.price(), after == null ? null : after.id(), size + 1);
-        boolean hasMore = rows.size() > size;
-        List<CatalogRows.ProductCardRow> slice = hasMore ? rows.subList(0, size) : rows;
-        return new CursorPage<>(List.copyOf(slice), hasMore ? ProductCursor.encode(sort, slice.getLast()) : null, hasMore);
+                after == null ? null : after.at(), after == null ? null : after.price(), relevance || after == null ? null : after.id(),
+                offset, size + 1);
+        boolean hasMore = rows.size() > size && (!relevance || offset + size < ProductCursor.MAX_OFFSET);
+        List<CatalogRows.ProductCardRow> slice = rows.size() > size ? rows.subList(0, size) : rows;
+        return new CursorPage<>(List.copyOf(slice), hasMore ? ProductCursor.encode(sort, slice.getLast(), offset + size) : null, hasMore);
     }
 
     @Transactional(readOnly = true)

@@ -68,6 +68,7 @@ mvm:
     source: order-service
     subscribers:
       order.placed: [ communication-service, finance-service ]
+      order.cart-abandoned: [ communication-service ]
       order.payment-completed: [ inventory-service, finance-service ]
       order.stock-released: [ inventory-service ]
       order.vendor-order-dispatched: [ inventory-service ]

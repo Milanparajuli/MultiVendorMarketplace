@@ -42,6 +42,8 @@ class TaxAndSettlementIntegrationTest {
     MockMvc mvc;
     @Autowired
     JsonMapper json;
+    @Autowired
+    org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     final String admin = AccountingTestSupport.userToken(UUID.randomUUID(), Role.ADMIN);
     final String financeA = AccountingTestSupport.userToken(UUID.randomUUID(), Role.FINANCE);
@@ -125,6 +127,18 @@ class TaxAndSettlementIntegrationTest {
         // A 50 penalty is other income.
         deliver("finance.adjustment-recorded", "finance-service", Map.of("adjustmentId", UUID.randomUUID(), "vendorId", vendor, "vendorName",
                 "Pashmina House", "kind", "PENALTY", "earning", "-50.00", "description", "Late dispatch", "at", Instant.now().toString()));
+        assertThat(storeBalance(vendor)).isEqualByComparingTo("837.00");
+
+        // A sponsored listing's fee is advertising income (its VAT comes with the next statement).
+        UUID ad = UUID.randomUUID();
+        deliver("finance.adjustment-recorded", "finance-service", Map.of("adjustmentId", ad, "vendorId", vendor, "vendorName",
+                "Pashmina House", "kind", "ADVERTISING", "earning", "-100.00", "description", "Sponsored listing", "at", Instant.now().toString()));
+        assertThat(storeBalance(vendor)).isEqualByComparingTo("737.00");
+        assertThat(jdbc.sql("""
+                        select a.code from journal_lines l join journal_entries e on e.id = l.entry_id join accounts a on a.id = l.account_id
+                        where e.source_id = :id and l.credit > 0""").param("id", ad.toString()).query(String.class).single()).isEqualTo("4130");
+        deliver("finance.adjustment-recorded", "finance-service", Map.of("adjustmentId", UUID.randomUUID(), "vendorId", vendor, "vendorName",
+                "Pashmina House", "kind", "CORRECTION", "earning", "100.00", "description", "Ad refunded", "at", Instant.now().toString()));
         assertThat(storeBalance(vendor)).isEqualByComparingTo("837.00");
 
         // finance-service reads the same numbers; only with accounting.read.
