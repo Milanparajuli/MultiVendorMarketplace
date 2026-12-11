@@ -24,6 +24,15 @@ public class ActivityRecorder {
         this.json = json;
     }
 
+    /**
+     * The customer closed their account: their devices and push tokens go. Sign-in history is a security record
+     * (append-only) and stays for its retention period, tied only to the now anonymous user id.
+     */
+    public void accountDeleted(EventEnvelope event) {
+        java.util.UUID userId = java.util.UUID.fromString(event.payload().get("userId").asString());
+        jdbc.sql("delete from devices where user_id = :u").param("u", userId).update();
+    }
+
     public void signedIn(EventEnvelope event) {
         Activity a = read(event);
         history(event, "SIGNED_IN", a);

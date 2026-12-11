@@ -14,6 +14,8 @@ import java.util.UUID;
  * {@code inStock} flag is a read-only copy kept up to date by inventory events, never written by this entity.
  */
 @Entity
+// Deleted drafts are kept with deleted_at set (ProductService.deleteDraft); JPA reads skip them.
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 @Table(name = "product_variants")
 public class ProductVariant extends BaseEntity {
 

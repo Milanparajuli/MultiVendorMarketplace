@@ -63,6 +63,7 @@ mvm:
     max-failed-logins: 5
     lockout-duration: 15m
     communication-url: ${COMMUNICATION_URL}
+    order-url: ${ORDER_URL}
     bootstrap-admin:
       email: ${BOOTSTRAP_ADMIN_EMAIL:}
       password: ${BOOTSTRAP_ADMIN_PASSWORD:}
@@ -118,7 +119,7 @@ mvm:
       # auth-service itself, to deliver its own events (it fetches its token from itself like any service).
       auth-service:
         secret: ${AUTH_SERVICE_CLIENT_SECRET}
-        scopes: [ internal, events.deliver, tenant.read, tenant.provisioning, communication.codes ]
+        scopes: [ internal, events.deliver, tenant.read, tenant.provisioning, communication.codes, orders.read ]
   internal-client:
     token-uri: ${AUTH_URL}/internal/v1/auth/service-token
     client-id: auth-service
@@ -131,9 +132,13 @@ mvm:
       auth.session-refreshed: [ device-service ]
       auth.signed-out: [ device-service ]
       auth.password-changed: [ communication-service ]
+      # Each service forgets or anonymises what it holds about the customer.
+      auth.account-deleted: [ order-service, catalog-service, device-service ]
     endpoints:
       device-service: ${DEVICE_URL}
       communication-service: ${COMMUNICATION_URL}
+      order-service: ${ORDER_URL}
+      catalog-service: ${CATALOG_URL}
 
 management:
   endpoints:

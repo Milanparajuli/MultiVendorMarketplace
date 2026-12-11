@@ -11,7 +11,8 @@
 
     <sql id="ruleFilters">
         <where>
-            <if test="f.vendorId != null">r.vendor_id = #{f.vendorId}</if>
+            r.deleted_at is null
+            <if test="f.vendorId != null">and r.vendor_id = #{f.vendorId}</if>
             <if test="f.categoryId != null">and r.category_id = #{f.categoryId}</if>
             <if test="f.state == 'ACTIVE'">and r.starts_at &lt;= #{f.now} and (r.ends_at is null or r.ends_at &gt; #{f.now})</if>
             <if test="f.state == 'UPCOMING'">and r.starts_at &gt; #{f.now}</if>
@@ -47,7 +48,7 @@
         left join lateral (
             select r.id, r.rate_bps, r.ends_at, <include refid="scope"/> as scope
             from commission_rules r
-            where r.starts_at &lt;= #{now} and (r.ends_at is null or r.ends_at &gt; #{now})
+            where r.deleted_at is null and r.starts_at &lt;= #{now} and (r.ends_at is null or r.ends_at &gt; #{now})
               and (r.vendor_id = #{vendorId} or r.vendor_id is null)
               and (r.category_id = c.id or r.category_id is null)
             order by (r.vendor_id is not null) desc, (r.category_id is not null) desc, r.starts_at desc

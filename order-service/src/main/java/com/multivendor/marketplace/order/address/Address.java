@@ -9,6 +9,8 @@ import java.util.UUID;
 
 /** A saved delivery address. Orders copy it, so changing it never changes a placed order (guide 6.2). */
 @Entity
+// Deleting sets deleted_at; every JPA read skips deleted rows.
+@org.hibernate.annotations.SoftDelete(strategy = org.hibernate.annotations.SoftDeleteType.TIMESTAMP, columnName = "deleted_at")
 @Table(name = "addresses")
 public class Address extends BaseEntity {
 
@@ -81,6 +83,11 @@ public class Address extends BaseEntity {
     /** Null unless the customer put this address on the map. */
     public com.multivendor.marketplace.order.delivery.GeoPoint location() {
         return com.multivendor.marketplace.order.delivery.GeoPoint.of(latitude, longitude);
+    }
+
+    /** Before the address is removed, so the next one can become the default. */
+    public void clearDefault() {
+        this.defaultAddress = false;
     }
 
     void setDefault(boolean value) {

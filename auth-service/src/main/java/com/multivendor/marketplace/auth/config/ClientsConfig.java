@@ -12,4 +12,9 @@ public class ClientsConfig {
     CommunicationCodesClient communicationCodesClient(InternalRestClientFactory clients, AuthProperties properties) {
         return clients.createClient(properties.communicationUrl(), CommunicationCodesClient.class);
     }
+
+    @Bean
+    com.multivendor.marketplace.auth.client.OrderStandingClient orderStandingClient(InternalRestClientFactory clients, AuthProperties properties) {
+        return clients.createClient(properties.orderUrl(), com.multivendor.marketplace.auth.client.OrderStandingClient.class);
+    }
 }

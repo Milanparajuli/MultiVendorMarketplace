@@ -85,4 +85,22 @@ public final class UserDtos {
                     row.roles().stream().map(Role::valueOf).sorted().toList(), row.lastLoginAt(), row.createdAt(), row.emailVerifiedAt() != null);
         }
     }
+
+    public record DeleteAccountRequest(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 128) String password) {
+
+        @Override
+        public String toString() {
+            return "DeleteAccountRequest[password=***]";
+        }
+    }
+
+    /** The account part of "download my data". */
+    public record AccountExport(UUID id, String email, String phone, String fullName, List<Role> roles, Instant createdAt,
+                                Instant lastLoginAt, Instant emailVerifiedAt, Instant passwordChangedAt) {
+
+        public static AccountExport from(User u) {
+            return new AccountExport(u.getId(), u.getEmail(), u.getPhone(), u.getFullName(), u.getRoles().stream().sorted().toList(),
+                    u.getCreatedAt(), u.getLastLoginAt(), u.getEmailVerifiedAt(), u.getPasswordChangedAt());
+        }
+    }
 }

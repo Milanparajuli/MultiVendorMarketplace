@@ -55,6 +55,8 @@ class AccountCodeIntegrationTest {
     JdbcClient jdbc;
     @MockitoBean
     CommunicationCodesClient codes;
+    @MockitoBean
+    com.multivendor.marketplace.auth.client.OrderStandingClient orders;
 
     @BeforeEach
     void communicationServiceAcceptsOnlyTheGoodCode() {
@@ -101,6 +103,42 @@ class AccountCodeIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.user.emailVerified").value(true));
         assertThat(jdbc.sql("select payload ->> 'how' from outbox_events where event_type = 'auth.password-changed' and aggregate_id = :id")
                 .param("id", userId.toString()).query(String.class).list()).containsExactly("RESET");
+    }
+
+    @Test
+    void aCustomerClosesTheirAccountOnceNothingIsUnderWayAndIsForgotten() throws Exception {
+        String email = uniqueEmail();
+        JsonNode session = register(email);
+        String access = session.get("accessToken").asString();
+        UUID userId = UUID.fromString(session.get("user").get("id").asString());
+        mvc.perform(MockMvcRequestBuilders.get("/api/v1/users/me/export").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.email").value(email)).andExpect(jsonPath("$.data.roles[0]").value("CUSTOMER"));
+
+        post("/api/v1/users/me/deletion", Map.of("password", "Wrong-pass-2026"), access)
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("CURRENT_PASSWORD_INCORRECT"));
+        when(orders.standing(userId)).thenReturn(ApiResponse.ok(new com.multivendor.marketplace.auth.client.OrderStandingClient.Standing(1), "ok"));
+        post("/api/v1/users/me/deletion", Map.of("password", PASSWORD), access)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ACCOUNT_HAS_OPEN_ORDERS"));
+        // Someone who works for a store must hand that over first.
+        jdbc.sql("insert into user_roles (user_id, role) values (:id, 'VENDOR_OWNER')").param("id", userId).update();
+        when(orders.standing(userId)).thenReturn(ApiResponse.ok(new com.multivendor.marketplace.auth.client.OrderStandingClient.Standing(0), "ok"));
+        post("/api/v1/users/me/deletion", Map.of("password", PASSWORD), access)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ACCOUNT_HAS_ROLES"));
+        jdbc.sql("delete from user_roles where user_id = :id and role = 'VENDOR_OWNER'").param("id", userId).update();
+
+        post("/api/v1/users/me/deletion", Map.of("password", PASSWORD), access).andExpect(status().isOk());
+        var row = jdbc.sql("select email, full_name, phone, status from users where id = :id").param("id", userId).query().singleRow();
+        assertThat(row.get("email")).isEqualTo("deleted-" + userId + "@deleted.invalid");
+        assertThat(row.get("full_name")).isEqualTo("Deleted customer");
+        assertThat(row.get("phone")).isNull();
+        assertThat(row.get("status")).isEqualTo("DELETED");
+        assertThat(jdbc.sql("select count(*) from user_roles where user_id = :id").param("id", userId).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select count(*) from outbox_events where event_type = 'auth.account-deleted' and aggregate_id = :id")
+                .param("id", userId.toString()).query(Long.class).single()).isEqualTo(1);
+        // Every session ends, the old sign-in no longer works, and the address is free to register again.
+        post("/api/v1/auth/refresh", Map.of("refreshToken", session.get("refreshToken").asString()), null).andExpect(status().isUnauthorized());
+        post("/api/v1/auth/login", Map.of("email", email, "password", PASSWORD), null).andExpect(status().isUnauthorized());
+        register(email);
     }
 
     @Test

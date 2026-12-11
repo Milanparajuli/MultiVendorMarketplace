@@ -57,7 +57,7 @@ public class Questions {
     @Transactional(readOnly = true)
     public List<Question> forProduct(UUID productId, int limit, int offset) {
         return jdbc.sql("select " + COLUMNS + " from product_questions q join products p on p.id = q.product_id"
-                        + " where q.product_id = :p and not q.hidden"
+                        + " where q.product_id = :p and not q.hidden and q.deleted_at is null"
                         + " order by (q.answer is null), coalesce(q.answered_at, q.created_at) desc, q.id limit :n offset :o")
                 .param("p", productId).param("n", limit).param("o", offset).query(Question.class).list()
                 .stream().map(Question::forPublic).toList();
@@ -65,7 +65,7 @@ public class Questions {
 
     @Transactional(readOnly = true)
     public long count(UUID productId) {
-        return jdbc.sql("select count(*) from product_questions where product_id = :p and not hidden").param("p", productId)
+        return jdbc.sql("select count(*) from product_questions where product_id = :p and not hidden and deleted_at is null").param("p", productId)
                 .query(Long.class).single();
     }
 
@@ -96,8 +96,11 @@ public class Questions {
     /** The asker may delete a question nobody has answered yet. */
     @Transactional
     public void withdraw(UUID customerId, UUID questionId) {
-        int removed = jdbc.sql("delete from product_questions where id = :id and customer_id = :c and answer is null")
-                .param("id", questionId).param("c", customerId).update();
+        // Soft delete: hidden everywhere, kept for the record.
+        int removed = jdbc.sql("""
+                        update product_questions set deleted_at = :now
+                        where id = :id and customer_id = :c and answer is null and deleted_at is null""")
+                .param("id", questionId).param("c", customerId).param("now", Timestamp.from(clock.instant())).update();
         if (removed == 0) {
             throw new BusinessException(CatalogErrorCode.QUESTION_NOT_FOUND);
         }
@@ -107,7 +110,7 @@ public class Questions {
     @Transactional(readOnly = true)
     public CursorPage<Question> forVendor(UUID vendorId, boolean open, int page, int size) {
         List<Question> rows = jdbc.sql("select " + COLUMNS + " from product_questions q join products p on p.id = q.product_id"
-                        + " where q.vendor_id = :v" + (open ? " and q.answer is null and not q.hidden order by q.created_at, q.id"
+                        + " where q.vendor_id = :v and q.deleted_at is null" + (open ? " and q.answer is null and not q.hidden order by q.created_at, q.id"
                         : " order by q.created_at desc, q.id desc") + " limit :n offset :o")
                 .param("v", vendorId).param("n", size + 1).param("o", page * size).query(Question.class).list();
         boolean more = rows.size() > size;
@@ -124,7 +127,7 @@ public class Questions {
         Question before = one(questionId);
         int updated = jdbc.sql("""
                         update product_questions set answer = :a, answered_by = :by, answered_at = :now
-                        where id = :id and vendor_id = :v and not hidden""")
+                        where id = :id and vendor_id = :v and not hidden and deleted_at is null""")
                 .param("a", text).param("by", actor).param("now", Timestamp.from(clock.instant()))
                 .param("id", questionId).param("v", vendorId).update();
         if (updated == 0) {
@@ -142,7 +145,7 @@ public class Questions {
     @Transactional(readOnly = true)
     public CursorPage<Question> all(Boolean hidden, int page, int size) {
         List<Question> rows = jdbc.sql("select " + COLUMNS + " from product_questions q join products p on p.id = q.product_id"
-                        + (hidden == null ? "" : " where q.hidden = :h") + " order by q.created_at desc, q.id desc limit :n offset :o")
+                        + " where q.deleted_at is null" + (hidden == null ? "" : " and q.hidden = :h") + " order by q.created_at desc, q.id desc limit :n offset :o")
                 .param("h", hidden == null ? Boolean.FALSE : hidden).param("n", size + 1).param("o", page * size)
                 .query(Question.class).list();
         boolean more = rows.size() > size;
@@ -152,7 +155,7 @@ public class Questions {
     /** Staff hide a question (with its answer) giving a reason, or show it again with null. */
     @Transactional
     public Question moderate(UUID questionId, String hideReason) {
-        int updated = jdbc.sql("update product_questions set hidden = :h, hidden_reason = :r where id = :id")
+        int updated = jdbc.sql("update product_questions set hidden = :h, hidden_reason = :r where id = :id and deleted_at is null")
                 .param("h", hideReason != null).param("r", hideReason).param("id", questionId).update();
         if (updated == 0) {
             throw new BusinessException(CatalogErrorCode.QUESTION_NOT_FOUND);

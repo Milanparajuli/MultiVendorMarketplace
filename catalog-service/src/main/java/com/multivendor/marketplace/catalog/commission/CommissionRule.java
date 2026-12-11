@@ -18,6 +18,8 @@ import org.springframework.data.domain.Persistable;
  * null). Only the end can change, and only to end it early.
  */
 @Entity
+// Deleting sets deleted_at; every JPA read skips deleted rows.
+@org.hibernate.annotations.SoftDelete(strategy = org.hibernate.annotations.SoftDeleteType.TIMESTAMP, columnName = "deleted_at")
 @Table(name = "commission_rules")
 public class CommissionRule implements Persistable<UUID> {
 

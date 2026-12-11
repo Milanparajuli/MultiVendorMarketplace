@@ -250,8 +250,8 @@ public class ProductService {
             if (product.getStatus() != ProductStatus.DRAFT || product.getSubmittedAt() != null) {
                 throw new BusinessException(CatalogErrorCode.INVALID_PRODUCT_TRANSITION);
             }
-            variants.deleteAll(variants.findByProductIdOrderByCreatedAtAsc(productId));
-            products.delete(product);
+            // Soft delete, variants with their product: hidden everywhere, kept for the record; slug and SKUs free again.
+            products.softDelete(productId, clock.instant());
             quotas.release(com.multivendor.marketplace.shared.kernel.tenant.Quota.MAX_PRODUCTS);
             audit.record("PRODUCT_DRAFT_DELETED", "PRODUCT", productId, Map.of("title", product.getTitle()));
         });
