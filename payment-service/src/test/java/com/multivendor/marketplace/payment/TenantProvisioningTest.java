@@ -107,6 +107,11 @@ class TenantProvisioningTest {
             public com.multivendor.marketplace.shared.kernel.api.ApiResponse<Void> ready(java.util.UUID id, String service) {
                 throw new UnsupportedOperationException();
             }
+
+            @Override
+            public com.multivendor.marketplace.shared.kernel.api.ApiResponse<DatabaseRoute> database(java.util.UUID id, DatabaseRouteRequest body) {
+                throw new UnsupportedOperationException();   // the test's databases are reached through derived routes
+            }
         };
         var catchUp = new com.multivendor.marketplace.shared.persistence.tenant.TenantCatchUp(schemas, directory, java.util.List.of(),
                 "payment-service", java.time.Duration.ZERO, java.time.Duration.ZERO);

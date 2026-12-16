@@ -35,9 +35,9 @@ see `docs/architecture/finance-and-accounting.md`.
 ## Marketplaces (multi-tenancy)
 
 One deployment runs many marketplaces (HimalBazaar is the first). **Each marketplace has its own database**
-(`mvm_t_<uuid>`), so no database ever holds two businesses' records. Inside it every service has its own schema
-(`order_service`, `catalog_service`, ...), owned by that service's login: one service cannot read another's tables
-there either. Besides the marketplaces there is one control-plane database, `mvm_platform`: tenant-service's
+(`mvm_t_<slug>`, e.g. `mvm_t_himal`), owned by that marketplace's own database login, which can open nothing else:
+no other marketplace's database, not `mvm_platform`, not `postgres`. Inside it every service has its own schema
+(`order_service`, `catalog_service`, ...). Besides the marketplaces there is one control-plane database, `mvm_platform`: tenant-service's
 `tenant_control` schema is the master (marketplaces, plans, onboarding), scheduler-service has `scheduler`, and every
 other service has its own `<service>_platform` schema (the marketplaces it holds, platform events) and, where the
 super-admin uses it, `<service>_console`. No other database exists. **How it works, step by step, and how to operate it:
@@ -48,9 +48,14 @@ super-admin uses it, `<service>_console`. No other database exists. **How it wor
   service checks it against the token and makes it current (`TenantContext`). Every connection the service
   borrows then comes from that marketplace's pool, to its own database, with `search_path` set to the service's
   schema there. JPA, MyBatis and JdbcClient all go through it; without a marketplace a query finds no tables.
-- **Onboarding**: tenant-service creates the marketplace's database (its login has CREATEDB and nothing more),
-  grants the services' logins (`mvm.tenant.database-logins`) access to it, then announces the marketplace; each
-  service creates and migrates its schema there and reports ready.
+- **Onboarding**: the super-admin picks the marketplace's database username (the database name is fixed:
+  `mvm_t_` + slug) and either this platform's PostgreSQL server or another one (JDBC URL + admin login).
+  tenant-service generates the password, stores it sealed with post-quantum ML-KEM-1024 + AES-256-GCM, and creates
+  the login and database with the root login `mvm_admin` (CREATEDB, CREATEROLE, not a superuser; member of every
+  marketplace login). Each service fetches the route, sealed to its own in-memory key, creates and migrates its
+  schema there and reports ready. "Rotate password" on the marketplace page changes it with no downtime.
+- **Keys**: tenant-service's ML-KEM key pair is created on first start (`TENANT_KEM_KEY_FILE`; in Docker the
+  `mvm-tenant-keys` volume). Losing it means resetting every marketplace's database password: back it up.
 - **Events and jobs** of a marketplace are recorded in its database (outbox, inbox and job state live with its
   data, so an event commits with the change). Work that visits every marketplace (outbox sweep, purges, job runs)
   closes its connections afterwards, so connections grow with the marketplaces in use, not with those that exist.

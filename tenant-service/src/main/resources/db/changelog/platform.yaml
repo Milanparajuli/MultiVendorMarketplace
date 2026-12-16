@@ -9,3 +9,5 @@ databaseChangeLog:
       file: db/changelog/platform/003-settings.sql
   - include:
       file: db/changelog/platform/004-growth-features.sql
+  - include:
+      file: db/changelog/platform/005-database-routes.sql

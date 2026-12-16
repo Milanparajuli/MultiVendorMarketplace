@@ -54,9 +54,12 @@ public class TenantAdminService {
     private final Clock clock;
     private final PasswordEncoder passwords = PasswordEncoderFactories.createDelegatingPasswordEncoder();
     private final SecureRandom random = new SecureRandom();
+    private final com.multivendor.marketplace.tenant.database.MarketplaceDatabaseService databases;
 
     public TenantAdminService(TenantRepository tenants, PlanService plans, TenantDirectory directory, EntitlementsChanges changes,
-                              OutboxPublisher outbox, JdbcClient jdbc, AuditTrail audit, TenancyAdminProperties properties, Clock clock) {
+                              OutboxPublisher outbox, JdbcClient jdbc, AuditTrail audit, TenancyAdminProperties properties, Clock clock,
+                              com.multivendor.marketplace.tenant.database.MarketplaceDatabaseService databases) {
+        this.databases = databases;
         this.tenants = tenants;
         this.plans = plans;
         this.directory = directory;
@@ -73,7 +76,8 @@ public class TenantAdminService {
     }
 
     public record TenantDetails(Tenant tenant, Plan plan, Entitlements entitlements, List<Override> overrides,
-                                List<String> readyServices, List<String> pendingServices, List<Domain> domains) {
+                                List<String> readyServices, List<String> pendingServices, List<Domain> domains,
+                                com.multivendor.marketplace.tenant.database.MarketplaceDatabaseService.DatabaseView database) {
     }
 
     public record Override(String kind, String name, String value, Instant expiresAt, String reason, String setBy, Instant setAt) {
@@ -83,7 +87,8 @@ public class TenantAdminService {
     }
 
     @Transactional
-    public TenantDetails create(String slug, Tenant.Profile profile, String planCode, FirstAdmin admin) {
+    public TenantDetails create(String slug, Tenant.Profile profile, String planCode, FirstAdmin admin, String databaseUsername,
+                                com.multivendor.marketplace.tenant.database.MarketplaceDatabaseService.ServerChoice server) {
         String normalized = slug.toLowerCase(java.util.Locale.ROOT);
         if (properties.reservedSlugs().contains(normalized)) {
             throw new BusinessException(TenancyErrorCode.SLUG_RESERVED);
@@ -99,6 +104,8 @@ public class TenantAdminService {
             throw new BusinessException(TenancyErrorCode.SLUG_TAKEN);
         }
         history(tenant.getId(), null, TenantStatus.PROVISIONING, "Created");
+        // Its database and login are checked and recorded now; they are created right after the commit.
+        databases.plan(tenant.getId(), normalized, databaseUsername, server);
         Map<String, Object> firstAdmin = new LinkedHashMap<>();
         firstAdmin.put("email", admin.email().trim().toLowerCase(java.util.Locale.ROOT));
         firstAdmin.put("fullName", admin.fullName().trim());
@@ -382,7 +389,8 @@ public class TenantAdminService {
         List<String> pending = properties.services().stream().filter(s -> !ready.contains(s)).toList();
         List<Domain> domains = jdbc.sql("select host, verification_token, verified_at from tenant_domains where tenant_id = :id order by host")
                 .param("id", id).query((rs, n) -> new Domain(rs.getString(1), rs.getString(2), ts(rs.getTimestamp(3)))).list();
-        return new TenantDetails(tenant, plans.load(tenant.getPlanId()), directory.effective(tenant), overrides, ready, pending, domains);
+        return new TenantDetails(tenant, plans.load(tenant.getPlanId()), directory.effective(tenant), overrides, ready, pending, domains,
+                databases.describe(id).orElse(null));
     }
 
     private static Instant ts(Timestamp t) {

@@ -63,6 +63,7 @@ public class PlatformController {
     private static final Set<String> SORTS = Set.of("createdAt", "name", "slug");
 
     private final com.multivendor.marketplace.tenant.tenant.TenantDatabaseProvisioner databases;
+    private final com.multivendor.marketplace.tenant.database.MarketplaceDatabaseService databaseService;
     private final PlanService plans;
     private final TenantAdminService tenants;
     private final TenantQueryMapper queries;
@@ -127,13 +128,24 @@ public class PlatformController {
     @PostMapping("/tenants")
     public ResponseEntity<ApiResponse<TenantResponse>> create(@Valid @RequestBody CreateTenantRequest body) {
         var admin = new TenantAdminService.FirstAdmin(body.admin().email(), body.admin().fullName(), body.admin().phone(), body.admin().password());
-        var created = tenants.create(body.slug(), body.profile().profile(), body.planCode(), admin);
+        var created = tenants.create(body.slug(), body.profile().profile(), body.planCode(), admin, body.database().username(),
+                body.database().server());
         // Its own database, after the marketplace is committed (a database cannot be created inside a transaction).
         databases.provisionQuietly(created.tenant().getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(TenantResponse.from(created), "Marketplace created."));
     }
 
-    /** One marketplace: plan, effective features and limits, overrides, set-up progress, domains. SUPER_ADMIN only. */
+    /**
+     * A new database password for the marketplace: generated, stored sealed (ML-KEM-1024), set on its login and sent to
+     * every service, which use it for new connections; open connections keep working. SUPER_ADMIN only.
+     */
+    @PostMapping("/tenants/{tenantId}/database/password")
+    public ApiResponse<com.multivendor.marketplace.tenant.database.MarketplaceDatabaseService.DatabaseView> rotateDatabasePassword(
+            @PathVariable UUID tenantId) {
+        return ApiResponse.ok(databaseService.rotate(tenantId), "Database password changed.");
+    }
+
+    /** One marketplace: plan, effective features and limits, overrides, set-up progress, domains, database. SUPER_ADMIN only. */
     @GetMapping("/tenants/{tenantId}")
     public ApiResponse<TenantResponse> get(@PathVariable UUID tenantId) {
         return ApiResponse.ok(TenantResponse.from(tenants.get(tenantId)), "Marketplace loaded.");

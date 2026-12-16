@@ -182,11 +182,24 @@ public class SharedPersistenceAutoConfiguration {
             };
         }
 
+        /**
+         * Where each marketplace's database is and its login: asked of tenant-service, the password sealed with ML-KEM-1024
+         * to this instance (tests replace it with {@link com.multivendor.marketplace.shared.persistence.tenant.DerivedRoutes}).
+         */
         @Bean
-        com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry tenantSchemas(javax.sql.DataSource dataSource, Clock clock) {
+        @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+        com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRoutes marketplaceRoutes(
+                com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient directory, Clock clock) {
+            return new com.multivendor.marketplace.shared.persistence.tenant.TenantServiceRoutes(directory, clock);
+        }
+
+        @Bean
+        com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry tenantSchemas(javax.sql.DataSource dataSource, Clock clock,
+                com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRoutes routes) {
             if (!(dataSource instanceof com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource routed)) {
                 throw new IllegalStateException("The data source is not routed by marketplace");
             }
+            routed.databases().useRoutes(routes);
             com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry schemas =
                     new com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry(routed.databases(), clock);
             routed.beforeUse(schemas::ensureCurrent);
@@ -230,6 +243,14 @@ public class SharedPersistenceAutoConfiguration {
                                           org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantInitializer> initializers) {
             return com.multivendor.marketplace.shared.persistence.tenant.TenantEventHandlers.tenantCreated(schemas, directory, serviceName,
                     initializers.orderedStream().toList());
+        }
+
+        @Bean
+        EventHandler databasePasswordChangedHandler(javax.sql.DataSource dataSource) {
+            if (!(dataSource instanceof com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource routed)) {
+                throw new IllegalStateException("The data source is not routed by marketplace");
+            }
+            return com.multivendor.marketplace.shared.persistence.tenant.TenantEventHandlers.databasePasswordChanged(routed.databases());
         }
 
         /** {@code mvm.tenancy.catch-up-every}: how often to look for marketplaces this service has not set up (default 5 minutes; 0 turns it off). */

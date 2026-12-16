@@ -24,6 +24,9 @@ fi
 
 docker info >/dev/null 2>&1 || { echo "Docker is not running (or this user cannot use it)." >&2; exit 1; }
 
+# Missing keys first: Compose cannot even stop the stack while .env lacks a variable it requires.
+BOOTSTRAP_ADMIN_EMAIL="$SUPER_ADMIN_EMAIL" BOOTSTRAP_ADMIN_PASSWORD="$SUPER_ADMIN_PASSWORD" scripts/generate-dev-secrets.sh
+
 case "${1:-}" in
   --stop)  "${compose[@]}" down; exit 0 ;;
   --reset) "${compose[@]}" down -v ;;
@@ -31,7 +34,6 @@ case "${1:-}" in
   *) echo "Usage: $0 [--stop|--reset]" >&2; exit 2 ;;
 esac
 
-BOOTSTRAP_ADMIN_EMAIL="$SUPER_ADMIN_EMAIL" BOOTSTRAP_ADMIN_PASSWORD="$SUPER_ADMIN_PASSWORD" scripts/generate-dev-secrets.sh
 "${compose[@]}" up --build -d
 
 wait_for() {  # wait_for <name> <url>: any HTTP answer counts as up

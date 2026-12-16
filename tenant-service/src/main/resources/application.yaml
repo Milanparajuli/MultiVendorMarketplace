@@ -67,13 +67,22 @@ mvm:
     services: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service,
                 communication-service, transfer-service, finance-service, accounting-service ]
     reserved-slugs: [ www, admin, api, app, platform, docs, mail, static, cdn, gateway, auth, status, help, support, blog ]
-    # Each marketplace gets its own database; these logins (one per service above) may open it, each in its own schema.
-    database-logins: ${TENANT_DATABASE_LOGINS:mvm_auth,mvm_vendor,mvm_catalog,mvm_inventory,mvm_device,mvm_order,mvm_payment,mvm_communication,mvm_transfer,mvm_finance,mvm_accounting}
+    # Each marketplace's database (mvm_t_<slug>) and its one login are created with the root database login below, which
+    # connects to the server's "postgres" database. Marketplace databases on this server are reached at the same host.
+    database:
+      admin-url: ${MVM_ADMIN_DB_URL}
+      admin-username: ${MVM_ADMIN_DB_USERNAME:mvm_admin}
+      admin-password: ${MVM_ADMIN_DB_PASSWORD}
+      # tenant-service's ML-KEM-1024 key pair, which seals the database passwords; made on first start. Never in the database.
+      key-file: ${TENANT_KEM_KEY_FILE}
   outbox:
     source: tenant-service
     subscribers:
       tenant.created: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service,
                         communication-service, transfer-service, finance-service, accounting-service ]
+      # Every service that opens marketplace databases picks up a changed password (new connections only).
+      tenant.database-password-changed: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service,
+                                          payment-service, communication-service, transfer-service, finance-service, accounting-service ]
       # scheduler-service has no data per marketplace (not in tenant.created) but follows each one's time zone.
       tenant.entitlements-changed: [ auth-service, vendor-service, catalog-service, inventory-service, device-service, order-service, payment-service,
                                      communication-service, scheduler-service, transfer-service, finance-service, accounting-service ]

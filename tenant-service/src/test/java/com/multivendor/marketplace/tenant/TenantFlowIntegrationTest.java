@@ -295,7 +295,8 @@ class TenantFlowIntegrationTest {
                 "profile", Map.of("name", "Himal Bazaar", "legalName", "Himal Bazaar Pvt Ltd", "contactEmail", "owner@himal.example",
                         "contactPhone", "+9779812345678"),
                 "admin", Map.of("email", "admin@himal.example", "fullName", "Sita Admin", "phone", "+9779812345678",
-                        "password", "Str0ngPassw0rd"));
+                        "password", "Str0ngPassw0rd"),
+                "database", Map.of("username", slug.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "_") + "_owner"));
     }
 
     private Map<String, Object> limitBody(Long limit, Instant expiresAt) {

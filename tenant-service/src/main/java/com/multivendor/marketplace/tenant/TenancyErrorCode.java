@@ -19,7 +19,17 @@ public enum TenancyErrorCode implements ErrorCode {
     SLUG_RESERVED(HttpStatus.UNPROCESSABLE_CONTENT, "This marketplace address is reserved. Please choose another."),
     INVALID_TENANT_TRANSITION(HttpStatus.CONFLICT, "The marketplace cannot be changed this way in its current status."),
     DOMAIN_TAKEN(HttpStatus.CONFLICT, "This domain is already used by a marketplace."),
-    UNKNOWN_SERVICE(HttpStatus.UNPROCESSABLE_CONTENT, "This service does not hold marketplace data.");
+    UNKNOWN_SERVICE(HttpStatus.UNPROCESSABLE_CONTENT, "This service does not hold marketplace data."),
+    DATABASE_USERNAME_INVALID(HttpStatus.UNPROCESSABLE_CONTENT,
+            "Use 1 to 63 lower-case letters, digits or '_' for the database username, starting with a letter and not with 'mvm_' or 'pg_'."),
+    DATABASE_USERNAME_TAKEN(HttpStatus.CONFLICT, "This database username already exists on that server. Please choose another."),
+    DATABASE_NAME_TAKEN(HttpStatus.CONFLICT, "A database with this marketplace's name already exists on that server."),
+    DATABASE_SERVER_INVALID(HttpStatus.UNPROCESSABLE_CONTENT,
+            "Enter the database server's JDBC URL with its host and port, and its admin username and password."),
+    DATABASE_SERVER_UNREACHABLE(HttpStatus.UNPROCESSABLE_CONTENT,
+            "The database server could not be reached with that admin login. Check the URL, username and password."),
+    DATABASE_SERVER_NOT_ALLOWED(HttpStatus.UNPROCESSABLE_CONTENT,
+            "That admin login may not create databases and logins (it needs CREATEDB and CREATEROLE).");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

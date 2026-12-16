@@ -18,16 +18,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * One database per marketplace ({@code mvm_t_<id>}). Inside it each service has its own schema, named after the
- * service ({@code order_service}) and owned by the service's login, so services stay as separated as their own
- * databases keep them, and no database ever holds two marketplaces' records.
+ * One database per marketplace ({@code mvm_t_<slug>}). Inside it each service has its own schema, named after the
+ * service ({@code order_service}). Where the database is and which login opens it come from a {@link MarketplaceRoute}
+ * (tenant-service decides both): one login per marketplace, owner of that database only, so a marketplace's login can
+ * never reach another marketplace. No database ever holds two marketplaces' records.
  *
  * <p>The pool Spring Boot configured connects to the control-plane database {@code mvm_platform}, where the service
  * owns two schemas and nothing else: {@link #platformSchema()} ({@code order_platform}: outbox of platform events, the
  * marketplaces it holds) and, for services the super-admin uses, {@link #consoleSchema()} ({@code auth_console}: the
  * super-admin's own data). The super-admin is not a marketplace and has no marketplace database.
  *
- * <p>Connections, with the service's own login. Requests use a small pool per marketplace, opened on first use, whose
+ * <p>Connections, with the marketplace's login. Requests use a small pool per marketplace, opened on first use, whose
  * idle connections close after {@link #IDLE}: a quiet marketplace holds no connection. Work that visits every
  * marketplace (the outbox relay's sweep, purges, job runs) closes the connections it used when it is done
  * ({@link TenantRoutingDataSource#visiting}), and migrations use {@link #direct} connections, so neither leaves a
@@ -49,7 +50,8 @@ public class MarketplaceDatabases implements AutoCloseable {
     private final String platformSchema;
     private final String consoleSchema;
     private final int poolSize;
-    private final Map<String, HikariDataSource> pools = new ConcurrentHashMap<>();
+    private final Map<String, Pool> pools = new ConcurrentHashMap<>();
+    private volatile MarketplaceRoutes routes;
 
     /**
      * @param base     the service's own pool
@@ -65,6 +67,16 @@ public class MarketplaceDatabases implements AutoCloseable {
         this.platformSchema = platformSchemaFor(service);
         this.consoleSchema = consoleSchemaFor(service);
         this.poolSize = poolSize;
+        this.routes = new DerivedRoutes(base);
+    }
+
+    /** Where the marketplaces' databases are: tenant-service's routes in a running service ({@link DerivedRoutes} until set). */
+    public void useRoutes(MarketplaceRoutes routes) {
+        this.routes = routes;
+    }
+
+    public MarketplaceRoutes routes() {
+        return routes;
     }
 
     /** {@code order-service} → {@code order_platform}: the service's own tables in {@code mvm_platform}. */
@@ -96,13 +108,14 @@ public class MarketplaceDatabases implements AutoCloseable {
         return name;
     }
 
-    /** The marketplace's database. Names come only from a tenant id (a UUID), never from input text. */
-    public static String databaseOf(String tenantKey) {
-        String key = TenantContext.normalize(tenantKey);
-        if (TenantContext.PLATFORM.equals(key)) {
-            throw new IllegalArgumentException("The platform has no marketplace database");
-        }
-        return PREFIX + key.replace("-", "");
+    /** The marketplace's database name, as its route gives it. */
+    public String databaseOf(String tenantKey) {
+        return route(tenantKey).database();
+    }
+
+    private MarketplaceRoute route(String tenantKey) {
+        return routes.find(tenantKey).orElseThrow(() ->
+                new IllegalStateException("Marketplace " + tenantKey + " has no database yet; tenant-service creates it"));
     }
 
     /** This service's schema inside every marketplace database. */
@@ -116,29 +129,62 @@ public class MarketplaceDatabases implements AutoCloseable {
 
     /** The pool for the marketplace's database; opened on first use. */
     public DataSource pool(String tenantKey) {
-        String db = databaseOf(tenantKey);
-        return pools.computeIfAbsent(db, this::open);
+        return pool(TenantContext.normalize(tenantKey), route(tenantKey)).data;
     }
 
-    private HikariDataSource open(String db) {
+    private Pool pool(String key, MarketplaceRoute route) {
+        Pool pool = pools.computeIfAbsent(key, k -> open(k, route));
+        pool.connector.use(route);
+        return pool;
+    }
+
+    /**
+     * A connection to the marketplace's database. If PostgreSQL refuses the password (it was just changed), the pool's
+     * {@link RouteConnector} fetches the route and signs in with the new one; connections already open are not affected.
+     */
+    public Connection connect(String tenantKey) throws SQLException {
+        return pool(tenantKey).getConnection();
+    }
+
+    /** The password was changed: fetch the route now and give new connections the new password. */
+    public void passwordChanged(String tenantKey) {
+        String key = TenantContext.normalize(tenantKey);
+        routes.refresh(key).ifPresent(route -> {
+            Pool pool = pools.get(key);
+            if (pool != null) {
+                pool.connector.use(route);
+            }
+        });
+    }
+
+    static boolean passwordRefused(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof SQLException sql && "28P01".equals(sql.getSQLState())) {   // invalid_password
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    private Pool open(String key, MarketplaceRoute route) {
+        RouteConnector connector = new RouteConnector(key, route, k -> routes.refresh(k));
         HikariConfig config = new HikariConfig();
-        config.setJdbcUrl(urlFor(base.getJdbcUrl(), db));
-        config.setUsername(base.getUsername());
-        config.setPassword(base.getPassword());
-        config.setPoolName(schema + "-" + db.substring(PREFIX.length(), PREFIX.length() + 8));
+        config.setDataSource(connector);
+        config.setPoolName(schema + "-" + route.database());
         config.setMaximumPoolSize(poolSize);
         config.setMinimumIdle(0);
         config.setIdleTimeout(IDLE);
         config.setConnectionTimeout(base.getConnectionTimeout());
         config.setInitializationFailTimeout(-1);   // a missing database fails the request, not the pool
-        return new HikariDataSource(config);
+        return new Pool(new HikariDataSource(config), connector);
     }
 
     /** Closes the marketplace pool's idle connections now (ones in use close when returned). */
     void release(String tenantKey) {
-        HikariDataSource pool = pools.get(databaseOf(tenantKey));
-        if (pool != null && pool.getHikariPoolMXBean() != null) {
-            pool.getHikariPoolMXBean().softEvictConnections();
+        Pool pool = pools.get(TenantContext.normalize(tenantKey));
+        if (pool != null && pool.data.getHikariPoolMXBean() != null) {
+            pool.data.getHikariPoolMXBean().softEvictConnections();
         }
     }
 
@@ -147,8 +193,12 @@ public class MarketplaceDatabases implements AutoCloseable {
      * visits every marketplace (see the class comment).
      */
     public DataSource direct(String tenantKey) {
-        return new org.springframework.jdbc.datasource.DriverManagerDataSource(urlFor(base.getJdbcUrl(), databaseOf(tenantKey)),
-                base.getUsername(), base.getPassword());
+        MarketplaceRoute route = route(tenantKey);
+        return new org.springframework.jdbc.datasource.DriverManagerDataSource(route.jdbcUrl(), route.username(), route.password());
+    }
+
+    /** A marketplace pool and what opens its connections. */
+    private record Pool(HikariDataSource data, RouteConnector connector) {
     }
 
     static String urlFor(String baseUrl, String db) {
@@ -159,20 +209,16 @@ public class MarketplaceDatabases implements AutoCloseable {
         return m.group(1) + db + m.group(3);
     }
 
+    /** True once tenant-service has created the marketplace's database. */
     public boolean exists(String tenantKey) {
-        try (Connection c = base.getConnection();
-             var st = c.prepareStatement("select 1 from pg_database where datname = ?")) {
-            st.setString(1, databaseOf(tenantKey));
-            try (var rs = st.executeQuery()) {
-                return rs.next();
-            }
-        } catch (SQLException ex) {
-            throw new IllegalStateException("Could not look up the marketplace's database", ex);
-        }
+        return routes.find(tenantKey).isPresent();
     }
 
-    /** True when this service's login may create databases itself (a superuser: tests and single-user setups). */
+    /** True when this service may create a marketplace's database itself: tests only (derived routes and a superuser login). */
     public boolean mayCreate() {
+        if (!routes.derived()) {
+            return false;
+        }
         try (Connection c = base.getConnection(); Statement st = c.createStatement();
              var rs = st.executeQuery("select rolsuper from pg_roles where rolname = current_user")) {
             return rs.next() && rs.getBoolean(1);
@@ -186,10 +232,10 @@ public class MarketplaceDatabases implements AutoCloseable {
      * create their schema in it, and nobody else. Safe to repeat (grants are reapplied, e.g. for a new service).
      * Runs outside any transaction: PostgreSQL cannot create a database inside one.
      *
-     * @param admin a pool whose login may create databases (tenant-service's)
+     * @param admin a pool whose login may create databases (a superuser in tests)
      */
     public static void create(HikariDataSource admin, String tenantKey, List<String> serviceRoles) {
-        String db = databaseOf(tenantKey);
+        String db = DerivedRoutes.databaseOf(tenantKey);
         for (String role : serviceRoles) {
             if (!ROLE.matcher(role).matches()) {
                 throw new IllegalArgumentException("Not a usable role name: " + role);
@@ -237,7 +283,7 @@ public class MarketplaceDatabases implements AutoCloseable {
 
     @Override
     public void close() {
-        pools.values().forEach(HikariDataSource::close);
+        pools.values().forEach(p -> p.data.close());
         pools.clear();
     }
 }

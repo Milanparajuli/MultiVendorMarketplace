@@ -13,7 +13,8 @@ RUN --mount=type=cache,target=/root/.m2 cd tenant-service && ./mvnw -q -B packag
     && cp target/tenant-service-*.jar /src/app.jar
 
 FROM eclipse-temurin:25-jre
-RUN groupadd --system app && useradd --system --gid app --no-create-home app
+RUN groupadd --system app && useradd --system --gid app --no-create-home app \
+    && mkdir -p /var/lib/mvm/keys && chown app:app /var/lib/mvm/keys && chmod 700 /var/lib/mvm/keys
 WORKDIR /app
 COPY --from=build --chown=app:app /src/app.jar app.jar
 USER app

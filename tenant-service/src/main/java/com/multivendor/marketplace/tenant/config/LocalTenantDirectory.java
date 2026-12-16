@@ -32,6 +32,12 @@ public class LocalTenantDirectory implements TenantDirectoryClient {
         return ApiResponse.ok(directory.resolve(slug, host), "Marketplace resolved.");
     }
 
+    /** tenant-service holds no marketplace data, so it never opens a marketplace database. */
+    @Override
+    public ApiResponse<DatabaseRoute> database(UUID tenantId, DatabaseRouteRequest body) {
+        throw new UnsupportedOperationException("tenant-service holds no marketplace data");
+    }
+
     /** tenant-service has no schema per marketplace, so nothing here asks for the list (see InternalTenantController). */
     @Override
     public ApiResponse<java.util.List<MarketplaceEntry>> list() {
