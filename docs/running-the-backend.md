@@ -45,6 +45,7 @@ The first build takes several minutes (one image per service). What is then reac
 | `http://localhost:8088` | The gateway: the only API entry point (`/api/v1/...`) |
 | `http://localhost:8088/docs` | Swagger UI for every service's public API |
 | `http://localhost:8025` | Mailpit: every email the platform sends (codes, invitations, notifications) |
+| `http://localhost:5050` | pgAdmin, with this Postgres already registered as *mvm (local)* (no sign-in; localhost only) |
 | `localhost:5433` | PostgreSQL (user `postgres`, password `POSTGRES_PASSWORD` in `.env`); one database per service, `mvm_<service>` |
 
 The services themselves (ports 8081-8094) are only reachable inside the Compose network, through the gateway.
@@ -87,9 +88,11 @@ All from the repository root; `dc` below stands for `docker compose -f infra/doc
 | Stop and **wipe all data** | `dc down -v` |
 | Open a SQL prompt | `dc exec postgres psql -U postgres -d mvm_vendor` |
 
-Database changes are Flyway migrations, applied when a service starts: shared tables in `db/migration/common`, and
-each marketplace's tables (in its own schema `t_<id>`) in `db/migration/tenant`, applied to every existing
-marketplace at start-up and to new ones as they are created.
+Database changes are Liquibase changelogs (formatted SQL) in each service's `db/changelog/`. `platform.yaml` (the
+service's own database) runs when the service starts. `tenant.yaml` (the service's schema in each marketplace's
+database `mvm_t_<id>`) runs when a marketplace is created, and after an upgrade in the background
+(`mvm.migrations.*`) or on the marketplace's first use, whichever comes first. Each service's `public.tenant_schemas`
+shows how far every marketplace is migrated (`changesets`, `changelog_version`, `status`, `error`).
 
 **After pulling a new service** (e.g. `finance-service` and `accounting-service`):
 
@@ -171,7 +174,7 @@ than one gateway instance, signing-key rotation, a message broker) are listed in
 | A service restarts in a loop; its log says `remaining connection slots are reserved` | PostgreSQL ran out of connections. The compose file sets `max_connections=200`; if you changed it or added services, raise it (`dc up -d postgres` after editing). |
 | `Missing required ... ` or a placeholder error at start-up | A variable from `.env` is missing: rerun `scripts/generate-dev-secrets.sh`, then `dc up -d`. |
 | `database "mvm_<x>" does not exist` | A new service on an old volume: run the database init script (section 3). |
-| Flyway fails on start-up after a big pull | Your local volume predates a layout change: `dc down -v` and start again (wipes local data). |
+| Liquibase fails on start-up after a big pull (e.g. the Flyway → Liquibase switch) | Your local volume predates a layout change: `dc down -v` and start again (wipes local data). |
 | `release version 25 not supported` / class version errors | Maven is using an older JDK: set `JAVA_HOME` to JDK 25. |
 | Tests fail with `Could not find a valid Docker environment` | Start Docker; the tests use Testcontainers. |
 | No email arrives | Look in Mailpit (`http://localhost:8025`); check `dc logs communication-service`. |

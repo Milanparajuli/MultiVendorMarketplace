@@ -135,7 +135,8 @@ public class SharedPersistenceAutoConfiguration {
     /**
      * Database per marketplace ({@code mvm.tenancy.schema-per-tenant=true}): the data source connects to the current
      * marketplace's own database, in this service's schema there ({@link com.multivendor.marketplace.shared.persistence.tenant.TenantDatabases});
-     * the schema is created when the marketplace is announced and migrated at every start.
+     * the schema is created when the marketplace is announced, and kept at this version by
+     * {@link com.multivendor.marketplace.shared.persistence.tenant.MarketplaceMigrations} and on first use.
      * {@code mvm.tenancy.pool-size}: most connections one instance keeps to one marketplace's database (default 3).
      */
     @Configuration(proxyBeanMethods = false)
@@ -167,10 +168,31 @@ public class SharedPersistenceAutoConfiguration {
             if (!(dataSource instanceof com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource routed)) {
                 throw new IllegalStateException("The data source is not routed by marketplace");
             }
-            return new com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas(routed.databases(), clock);
+            com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas =
+                    new com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas(routed.databases(), clock);
+            routed.beforeUse(schemas::ensureCurrent);
+            return schemas;
         }
 
-        /** Runs after Flyway has created the platform tables, before the service takes traffic. */
+        /**
+         * Brings the marketplaces this service holds to its schema version in the background ({@code mvm.migrations.*}:
+         * {@code every} PT15M, 0 turns it off; {@code delay} PT5S after start-up; {@code batch} 20; {@code parallel} 2).
+         */
+        @Bean
+        com.multivendor.marketplace.shared.persistence.tenant.MarketplaceMigrations marketplaceMigrations(
+                com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas,
+                @Value("${mvm.migrations.every:PT15M}") java.time.Duration every,
+                @Value("${mvm.migrations.delay:PT5S}") java.time.Duration delay,
+                @Value("${mvm.migrations.batch:20}") int batch,
+                @Value("${mvm.migrations.parallel:2}") int parallel) {
+            return new com.multivendor.marketplace.shared.persistence.tenant.MarketplaceMigrations(schemas, every, delay, batch, parallel);
+        }
+
+        /**
+         * Runs after Liquibase has created the platform tables, before the service takes traffic: only the super-admin's
+         * schema (one, small). Marketplaces are migrated by {@link com.multivendor.marketplace.shared.persistence.tenant.MarketplaceMigrations}
+         * and on first use, so start-up time does not grow with their number.
+         */
         @Bean
         org.springframework.beans.factory.SmartInitializingSingleton tenantSchemaMigrations(
                 com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas,
@@ -179,7 +201,6 @@ public class SharedPersistenceAutoConfiguration {
                 if (properties.allowPlatform()) {
                     schemas.prepare(com.multivendor.marketplace.shared.kernel.tenant.TenantContext.PLATFORM);
                 }
-                schemas.migrateAll();
             };
         }
 

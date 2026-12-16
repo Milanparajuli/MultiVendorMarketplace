@@ -27,6 +27,8 @@ public class TenantSchemaDataSource extends DelegatingDataSource implements Auto
     private static final java.util.Set<TenantSchemaDataSource> INSTANCES = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private final TenantDatabases databases;
+    /** Run before a marketplace's connection is handed out (brings its schema to this version); none until set. */
+    private volatile java.util.function.Consumer<String> beforeUse;
 
     public TenantSchemaDataSource(TenantDatabases databases) {
         super(databases.base());
@@ -36,6 +38,11 @@ public class TenantSchemaDataSource extends DelegatingDataSource implements Auto
 
     public TenantDatabases databases() {
         return databases;
+    }
+
+    /** Installs the check run before a marketplace's connection is used ({@link TenantSchemas#ensureCurrent}). */
+    public void beforeUse(java.util.function.Consumer<String> check) {
+        this.beforeUse = check;
     }
 
     /**
@@ -78,6 +85,10 @@ public class TenantSchemaDataSource extends DelegatingDataSource implements Auto
         java.util.Set<String> visit = VISITING.get();
         if (visit != null) {
             visit.add(tenant);
+        }
+        java.util.function.Consumer<String> check = beforeUse;
+        if (check != null) {
+            check.accept(tenant);
         }
         return guard(route(databases.pool(tenant).getConnection(), databases.schema()), tenant);
     }

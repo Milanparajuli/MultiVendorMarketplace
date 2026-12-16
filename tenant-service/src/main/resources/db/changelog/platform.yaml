@@ -1,0 +1,11 @@
+# tenant-service's own database (schema public): run by Spring Boot at start-up (spring.liquibase.change-log).
+# Add a new file at the end and list it here; never edit or reorder one that has run (checksums are verified).
+databaseChangeLog:
+  - include:
+      file: db/changelog/platform/001-tenant-schema.sql
+  - include:
+      file: db/changelog/platform/002-starter-plans.sql
+  - include:
+      file: db/changelog/platform/003-settings.sql
+  - include:
+      file: db/changelog/platform/004-growth-features.sql

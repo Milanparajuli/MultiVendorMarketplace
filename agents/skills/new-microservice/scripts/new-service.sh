@@ -34,7 +34,7 @@ JAVA="$DIR/src/main/java/com/multivendor/marketplace/$PKG"
 TEST="$DIR/src/test/java/com/multivendor/marketplace/$PKG"
 RES="$DIR/src/main/resources"
 
-mkdir -p "$JAVA/config" "$JAVA/web/dto" "$JAVA/query" "$RES/db/migration/platform" "$RES/db/migration/tenant" "$RES/mapper" "$TEST" "$DIR/src/test/resources"
+mkdir -p "$JAVA/config" "$JAVA/web/dto" "$JAVA/query" "$RES/db/changelog/platform" "$RES/db/changelog/tenant" "$RES/mapper" "$TEST" "$DIR/src/test/resources"
 cp -r "$TEMPLATE/.mvn" "$TEMPLATE/mvnw" "$TEMPLATE/mvnw.cmd" "$TEMPLATE/.gitignore" "$TEMPLATE/.gitattributes" "$DIR/"
 sed "s/device-service/$SVC/g" "$TEMPLATE/Dockerfile" > "$DIR/Dockerfile"
 sed -e "s#<artifactId>device-service</artifactId>#<artifactId>$SVC</artifactId>#" \
@@ -146,13 +146,16 @@ public class ApiDocsConfig {
 EOF
 
 # ---- Schema -----------------------------------------------------------------------------------------
-# Database per marketplace: db/migration/platform runs once at start-up in "public" of the service's own database
-# (platform tables only); db/migration/tenant runs in the service's schema inside every marketplace's own database
-# mvm_t_<uuid> (shared-persistence TenantSchemas), when the
-# marketplace is created and at every start-up. Domain tables go in the tenant migrations, never in public.
-cat > "$RES/db/migration/platform/V1__platform.sql" <<'EOF'
+# Database per marketplace, Liquibase formatted SQL: db/changelog/platform.yaml runs once at start-up in "public" of
+# the service's own database (platform tables only); db/changelog/tenant.yaml runs in the service's schema inside
+# every marketplace's own database mvm_t_<uuid> (shared-persistence SchemaMigrator) when the marketplace is created,
+# and in the background or on first use after an upgrade. Domain tables go in the tenant changelog, never in public.
+cat > "$RES/db/changelog/platform/001-platform.sql" <<'EOF'
+--liquibase formatted sql
+
+--changeset mvm:__SHORT__-platform-001 splitStatements:false
 -- __SVC__: tables shared by all marketplaces, in the public schema (do not change; add domain tables to
--- db/migration/tenant instead).
+-- db/changelog/tenant instead).
 
 -- Transactional outbox (shared-persistence OutboxPublisher/OutboxRelay): events this service publishes, with the
 -- marketplace each belongs to.
@@ -197,9 +200,12 @@ create table tenant_schemas (
     migrated_at timestamptz not null
 );
 EOF
-sed -i "s/__SVC__/$SVC/" "$RES/db/migration/platform/V1__platform.sql"
+sed -i -e "s/__SVC__/$SVC/" -e "s/__SHORT__/${SVC%-service}/" "$RES/db/changelog/platform/001-platform.sql"
 
-cat > "$RES/db/migration/tenant/V1__${PKG}_service.sql" <<'EOF'
+cat > "$RES/db/changelog/tenant/001-${PKG}-service.sql" <<'EOF'
+--liquibase formatted sql
+
+--changeset mvm:__SHORT__-tenant-001 splitStatements:false
 -- __SVC__: one marketplace's data. Runs inside that marketplace's schema; add the domain tables above the
 -- platform tables. Name extension objects with "public." (e.g. public.gin_trgm_ops): extensions live in public.
 -- Conventions: uuid primary keys (UUIDv7, assigned by the application), timestamptz everywhere,
@@ -243,7 +249,21 @@ create table quota_usage (
     primary key (quota, period)
 );
 EOF
-sed -i "s/__SVC__/$SVC/" "$RES/db/migration/tenant/V1__${PKG}_service.sql"
+sed -i -e "s/__SVC__/$SVC/" -e "s/__SHORT__/${SVC%-service}/" "$RES/db/changelog/tenant/001-${PKG}-service.sql"
+
+# Master changelogs: list every file in order; add new ones at the end, never edit one that has run.
+cat > "$RES/db/changelog/platform.yaml" <<EOF
+databaseChangeLog:
+  - include:
+      file: db/changelog/platform/001-platform.sql
+  - include:
+      file: db/changelog/shared/platform.yaml
+EOF
+cat > "$RES/db/changelog/tenant.yaml" <<EOF
+databaseChangeLog:
+  - include:
+      file: db/changelog/tenant/001-${PKG}-service.sql
+EOF
 
 cat > "$RES/mapper/${CLS}QueryMapper.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -297,11 +317,11 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
-  flyway:
+  liquibase:
     enabled: true
-    # Start-up migrates the shared tables only; each marketplace's schema is migrated by TenantSchemas.
-    locations: classpath:db/migration/platform
-    schemas: public
+    # Start-up migrates this service's own database only; each marketplace's schema is migrated by
+    # shared-persistence (TenantSchemas, MarketplaceMigrations).
+    change-log: classpath:db/changelog/platform.yaml
     default-schema: public
 
 mybatis:

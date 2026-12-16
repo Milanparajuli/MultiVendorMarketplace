@@ -29,8 +29,10 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
-  flyway:
+  liquibase:
     enabled: true
+    change-log: classpath:db/changelog/platform.yaml
+    default-schema: public
 
 mybatis:
   mapper-locations: classpath:mapper/*.xml

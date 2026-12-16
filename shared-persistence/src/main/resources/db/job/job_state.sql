@@ -1,4 +1,4 @@
--- Copy into a service's platform migrations when it adds its first TenantJob (shared-persistence JobExecutor).
+-- Copy into a service's platform changelog (db/changelog/platform/, with a --changeset header) when it adds its first TenantJob (shared-persistence JobExecutor).
 -- One row per marketplace and job: the run lease, the last outcome, the pause set by the super-admin, and when
 -- scheduler-service will ask next (the fallback runs the job only once that has passed).
 create table job_state (

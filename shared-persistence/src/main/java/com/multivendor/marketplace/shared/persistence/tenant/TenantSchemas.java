@@ -1,23 +1,29 @@
 package com.multivendor.marketplace.shared.persistence.tenant;
 
 import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
-import org.flywaydb.core.Flyway;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-import javax.sql.DataSource;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
  * The marketplaces this service holds data for ({@code public.tenant_schemas} in the service's own database), and
  * their schemas. A marketplace's data lives in its own database ({@link TenantDatabases}), in this service's schema
- * there, created and migrated with the service's {@code db/migration/tenant} scripts plus the shared tables every
- * service keeps per marketplace ({@code db/shared/tenant}: outbox, inbox, job state), when tenant-service announces
- * the marketplace; and migrated again at every start, so a new version reaches every marketplace.
+ * there, created and migrated ({@link SchemaMigrator}: the service's {@code db/changelog/tenant.yaml} plus the shared
+ * tables every service keeps per marketplace, outbox, inbox and job state) when tenant-service announces the
+ * marketplace. A new version of the service reaches the marketplaces it holds in the background
+ * ({@link MarketplaceMigrations}), or on a marketplace's first use if that comes first ({@link #ensureCurrent}); the
+ * service starts without waiting for them. Each marketplace's row records how far it is migrated, or why it failed.
  *
  * <p>The marketplace's database is created by tenant-service at onboarding. Only a service whose login is a
  * superuser (tests, single-user setups) creates a missing one itself.
@@ -25,66 +31,174 @@ import java.util.function.Consumer;
 public class TenantSchemas {
 
     private static final Logger log = LoggerFactory.getLogger(TenantSchemas.class);
-    public static final String TENANT_LOCATION = "classpath:db/migration/tenant";
-    public static final String SHARED_TENANT_LOCATION = "classpath:db/shared/tenant";
-    static final String SHARED_HISTORY = "flyway_shared_history";
+    /** How long a request or an event waits for another instance migrating the same marketplace. */
+    static final Duration LOCK_WAIT = Duration.ofSeconds(60);
+    /** How long a marketplace this service does not hold is not looked up again on use. */
+    private static final Duration NOT_HELD_RECHECK = Duration.ofSeconds(30);
+    private static final Duration MAX_BACKOFF = Duration.ofHours(1);
 
     private final TenantDatabases databases;
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final SchemaMigrator marketplaceMigrator;
+    private final SchemaMigrator platformMigrator;
+    /** Marketplaces known to be migrated to this version: no lookup on their next use. */
+    private final Set<String> current = ConcurrentHashMap.newKeySet();
+    private final Map<String, Instant> notHeld = new ConcurrentHashMap<>();
 
     public TenantSchemas(TenantDatabases databases, Clock clock) {
         this.databases = databases;
         this.jdbc = JdbcClient.create(databases.base());
         this.clock = clock;
+        this.marketplaceMigrator = new SchemaMigrator(List.of(SchemaMigrator.TENANT_CHANGELOG, SchemaMigrator.SHARED_TENANT_CHANGELOG));
+        // The super-admin's schema has the service's tables only; its events go through the platform tables.
+        this.platformMigrator = new SchemaMigrator(List.of(SchemaMigrator.TENANT_CHANGELOG));
     }
 
     public TenantDatabases databases() {
         return databases;
     }
 
-    /** Creates (if needed) and migrates the marketplace's schema, then records it. Safe to repeat. */
+    /**
+     * Creates (if needed) and migrates the marketplace's schema, then records it. Safe to repeat. Waits for another
+     * instance migrating it; throws if the migration fails (the row, if any, records why).
+     */
     public void prepare(String tenantKey) {
         String key = TenantContext.normalize(tenantKey);
-        String where;
-        if (TenantContext.PLATFORM.equals(key)) {
-            jdbc.sql("create schema if not exists \"" + TenantContext.PLATFORM + "\"").update();
-            migrate(databases.base(), TenantContext.PLATFORM, false);
-            where = TenantContext.PLATFORM;
-        } else {
-            if (!databases.exists(key)) {
-                if (!databases.mayCreate()) {
-                    throw new IllegalStateException("Marketplace " + key + " has no database yet; tenant-service creates it");
-                }
-                TenantDatabases.create(databases.base(), key, List.of());
+        if (!TenantContext.PLATFORM.equals(key) && !databases.exists(key)) {
+            if (!databases.mayCreate()) {
+                throw new IllegalStateException("Marketplace " + key + " has no database yet; tenant-service creates it");
             }
-            migrate(databases.direct(key), databases.schema(), true);
-            where = TenantDatabases.databaseOf(key);
+            TenantDatabases.create(databases.base(), key, List.of());
         }
-        // schema_name: where the marketplace's data is (its database; "platform" for the super-admin's schema).
-        jdbc.sql("""
-                        insert into public.tenant_schemas (tenant_key, schema_name, migrated_at)
-                        values (:key, :where, :now)
-                        on conflict (tenant_key) do update set schema_name = excluded.schema_name, migrated_at = excluded.migrated_at
-                        """)
-                .param("key", key).param("where", where).param("now", Timestamp.from(clock.instant()))
-                .update();
+        migrate(key, LOCK_WAIT);
     }
 
     /**
-     * Migrates every known marketplace; run at start-up. A marketplace whose database is missing (not moved yet,
-     * see scripts/move-tenants-to-own-databases.sh) is reported and skipped, so the others still start.
+     * Before a marketplace's connection is used: makes sure its schema is at this version, migrating it now if the
+     * background roll-out has not reached it yet. A marketplace this service does not hold is left alone (it is set
+     * up by its event or {@link TenantCatchUp}).
+     *
+     * @throws MarketplaceUpgradingException if it cannot be migrated now (503 for this marketplace only)
      */
-    public void migrateAll() {
-        for (String key : tenants()) {
-            if (TenantContext.PLATFORM.equals(key)) {
-                migrate(databases.base(), TenantContext.PLATFORM, false);
-            } else if (databases.exists(key)) {
-                migrate(databases.direct(key), databases.schema(), true);
-            } else {
-                log.error("Marketplace {} has no database {}; its requests will fail until it is created", key, TenantDatabases.databaseOf(key));
-            }
+    public void ensureCurrent(String tenantKey) {
+        if (current.contains(tenantKey)) {
+            return;
         }
+        Instant now = clock.instant();
+        Instant recheck = notHeld.get(tenantKey);
+        if (recheck != null && recheck.isAfter(now)) {
+            return;
+        }
+        Optional<Integer> changeSets = jdbc.sql("select changesets from public.tenant_schemas where tenant_key = :key")
+                .param("key", tenantKey).query(Integer.class).optional();
+        if (changeSets.isEmpty()) {
+            notHeld.put(tenantKey, now.plus(NOT_HELD_RECHECK));
+            return;
+        }
+        if (changeSets.get() >= expected(tenantKey)) {
+            current.add(tenantKey);
+            return;
+        }
+        try {
+            migrate(tenantKey, LOCK_WAIT);
+        } catch (RuntimeException ex) {
+            throw new MarketplaceUpgradingException(tenantKey, ex);
+        }
+    }
+
+    /**
+     * Marketplaces held here whose schema is behind this version and due for an attempt (failed ones back off), oldest
+     * first. For the background roll-out.
+     */
+    public List<String> behind(int limit) {
+        return jdbc.sql("""
+                        select tenant_key from public.tenant_schemas
+                        where tenant_key <> :platform and changesets < :expected
+                          and (next_attempt_at is null or next_attempt_at <= :now)
+                        order by migrated_at limit :limit
+                        """)
+                .param("platform", TenantContext.PLATFORM).param("expected", marketplaceMigrator.expectedChangeSets())
+                .param("now", Timestamp.from(clock.instant())).param("limit", limit)
+                .query(String.class).list();
+    }
+
+    /**
+     * Migrates a held marketplace unless another instance is doing it right now.
+     *
+     * @return false when another instance holds it or its database is missing; a failure is recorded, not thrown
+     */
+    public boolean migrateIfFree(String tenantKey) {
+        try {
+            return migrate(tenantKey, null);
+        } catch (RuntimeException ex) {
+            log.warn("Marketplace {}: migration failed; retrying later", tenantKey, ex);
+            return false;
+        }
+    }
+
+    private int expected(String key) {
+        return (TenantContext.PLATFORM.equals(key) ? platformMigrator : marketplaceMigrator).expectedChangeSets();
+    }
+
+    /** @param wait null: skip if another instance is migrating it */
+    private boolean migrate(String key, Duration wait) {
+        boolean platform = TenantContext.PLATFORM.equals(key);
+        if (!platform && !databases.exists(key)) {
+            String why = "No database " + TenantDatabases.databaseOf(key) + " (tenant-service creates it)";
+            recordFailure(key, why);
+            if (wait == null) {
+                log.error("Marketplace {}: {}; its requests fail until it exists", key, why);
+                return false;
+            }
+            throw new IllegalStateException(why);
+        }
+        Optional<SchemaMigrator.Outcome> outcome;
+        try {
+            outcome = platform
+                    ? platformMigrator.migrate(databases.base(), TenantContext.PLATFORM, wait)
+                    : marketplaceMigrator.migrate(databases.direct(key), databases.schema(), wait);
+        } catch (RuntimeException ex) {
+            recordFailure(key, ex.getMessage());
+            throw ex;
+        }
+        if (outcome.isEmpty()) {
+            return false;
+        }
+        // schema_name: where the marketplace's data is (its database; "platform" for the super-admin's schema).
+        jdbc.sql("""
+                        insert into public.tenant_schemas (tenant_key, schema_name, migrated_at, changesets, changelog_version, status, error, attempts, next_attempt_at)
+                        values (:key, :where, :now, :changesets, :version, 'READY', null, 0, null)
+                        on conflict (tenant_key) do update set schema_name = excluded.schema_name, migrated_at = excluded.migrated_at,
+                            changesets = excluded.changesets, changelog_version = excluded.changelog_version, status = 'READY',
+                            error = null, attempts = 0, next_attempt_at = null
+                        """)
+                .param("key", key).param("where", platform ? TenantContext.PLATFORM : TenantDatabases.databaseOf(key))
+                .param("now", Timestamp.from(clock.instant()))
+                .param("changesets", outcome.get().changeSets()).param("version", outcome.get().lastChangeSet())
+                .update();
+        notHeld.remove(key);
+        current.add(key);
+        return true;
+    }
+
+    /** Only a marketplace already held gets a row: one being set up stays unknown, so its event or catch-up retries it. */
+    private void recordFailure(String key, String why) {
+        String error = why == null ? "unknown error" : why.length() > 2000 ? why.substring(0, 2000) : why;
+        Integer attempts = jdbc.sql("select attempts from public.tenant_schemas where tenant_key = :key")
+                .param("key", key).query(Integer.class).optional().orElse(null);
+        if (attempts == null) {
+            return;
+        }
+        long minutes = Math.min(MAX_BACKOFF.toMinutes(), 1L << Math.min(attempts, 10));
+        jdbc.sql("""
+                        update public.tenant_schemas set status = 'FAILED', error = :error, attempts = attempts + 1, next_attempt_at = :next
+                        where tenant_key = :key
+                        """)
+                .param("key", key).param("error", error)
+                .param("next", Timestamp.from(clock.instant().plus(Duration.ofMinutes(minutes))))
+                .update();
+        current.remove(key);
     }
 
     public List<String> tenants() {
@@ -112,29 +226,6 @@ public class TenantSchemas {
             } catch (RuntimeException ex) {
                 log.warn("Job failed for tenant {}; continuing with the others", key, ex);
             }
-        }
-    }
-
-    private static void migrate(DataSource dataSource, String schema, boolean withSharedTables) {
-        Flyway.configure()
-                .dataSource(dataSource)
-                .schemas(schema)
-                .defaultSchema(schema)
-                .createSchemas(true)
-                .locations(TENANT_LOCATION)
-                .load()
-                .migrate();
-        if (withSharedTables) {
-            Flyway.configure()
-                    .dataSource(dataSource)
-                    .schemas(schema)
-                    .defaultSchema(schema)
-                    .table(SHARED_HISTORY)
-                    .baselineOnMigrate(true)
-                    .baselineVersion("0")
-                    .locations(SHARED_TENANT_LOCATION)
-                    .load()
-                    .migrate();
         }
     }
 }

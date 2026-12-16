@@ -11,6 +11,7 @@ public enum TenantErrorCode implements ErrorCode {
     TENANT_SUSPENDED(HttpStatus.FORBIDDEN, "This marketplace is currently unavailable."),
     TENANT_READ_ONLY(HttpStatus.FORBIDDEN, "This marketplace is read-only until its subscription is renewed."),
     TENANT_NOT_READY(HttpStatus.CONFLICT, "This marketplace is still being set up. Please try again shortly."),
+    MARKETPLACE_UPGRADING(HttpStatus.SERVICE_UNAVAILABLE, "This marketplace is being updated. Please try again in a few minutes."),
     FEATURE_NOT_IN_PLAN(HttpStatus.FORBIDDEN, "This feature is not included in this marketplace's plan."),
     QUOTA_EXCEEDED(HttpStatus.UNPROCESSABLE_CONTENT, "The plan's limit for this has been reached.");
 

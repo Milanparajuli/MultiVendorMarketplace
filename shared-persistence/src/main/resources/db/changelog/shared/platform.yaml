@@ -1,0 +1,5 @@
+# Platform tables shared-persistence adds to every service that holds marketplaces. Included at the end of the
+# service's db/changelog/platform.yaml (after its tenant_schemas table exists).
+databaseChangeLog:
+  - include:
+      file: db/changelog/shared/platform/001-tenant-schemas-migration-state.sql

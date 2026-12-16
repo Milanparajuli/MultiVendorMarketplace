@@ -1,0 +1,5 @@
+# Tables every service keeps in each marketplace schema (outbox, inbox, job state). Run by SchemaMigrator after the
+# service's own db/changelog/tenant.yaml. Add a file and list it here; never edit one that has run.
+databaseChangeLog:
+  - include:
+      file: db/changelog/shared/tenant/001-outbox-inbox-jobs.sql

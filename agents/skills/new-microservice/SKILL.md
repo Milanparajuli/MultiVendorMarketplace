@@ -29,8 +29,8 @@ not with clean-up later. Make the smallest correct change.
    agents/skills/new-microservice/scripts/new-service.sh <name> <port> "<one-line description>"
    ```
    It creates `<name>-service` with the pom, Dockerfile, profiles, security, an empty error-code enum,
-   Swagger configuration, schema-per-marketplace migrations (`db/migration/platform`: outbox, inbox and
-   tenant_schemas in `public`; `db/migration/tenant`: audit and quota tables in each marketplace's schema),
+   Swagger configuration, schema-per-marketplace Liquibase changelogs (`db/changelog/platform`: outbox, inbox and
+   tenant_schemas in `public`; `db/changelog/tenant`: audit and quota tables in each marketplace's schema),
    tenancy settings, a MyBatis mapper, and passing tests (including the new-marketplace provisioning check). It refuses to overwrite anything. Never copy a service by hand instead.
 3. **Write the domain** following `reference/conventions.md`: the schema in the **tenant** V1 migration, JPA
    entities for writes, MyBatis for reads, services, DTOs, controllers with Javadoc, events, error codes.
@@ -94,8 +94,10 @@ not with clean-up later. Make the smallest correct change.
   Add the new service's login to tenant-service's `mvm.tenant.database-logins`. Domain tables never go in
   `public`. Background jobs loop with `TenantSchemas.forEachTenant`. A token is valid only in its own
   marketplace (`tid` claim); the gateway sets `X-Tenant-Id`, never the client.
-- The schema is owned by Flyway (`ddl-auto: none`; the tests run the migrations). Never edit a migration
-  that has been applied anywhere; add `V<n+1>__...sql`. Enforce invariants with constraints (check, unique,
+- The schema is owned by Liquibase (formatted SQL, `ddl-auto: none`; the tests run the changelogs). Never edit
+  a changeset that has run anywhere (checksums are verified): add `<nnn+1>-<name>.sql` with a
+  `--changeset mvm:<svc>-<platform|tenant>-<nnn> splitStatements:false` header and list it at the end of
+  `db/changelog/platform.yaml` or `tenant.yaml`. Make changes expand/contract so old and new instances can run together. Enforce invariants with constraints (check, unique,
   foreign keys within the service, `reserved <= physical`-style checks). Money is `numeric(12,2)` and
   `BigDecimal`, never floating point.
 - Never call another service inside a database transaction. Use `TransactionTemplate` after the remote

@@ -36,7 +36,7 @@ would also cross isolation boundaries. Vendors stay a row-level concept inside a
 |---|---|---|
 | Connections | One pool per service | One pool per tenant per service: 8 services × N tenants |
 | Isolation | Strong. A missing tenant context means no schema, so the query fails. | Strongest |
-| Migrations | Flyway per schema, run at startup and at provisioning | Same, but across N databases |
+| Migrations | Liquibase per schema, run at provisioning, then in the background or on first use (see target-architecture.md §6) | Same, but across N databases |
 | Backups and restores per tenant | `pg_dump -n tenant_x` | Native |
 | Practical size | Thousands of tenants per cluster | Tens to hundreds |
 
@@ -65,7 +65,7 @@ get its own database by changing that entry, without code changes.
    30 s; sweeps, purges and job runs close their connections when done.
 6. **Provisioning.** tenant-service creates the marketplace's database (CREATEDB is its login's only extra
    right) and grants each service's login CONNECT and CREATE on it, then publishes `tenant.created`. Each
-   service creates its schema there, runs its Flyway migrations, then reports ready. A tenant goes ACTIVE only
+   service creates its schema there, runs its Liquibase changelog, then reports ready. A tenant goes ACTIVE only
    when every service is ready.
    A connection remembers the marketplace it was opened for; SQL on it while another marketplace is current
    (code that switched marketplace inside a transaction) is refused rather than run in the wrong database.
@@ -318,7 +318,7 @@ one place.
 ## 8. Order of work
 
 1. Tenancy support in the shared libraries (then `platform-commons`, now shared-kernel and shared-persistence):
-   - tenant context, DataSource wrapper, per-tenant Flyway;
+   - tenant context, DataSource wrapper, per-tenant Liquibase (SchemaMigrator);
    - tenant-aware outbox, inbox and schedulers;
    - token `tid` check, entitlement cache and `@RequiresFeature`, the usage counters;
    - an idempotency-key module.

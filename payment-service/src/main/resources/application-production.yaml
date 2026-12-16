@@ -1,7 +1,8 @@
 # Production. Every URL and secret must be supplied by the environment; nothing here has a default.
 spring:
-  flyway:
-    clean-disabled: true
+  liquibase:
+    # Never drop anything before migrating.
+    drop-first: false
   datasource:
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:20}

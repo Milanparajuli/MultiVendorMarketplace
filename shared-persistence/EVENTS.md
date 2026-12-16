@@ -1,4 +1,5 @@
-Services that receive events need this table (copy into a Flyway migration of the service):
+Services that receive events need this table (already created in every marketplace schema by
+`db/changelog/shared/tenant.yaml`; copy into a service's platform changelog only for platform-level events):
 
 ```sql
 create table inbox_events (

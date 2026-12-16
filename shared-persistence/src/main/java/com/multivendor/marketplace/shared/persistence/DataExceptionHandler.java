@@ -53,8 +53,16 @@ public class DataExceptionHandler {
     }
 
     /** No connection could be obtained in time (pool exhausted or database down). */
-    @ExceptionHandler({TransientDataAccessResourceException.class, CannotCreateTransactionException.class})
+    @ExceptionHandler({TransientDataAccessResourceException.class, CannotCreateTransactionException.class,
+            org.springframework.jdbc.CannotGetJdbcConnectionException.class})
     public ResponseEntity<ApiResponse<Void>> handleTransient(Exception ex) {
+        // A connection refused for a reason of its own (a marketplace being upgraded) keeps its code.
+        for (Throwable t = ex.getCause(); t != null && t != t.getCause(); t = t.getCause()) {
+            if (t instanceof com.multivendor.marketplace.shared.kernel.error.BusinessException business) {
+                log.warn("Database refused: {}", business.getMessage());
+                return ErrorResponses.of(business.getErrorCode());
+            }
+        }
         log.error("Database unavailable", ex);
         return ErrorResponses.of(CommonErrorCode.SERVICE_UNAVAILABLE);
     }

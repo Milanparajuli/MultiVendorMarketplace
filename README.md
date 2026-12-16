@@ -357,7 +357,7 @@ Error codes are UPPER_SNAKE_CASE and stable. Services never define their own 5xx
 
 * **Writes: JPA.** Short transactions on one aggregate; `@Version` optimistic locking on every entity, so
   concurrent edits fail with `CONCURRENT_MODIFICATION` instead of overwriting each other. Schema is owned by
-  Flyway migrations; Hibernate only validates it.
+  Liquibase changelogs (`db/changelog/`); Hibernate does not touch it.
 * **Reads at scale: MyBatis.** Listings, search and reports are hand-written SQL in `resources/mapper/*.xml`,
   returning flat records. Sort columns are chosen with a fixed `<choose>`, never spliced; `LIKE` input is
   escaped (`SqlLike`); substring search uses `pg_trgm` GIN indexes. Statement timeout 10 s.

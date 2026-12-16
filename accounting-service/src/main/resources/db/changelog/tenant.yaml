@@ -1,0 +1,10 @@
+# accounting-service's schema in each marketplace's database, run by shared-persistence SchemaMigrator (followed by
+# db/changelog/shared/tenant.yaml). Also the super-admin's schema, without the shared tables.
+# Add a new file at the end and list it here; never edit or reorder one that has run (checksums are verified).
+databaseChangeLog:
+  - include:
+      file: db/changelog/tenant/001-accounting-service.sql
+  - include:
+      file: db/changelog/tenant/002-nepal-vouchers-and-office-expenses.sql
+  - include:
+      file: db/changelog/tenant/003-advertising-income.sql

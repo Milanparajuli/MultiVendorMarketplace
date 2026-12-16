@@ -1,0 +1,22 @@
+# order-service's schema in each marketplace's database, run by shared-persistence SchemaMigrator (followed by
+# db/changelog/shared/tenant.yaml). Also the super-admin's schema, without the shared tables.
+# Add a new file at the end and list it here; never edit or reorder one that has run (checksums are verified).
+databaseChangeLog:
+  - include:
+      file: db/changelog/tenant/001-order-service.sql
+  - include:
+      file: db/changelog/tenant/002-payment-verification.sql
+  - include:
+      file: db/changelog/tenant/003-returns.sql
+  - include:
+      file: db/changelog/tenant/004-fiscal-year-order-numbers.sql
+  - include:
+      file: db/changelog/tenant/005-reports-and-risk.sql
+  - include:
+      file: db/changelog/tenant/006-cart-reminders.sql
+  - include:
+      file: db/changelog/tenant/007-delivery-by-distance.sql
+  - include:
+      file: db/changelog/tenant/008-first-order-and-automatic-offers.sql
+  - include:
+      file: db/changelog/tenant/009-soft-delete-and-account-closure.sql

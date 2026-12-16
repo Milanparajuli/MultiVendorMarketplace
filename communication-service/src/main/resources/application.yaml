@@ -41,11 +41,11 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
-  flyway:
+  liquibase:
     enabled: true
-    # Start-up migrates the shared tables only; each marketplace's schema is migrated by TenantSchemas.
-    locations: classpath:db/migration/platform
-    schemas: public
+    # Start-up migrates this service's own database only; each marketplace's schema is migrated by
+    # shared-persistence (TenantSchemas, MarketplaceMigrations).
+    change-log: classpath:db/changelog/platform.yaml
     default-schema: public
 
 mybatis:
