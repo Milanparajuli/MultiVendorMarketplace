@@ -8,5 +8,3 @@ secrets/
 /uploads/*
 !/uploads/.gitkeep
 
-# Written by scripts/generate-dev-secrets.sh and scripts/start-windows.ps1
-infra/pgadmin/servers.json

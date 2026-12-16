@@ -258,11 +258,17 @@ services:
       PGADMIN_CONFIG_SERVER_MODE: "False"
       PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
-    # Writes the password file the registered server points at, then starts pgAdmin as usual.
+      PGADMIN_SERVER_JSON_FILE: /var/lib/pgadmin/servers.json
+    # Writes the registered server and its password file inside the container, then starts pgAdmin as usual. No file
+    # from the host is mounted, so it works wherever the repository is (pgAdmin reads servers.json on its first start).
     entrypoint:
       - /bin/sh
       - -c
       - |
+        cat > /var/lib/pgadmin/servers.json <<'JSON'
+        {"Servers": {"1": {"Name": "mvm (local)", "Group": "Servers", "Host": "postgres", "Port": 5432,
+          "MaintenanceDB": "postgres", "Username": "postgres", "PassFile": "/var/lib/pgadmin/pgpass", "SSLMode": "prefer"}}}
+        JSON
         printf 'postgres:5432:*:postgres:%s\n' "$$POSTGRES_PASSWORD" > /var/lib/pgadmin/pgpass
         chmod 600 /var/lib/pgadmin/pgpass
         exec /entrypoint.sh
@@ -270,7 +276,6 @@ services:
       - "127.0.0.1:5050:80"
     volumes:
       - mvm-pgadmin:/var/lib/pgadmin
-      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
 
   # Emails, Firebase push and in-app notifications, and one-time codes (password reset, email verification).
   communication-service:

@@ -20,31 +20,6 @@ if [[ ! -e secrets/jwt-signing.pem ]]; then
   echo "Created secrets/jwt-signing.pem"
 fi
 
-# pgAdmin's registered server (mounted by infra/docker-compose.yml). If Compose ever started without it, Docker
-# created a folder with this name: replace it with the file.
-pgadmin_servers=infra/pgadmin/servers.json
-if [[ -d $pgadmin_servers ]]; then rm -rf "$pgadmin_servers"; fi
-if [[ ! -f $pgadmin_servers ]]; then
-  mkdir -p infra/pgadmin
-  cat > "$pgadmin_servers" <<'JSON'
-{
-  "Servers": {
-    "1": {
-      "Name": "mvm (local)",
-      "Group": "Servers",
-      "Host": "postgres",
-      "Port": 5432,
-      "MaintenanceDB": "postgres",
-      "Username": "postgres",
-      "PassFile": "/var/lib/pgadmin/pgpass",
-      "SSLMode": "prefer"
-    }
-  }
-}
-JSON
-  echo "Created $pgadmin_servers"
-fi
-
 umask 077
 touch .env
 # identity-service was renamed auth-service: keep the existing database password under its new name.
