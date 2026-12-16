@@ -50,6 +50,7 @@ services:
       TRANSFER_DB_PASSWORD: ${TRANSFER_DB_PASSWORD:?set in .env}
       FINANCE_DB_PASSWORD: ${FINANCE_DB_PASSWORD:?set in .env}
       ACCOUNTING_DB_PASSWORD: ${ACCOUNTING_DB_PASSWORD:?set in .env}
+      MVM_ADMIN_DB_PASSWORD: ${MVM_ADMIN_DB_PASSWORD:?set in .env}
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
@@ -234,6 +235,13 @@ services:
       TENANT_DB_URL: jdbc:postgresql://postgres:5432/mvm_platform
       TENANT_DB_PASSWORD: ${TENANT_DB_PASSWORD}
       TENANT_SERVICE_CLIENT_SECRET: ${TENANT_SERVICE_CLIENT_SECRET}
+      # The root database login: creates each marketplace's database (mvm_t_<slug>) and its own login.
+      MVM_ADMIN_DB_URL: jdbc:postgresql://postgres:5432/postgres
+      MVM_ADMIN_DB_PASSWORD: ${MVM_ADMIN_DB_PASSWORD:?set in .env}
+      # ML-KEM-1024 key pair sealing the marketplaces' database passwords; made on first start, kept in its own volume.
+      TENANT_KEM_KEY_FILE: /var/lib/mvm/keys/tenant-kem.key
+    volumes:
+      - mvm-tenant-keys:/var/lib/mvm/keys
 
   # Catches every email sent locally (nothing leaves the machine). Read them at http://localhost:8025.
   mailpit:
@@ -396,3 +404,4 @@ networks:
 volumes:
   mvm-pgdata:
   mvm-pgadmin:
+  mvm-tenant-keys:

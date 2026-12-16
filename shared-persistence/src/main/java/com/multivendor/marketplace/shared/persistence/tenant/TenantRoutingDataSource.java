@@ -10,7 +10,7 @@ import java.sql.Statement;
 /**
  * Hands out connections for the current marketplace only:
  * <ul>
- *   <li>a marketplace: a connection to <em>its own database</em> ({@code mvm_t_<id>}), with {@code search_path} set to
+ *   <li>a marketplace: a connection to <em>its own database</em> ({@code mvm_t_<slug>}), with {@code search_path} set to
  *       this service's schema there. Another marketplace's rows are in another database, out of reach;</li>
  *   <li>the platform super-admin: {@code mvm_platform}, the service's console schema ({@code auth_console}), then its
  *       platform schema, whose outbox carries the super-admin's events;</li>
@@ -90,7 +90,7 @@ public class TenantRoutingDataSource extends DelegatingDataSource implements Aut
         if (check != null) {
             check.accept(tenant);
         }
-        return guard(route(databases.pool(tenant).getConnection(), databases.schema()), tenant);
+        return guard(route(databases.connect(tenant), databases.schema()), tenant);
     }
 
     /**

@@ -32,6 +32,8 @@ public class InternalTenantController {
     private final TenantDirectory directory;
     private final TenantAdminService tenants;
     private final com.multivendor.marketplace.tenant.tenant.TenantRepository tenantsRepo;
+    private final com.multivendor.marketplace.tenant.database.MarketplaceDatabaseService databases;
+    private final com.multivendor.marketplace.tenant.config.TenancyAdminProperties properties;
 
     /** One marketplace in {@link #list}. */
     public record MarketplaceEntry(UUID tenantId, String slug, com.multivendor.marketplace.shared.kernel.tenant.TenantStatus status) {
@@ -64,6 +66,22 @@ public class InternalTenantController {
     }
 
     /** The calling service has prepared its data for the marketplace. A service can only report for itself. Scope tenant.provisioning. */
+    /**
+     * Where the marketplace's database is and its login, for a service that holds marketplace data. The password is
+     * sealed to the public key in the request (ML-KEM-1024), so only the caller can read it.
+     */
+    @PostMapping("/{tenantId}/database")
+    @PreAuthorize("hasAuthority('SCOPE_tenant.provisioning')")
+    public ApiResponse<com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient.DatabaseRoute> database(
+            @PathVariable UUID tenantId,
+            @org.springframework.web.bind.annotation.RequestBody com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient.DatabaseRouteRequest body,
+            Authentication caller) {
+        if (!properties.services().contains(caller.getName()) || body == null || body.publicKey() == null) {
+            throw new BusinessException(CommonErrorCode.FORBIDDEN);
+        }
+        return ApiResponse.ok(databases.routeFor(tenantId, body.publicKey()), "Database route loaded.");
+    }
+
     @PostMapping("/{tenantId}/services/{service}/ready")
     @PreAuthorize("hasAuthority('SCOPE_tenant.provisioning')")
     public ApiResponse<Void> ready(@PathVariable UUID tenantId, @PathVariable String service, Authentication caller) {

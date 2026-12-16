@@ -89,9 +89,11 @@ not with clean-up later. Make the smallest correct change.
 **Data and reliability**
 - Writes: JPA entities extending `BaseEntity` (UUIDv7 id, `@Version` optimistic locking), short transactions
   on one aggregate. Reads at scale: MyBatis XML with `#{}` parameters only and indexes for every query.
-- Every marketplace (tenant) has its own database `mvm_t_<uuid>`, with one schema per service in it; requests
-  and events run with `TenantContext` set, and the connection goes to that database, in this service's schema.
-  Add the new service's login to tenant-service's `mvm.tenant.database-logins`. Domain tables never go in
+- Every marketplace (tenant) has its own database `mvm_t_<slug>`, owned by that marketplace's own login, with one
+  schema per service in it; requests and events run with `TenantContext` set, and the connection goes to that
+  database with the marketplace's login (fetched from tenant-service, sealed with ML-KEM), in this service's schema.
+  Add the new service to tenant-service's `mvm.tenant.services` and to the `tenant.database-password-changed`
+  subscribers in its `application.yaml`, so it may fetch routes and hears about rotations. Domain tables never go in
   `public`. Background jobs loop with `MarketplaceRegistry.forEachTenant`. A token is valid only in its own
   marketplace (`tid` claim); the gateway sets `X-Tenant-Id`, never the client.
 - The schema is owned by Liquibase (formatted SQL, `ddl-auto: none`; the tests run the changelogs). Never edit

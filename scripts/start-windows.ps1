@@ -38,8 +38,6 @@ if ($withFrontend) {
     Write-Host "No frontend at $FrontendDir (use -FrontendDir); starting the backend only." -ForegroundColor Yellow
 }
 
-if ($Stop) { & docker @compose down; exit $LASTEXITCODE }
-if ($Reset) { & docker @compose down -v }
 
 # ---- .env with random secrets (only missing keys are added; existing values never change) -------------------------
 $utf8 = New-Object System.Text.UTF8Encoding $false   # no BOM: Docker Compose reads the first key wrongly with one
@@ -68,6 +66,7 @@ foreach ($svc in "AUTH", "VENDOR", "CATALOG", "INVENTORY", "DEVICE", "ORDER", "P
                  "COMMUNICATION", "TRANSFER", "FINANCE", "ACCOUNTING") {
     Ensure "${svc}_DB_PASSWORD" (RandomText 32)
 }
+Ensure MVM_ADMIN_DB_PASSWORD (RandomText 32)
 Ensure JWT_ISSUER "mvm-auth"
 Ensure JWT_PRIVATE_KEY_PATH ((Join-Path $root "secrets\jwt-signing.pem") -replace '\\', '/')
 foreach ($svc in "AUTH", "VENDOR", "CATALOG", "INVENTORY", "DEVICE", "ORDER", "PAYMENT", "SCHEDULER", "TENANT",
@@ -109,6 +108,10 @@ if (-not ((Test-Path $pem -PathType Leaf) -and (Get-Item $pem).Length -gt 0)) {
     Fail "The signing key is missing: $pem. Delete the secrets folder and run this script again."
 }
 Write-Host "Signing key: $pem"
+
+# ---- Stop or wipe (after .env is complete: Compose needs every variable it requires even to stop) -----------------------
+if ($Stop) { & docker @compose down; exit $LASTEXITCODE }
+if ($Reset) { & docker @compose down -v }
 
 # ---- Build and start ------------------------------------------------------------------------------------------------
 & docker @compose up --build -d

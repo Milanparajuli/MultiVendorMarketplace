@@ -1,5 +1,6 @@
 package com.multivendor.marketplace.tenant.web.dto;
 
+import com.multivendor.marketplace.tenant.database.MarketplaceDatabaseService;
 import com.multivendor.marketplace.shared.kernel.tenant.Entitlements;
 import com.multivendor.marketplace.shared.kernel.tenant.Feature;
 import com.multivendor.marketplace.shared.kernel.tenant.Quota;
@@ -118,7 +119,34 @@ public final class TenantDtos {
             @NotBlank @Pattern(regexp = SLUG, message = "3 to 40 lower-case letters, digits or '-', starting with a letter") String slug,
             @NotNull @Valid ProfileRequest profile,
             @NotBlank @Pattern(regexp = PLAN_CODE) String planCode,
-            @NotNull @Valid FirstAdminRequest admin) {
+            @NotNull @Valid FirstAdminRequest admin,
+            @NotNull @Valid DatabaseRequest database) {
+    }
+
+    /**
+     * The marketplace's database: its name is always {@code mvm_t_<slug>}; the password is generated and never shown.
+     *
+     * @param username       the marketplace's database login, owner of its database only
+     * @param platformServer true or absent: this platform's database server; false: {@code jdbcUrl} with that server's admin login
+     * @param adminUsername  only for another server: a login with CREATEDB and CREATEROLE there
+     */
+    public record DatabaseRequest(
+            @NotBlank @Size(max = 63) String username,
+            Boolean platformServer,
+            @Size(max = 400) String jdbcUrl,
+            @Size(max = 63) String adminUsername,
+            @Size(max = 200) String adminPassword) {
+
+        public MarketplaceDatabaseService.ServerChoice server() {
+            return platformServer == null || platformServer ? MarketplaceDatabaseService.ServerChoice.platform()
+                    : new MarketplaceDatabaseService.ServerChoice(false, jdbcUrl, adminUsername, adminPassword);
+        }
+
+        @Override
+        public String toString() {
+            return "DatabaseRequest[username=" + username + ", platformServer=" + platformServer + ", jdbcUrl=" + jdbcUrl
+                    + ", adminUsername=" + adminUsername + ", adminPassword=***]";
+        }
     }
 
     public record ChangePlanRequest(@NotBlank @Pattern(regexp = PLAN_CODE) String planCode,
@@ -149,14 +177,15 @@ public final class TenantDtos {
     public record TenantResponse(UUID id, String slug, String name, String legalName, String contactEmail, String contactPhone,
                                  TenantStatus status, String statusReason, Instant createdAt, Instant activatedAt,
                                  PlanSummary plan, EntitlementsView entitlements, List<TenantAdminService.Override> overrides,
-                                 List<String> readyServices, List<String> pendingServices, List<TenantAdminService.Domain> domains) {
+                                 List<String> readyServices, List<String> pendingServices, List<TenantAdminService.Domain> domains,
+                                 MarketplaceDatabaseService.DatabaseView database) {
 
         public static TenantResponse from(TenantAdminService.TenantDetails d) {
             Tenant t = d.tenant();
             return new TenantResponse(t.getId(), t.getSlug(), t.getName(), t.getLegalName(), t.getContactEmail(), t.getContactPhone(),
                     t.getStatus(), t.getStatusReason(), t.getCreatedAt(), t.getActivatedAt(),
                     new PlanSummary(d.plan().getId(), d.plan().getCode(), d.plan().getName()), EntitlementsView.from(d.entitlements()),
-                    d.overrides(), d.readyServices(), d.pendingServices(), d.domains());
+                    d.overrides(), d.readyServices(), d.pendingServices(), d.domains(), d.database());
         }
     }
 

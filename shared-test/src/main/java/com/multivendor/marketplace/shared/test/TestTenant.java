@@ -126,4 +126,10 @@ public class TestTenant implements TenantDirectoryClient {
     public ApiResponse<Void> ready(UUID tenantId, String service) {
         return ApiResponse.ok("Readiness recorded.");
     }
+
+    /** Tests reach the test marketplace's database with the service's own (superuser) login: see DerivedRoutes. */
+    @Override
+    public ApiResponse<DatabaseRoute> database(UUID tenantId, DatabaseRouteRequest body) {
+        throw new UnsupportedOperationException("Tests use derived database routes");
+    }
 }

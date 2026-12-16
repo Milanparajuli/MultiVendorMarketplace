@@ -61,6 +61,11 @@ class TenancyTest {
         public ApiResponse<Void> ready(UUID tenantId, String service) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public ApiResponse<DatabaseRoute> database(UUID tenantId, DatabaseRouteRequest body) {
+            throw new UnsupportedOperationException();
+        }
     };
     final TenantEntitlements entitlements = new TenantEntitlements(directory, Duration.ofMinutes(10), Clock.fixed(Instant.now(), ZoneOffset.UTC));
 

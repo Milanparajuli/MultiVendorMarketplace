@@ -53,6 +53,15 @@ public final class TenantEventHandlers {
                 UUID.fromString(event.payload().get("tenantId").asString()), event.payload().get("version").asLong()));
     }
 
+    /**
+     * The marketplace's database password was changed: fetch it now, so new connections use it. Connections already open
+     * keep working, and a connection refused before this arrives fetches it too ({@link MarketplaceDatabases#connect}).
+     */
+    public static EventHandler databasePasswordChanged(MarketplaceDatabases databases) {
+        return handler("tenant.database-password-changed", event ->
+                databases.passwordChanged(event.payload().get("tenantId").asString()));
+    }
+
     private static EventHandler handler(String type, java.util.function.Consumer<EventEnvelope> action) {
         return new EventHandler() {
             @Override

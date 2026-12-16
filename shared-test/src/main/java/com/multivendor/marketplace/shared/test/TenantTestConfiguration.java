@@ -24,6 +24,15 @@ public class TenantTestConfiguration {
         return new TestTenant(entitlements);
     }
 
+    /** The test marketplace's database is reached with the test container's superuser login; no tenant-service needed. */
+    @Bean
+    com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRoutes testMarketplaceRoutes(javax.sql.DataSource dataSource) {
+        if (dataSource instanceof com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource routed) {
+            return new com.multivendor.marketplace.shared.persistence.tenant.DerivedRoutes(routed.databases().base());
+        }
+        return new com.multivendor.marketplace.shared.persistence.tenant.DerivedRoutes((com.zaxxer.hikari.HikariDataSource) dataSource);
+    }
+
     @Bean
     SmartInitializingSingleton testTenantSchema(ObjectProvider<MarketplaceRegistry> schemas) {
         return () -> schemas.ifAvailable(s -> s.prepare(TestTenant.KEY));

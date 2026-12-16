@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs automatically when the Postgres volume is first created. There are exactly two kinds of database:
 #   mvm_platform  the control plane: one or two schemas per service, each owned by that service's login
-#   mvm_t_<id>    one per marketplace, created by tenant-service at onboarding (one schema per service inside)
+#   mvm_t_<slug>  one per marketplace, created by tenant-service at onboarding (one schema per service inside), owned by
+#                 that marketplace's own login, which can open nothing else
 # A login can use only its own schemas: a compromised service cannot read another service's data. Logins get no
 # CREATE on mvm_platform, so nobody adds schemas at run time. Safe to run again (existing roles and schemas are left
 # alone), e.g. after adding a service:
@@ -49,6 +50,12 @@ service_login mvm_transfer      "${TRANSFER_DB_PASSWORD:?TRANSFER_DB_PASSWORD is
 service_login mvm_finance       "${FINANCE_DB_PASSWORD:?FINANCE_DB_PASSWORD is required}"             finance_platform
 service_login mvm_accounting    "${ACCOUNTING_DB_PASSWORD:?ACCOUNTING_DB_PASSWORD is required}"       accounting_platform
 
-# Each marketplace gets its own database (mvm_t_<id>), created by tenant-service at onboarding: its login may create
-# databases, and nothing more. The services' logins may only open the marketplace databases they are granted.
-psql --dbname postgres -c 'ALTER ROLE mvm_tenant CREATEDB'
+# The root database login: tenant-service creates each marketplace's database and login with it, and becomes a member
+# of every marketplace login, so it reaches every marketplace database. Not a superuser. Services never use it.
+psql --dbname postgres -v pwd="${MVM_ADMIN_DB_PASSWORD:?MVM_ADMIN_DB_PASSWORD is required}" <<'SQL'
+SELECT format('CREATE ROLE mvm_admin LOGIN PASSWORD %L CREATEDB CREATEROLE', :'pwd')
+ WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mvm_admin') \gexec
+-- Nobody but the root login (and postgres) may open the maintenance database.
+REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
+GRANT CONNECT ON DATABASE postgres TO mvm_admin;
+SQL

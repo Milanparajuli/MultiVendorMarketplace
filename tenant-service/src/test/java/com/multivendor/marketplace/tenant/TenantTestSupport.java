@@ -43,7 +43,14 @@ public class TenantTestSupport {
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgres() {
-        return new PostgreSQLContainer("postgres:17-alpine");
+        return new PostgreSQLContainer("postgres:17-alpine").withInitScript("init-root-login.sql");
+    }
+
+    /** The root login connects to the server's "postgres" database, like MVM_ADMIN_DB_URL in the stack. */
+    @Bean
+    org.springframework.test.context.DynamicPropertyRegistrar rootLogin(PostgreSQLContainer postgres) {
+        return registry -> registry.add("mvm.tenant.database.admin-url",
+                () -> postgres.getJdbcUrl().replaceFirst("/test(\\?|$)", "/postgres$1"));
     }
 
     @Bean

@@ -148,7 +148,7 @@ public class MarketplaceRegistry {
     private boolean migrate(String key, Duration wait) {
         boolean platform = TenantContext.PLATFORM.equals(key);
         if (!platform && !databases.exists(key)) {
-            String why = "No database " + MarketplaceDatabases.databaseOf(key) + " (tenant-service creates it)";
+            String why = "Marketplace " + key + " has no database yet (tenant-service creates it)";
             recordFailure(key, why, false);
             if (wait == null) {
                 log.error("Marketplace {}: {}; its requests fail until it exists", key, why);
@@ -176,7 +176,7 @@ public class MarketplaceRegistry {
                             changesets = excluded.changesets, changelog_version = excluded.changelog_version, status = 'READY',
                             error = null, attempts = 0, next_attempt_at = null
                         """.replace("{table}", table))
-                .param("key", key).param("where", platform ? databases.consoleSchema() : MarketplaceDatabases.databaseOf(key))
+                .param("key", key).param("where", platform ? databases.consoleSchema() : databases.databaseOf(key))
                 .param("now", Timestamp.from(clock.instant()))
                 .param("changesets", outcome.get().changeSets()).param("version", outcome.get().lastChangeSet())
                 .update();
@@ -203,7 +203,7 @@ public class MarketplaceRegistry {
                             values (:key, :where, :now, 0, null, 'FAILED', :error, 1, :next)
                             on conflict (tenant_key) do nothing
                             """.replace("{table}", table))
-                    .param("key", key).param("where", MarketplaceDatabases.databaseOf(key)).param("now", Timestamp.from(clock.instant()))
+                    .param("key", key).param("where", databases.databaseOf(key)).param("now", Timestamp.from(clock.instant()))
                     .param("error", error).param("next", Timestamp.from(clock.instant().plus(Duration.ofMinutes(1))))
                     .update();
             current.remove(key);

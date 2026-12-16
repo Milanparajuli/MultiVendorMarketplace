@@ -115,17 +115,20 @@ mvm_t_<slug>
 - **Stored** in `tenant_control.tenant_database_routes` as ML-KEM-1024 (NIST FIPS 203, built into Java 25) + AES-256-GCM: tenant-service
   encapsulates to its own ML-KEM public key, the shared secret (via HKDF-SHA-256) encrypts the password with AES-256-GCM, and the row keeps the
   encapsulation, nonce and ciphertext. Decrypting needs tenant-service's ML-KEM private key, kept like the JWT key (`secrets/`, never in the database).
-- **Delivered** to each service the same way: every service has its own ML-KEM-1024 key pair (public key registered with tenant-service).
-  `GET /internal/v1/tenants/{id}/database` returns the password encrypted to the calling service's public key, so the internal network never
-  carries it readable, and a service can open only what was sent to it. Kept in memory only.
+- **Delivered** to each service the same way: every service instance makes its own ML-KEM-1024 key pair in memory at start-up (nothing to store
+  or register) and sends the public key with `POST /internal/v1/tenants/{id}/database` (service token, scope `tenant.provisioning`, caller must
+  hold marketplace data). The answer carries the password sealed to that key, so the internal network never carries it readable and only that
+  instance can open it. Kept in memory only (route cache, 10 minutes). Code: `PqcBox` (shared-kernel), `TenantServiceRoutes` (shared-persistence).
 
 **Rotating the password without interrupting services**
-1. "Rotate password" in the console: tenant-service generates a new password, sets it on the login (`ALTER ROLE … PASSWORD`), stores it, and sends a
-   **rotate** command to every service through the command ledger (§7), retried until each service confirms.
-2. Each service fetches the new password and gives it to its pool for **new** connections. Connections already open keep working (PostgreSQL does
-   not close signed-in sessions when a password changes), so requests in flight are not affected.
-3. Safety net: if a service still has the old password and a new connection is refused (`28P01`), it fetches the route again and retries once
-   before answering. A test rotates the password during a steady stream of requests and expects zero failed requests.
+1. "Rotate password" on the marketplace page (`POST /api/v1/platform/tenants/{id}/database/password`): tenant-service generates a new password,
+   stores it sealed with the next version and records `tenant.database-password-changed` in its outbox (one transaction), then runs `ALTER ROLE`.
+2. Each service gets the event (usually within 2 s), fetches the route and gives the pool's connector the new password for **new** connections.
+   Connections already open keep working (PostgreSQL does not close signed-in sessions when a password changes).
+3. Safety net, in the pool itself (`RouteConnector`): a new connection refused with `28P01` fetches the route once (threads share the fetch)
+   and signs in again at once, inside Hikari's connection set-up, so waiting requests are not held until the pool's timeout. This also lets the
+   event be taken in when it arrives late, since taking it in needs the marketplace's database.
+4. Verified: two rotations during 45 s of continuous storefront traffic, 2,904 requests, none failed (`MarketplacePasswordRotationTest` covers it in CI).
 
 **Route row** `tenant_database_routes`: tenant id, JDBC URL, database name, login, encrypted password, `platform_server`, password version.
 Other servers' admin logins (unticked option) are stored the same way in `tenant_database_servers` and used only to create and drop.
