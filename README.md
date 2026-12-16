@@ -37,9 +37,10 @@ see `docs/architecture/finance-and-accounting.md`.
 One deployment runs many marketplaces (HimalBazaar is the first). **Each marketplace has its own database**
 (`mvm_t_<uuid>`), so no database ever holds two businesses' records. Inside it every service has its own schema
 (`order_service`, `catalog_service`, ...), owned by that service's login: one service cannot read another's tables
-there either. tenant-service's database (`mvm_tenant`) is the master: marketplaces, plans and onboarding. Each
-service's own database (`mvm_order`, ...) keeps only platform tables: the list of marketplaces it holds, platform
-events, and the super-admin's schema. **How it works, step by step, and how to operate it:
+there either. Besides the marketplaces there is one control-plane database, `mvm_platform`: tenant-service's
+`tenant_control` schema is the master (marketplaces, plans, onboarding), scheduler-service has `scheduler`, and every
+other service has its own `<service>_platform` schema (the marketplaces it holds, platform events) and, where the
+super-admin uses it, `<service>_console`. No other database exists. **How it works, step by step, and how to operate it:
 [docs/architecture/multi-tenancy.md](docs/architecture/multi-tenancy.md).** Plans and payments:
 `docs/architecture/tenancy-plans-payments.md`.
 
@@ -55,8 +56,8 @@ events, and the super-admin's schema. **How it works, step by step, and how to o
   closes its connections afterwards, so connections grow with the marketplaces in use, not with those that exist.
   Each instance keeps at most `mvm.tenancy.pool-size` (3) connections per marketplace; put PgBouncer (session
   mode) in front of Postgres before running many hundreds of marketplaces.
-- **Upgrading** from the earlier one-schema-per-marketplace layout: `scripts/move-tenants-to-own-databases.sh`
-  (see its header) copies each marketplace into its own database; `--drop-old` removes the old schemas after.
+- **No upgrade path from older layouts** (a database per service, or a schema per marketplace): wipe local data
+  with `docker compose -f infra/docker-compose.yml --env-file .env down -v`.
 
 - **Super-admin** (the bootstrap account) signs in with `X-Tenant: platform` and manages plans and
   marketplaces at `/api/v1/platform/**`. Creating a marketplace names its plan and first administrator;
@@ -261,8 +262,8 @@ The platform super-admin's email and password are in `.env` (`BOOTSTRAP_ADMIN_*`
 `X-Tenant: platform`, then create the first marketplace with `POST /api/v1/platform/tenants`. Remove
 `BOOTSTRAP_ADMIN_*` once you have signed in; it is only used while no super-admin exists.
 
-The database layout changed to one schema per marketplace. If your Postgres volume predates that, wipe it
-once: `docker compose -f infra/docker-compose.yml --env-file .env down -v`.
+The database layout is `mvm_platform` plus one database per marketplace. If your Postgres volume predates that,
+wipe it once: `docker compose -f infra/docker-compose.yml --env-file .env down -v`.
 
 **Demo data**: with the stack running, `python3 scripts/seed-demo.py .env` creates the marketplace `himal`
 (open http://himal.localhost:3000): a category tree, brands, three approved stores with products, variants, photos
@@ -270,8 +271,8 @@ and stock, a coupon (`DASHAIN10`), two storefront offers and a customer with an 
 API. It prints the logins (one password for all; pass `--password` to choose it, `--slug` for another name).
 
 `generate-dev-secrets.sh` never changes an existing value: rerun it after pulling a new service and it only adds
-the missing keys. A new database is created only when the Postgres volume is first created; after adding a
-service, rerun `infra/postgres/init/01-create-service-databases.sh` inside the Postgres container; it is
+the missing keys. A service's login and schemas are created only when the Postgres volume is first created; after
+adding a service, rerun `infra/postgres/init/01-create-platform-database.sh` inside the Postgres container; it is
 idempotent (see `agents/skills/new-microservice/reference/wiring.md`).
 
 Running a service from the IDE: start Postgres with the compose file, export the variables from `.env`, and run

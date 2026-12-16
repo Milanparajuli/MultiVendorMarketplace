@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.shared.test;
 
-import com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas;
+import com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry;
 import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements;
 import org.springframework.beans.factory.ObjectProvider;
@@ -25,7 +25,7 @@ public class TenantTestConfiguration {
     }
 
     @Bean
-    SmartInitializingSingleton testTenantSchema(ObjectProvider<TenantSchemas> schemas) {
+    SmartInitializingSingleton testTenantSchema(ObjectProvider<MarketplaceRegistry> schemas) {
         return () -> schemas.ifAvailable(s -> s.prepare(TestTenant.KEY));
     }
 

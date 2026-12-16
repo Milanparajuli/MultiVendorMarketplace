@@ -52,7 +52,7 @@ class AuthTenancyIntegrationTest {
     @Autowired
     PlatformTransactionManager tm;
     @Autowired
-    com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas;
+    com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry schemas;
     @Autowired
     TestTenant tenants;
 

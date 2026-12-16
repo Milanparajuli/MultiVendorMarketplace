@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.shared.persistence.job;
 
-import com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas;
+import com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry;
 import com.multivendor.marketplace.shared.persistence.UuidV7;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,14 +20,14 @@ public class JobFallback {
     private static final Logger log = LoggerFactory.getLogger(JobFallback.class);
 
     private final JobExecutor executor;
-    private final TenantSchemas tenants;
+    private final MarketplaceRegistry tenants;
     private final Clock clock;
     private final Duration grace;
     private final Duration budget;
     private final int maxItems;
     private final Instant startedAt;
 
-    public JobFallback(JobExecutor executor, TenantSchemas tenants, Clock clock, Duration grace, Duration budget, int maxItems) {
+    public JobFallback(JobExecutor executor, MarketplaceRegistry tenants, Clock clock, Duration grace, Duration budget, int maxItems) {
         this.executor = executor;
         this.tenants = tenants;
         this.clock = clock;

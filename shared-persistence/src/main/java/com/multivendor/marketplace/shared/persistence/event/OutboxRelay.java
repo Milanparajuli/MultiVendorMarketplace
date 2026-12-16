@@ -84,7 +84,7 @@ public class OutboxRelay {
         for (String key : keys) {
             try {
                 // A full sweep visits every marketplace: short-lived connections. Ones that just published use their pool.
-                int n = all ? com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource.visiting(
+                int n = all ? com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource.visiting(
                         () -> com.multivendor.marketplace.shared.kernel.tenant.TenantContext.call(key, this::relayHere))
                         : com.multivendor.marketplace.shared.kernel.tenant.TenantContext.call(key, this::relayHere);
                 attempted += n;
@@ -173,7 +173,7 @@ public class OutboxRelay {
         purgeHere();
         for (String key : marketplaces.get()) {
             try {
-                com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource.visiting(
+                com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource.visiting(
                         () -> com.multivendor.marketplace.shared.kernel.tenant.TenantContext.run(key, this::purgeHere));
             } catch (RuntimeException ex) {
                 log.warn("Could not purge delivered events of marketplace {}", key, ex);

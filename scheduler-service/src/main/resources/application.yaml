@@ -20,6 +20,7 @@ spring:
     username: ${SCHEDULER_DB_USERNAME:mvm_scheduler}
     password: ${SCHEDULER_DB_PASSWORD}
     hikari:
+      schema: scheduler
       maximum-pool-size: 10
   jpa:
     open-in-view: false
@@ -27,12 +28,14 @@ spring:
       ddl-auto: validate
     properties:
       hibernate:
+        default_schema: scheduler
         jdbc:
           time_zone: UTC
   liquibase:
     enabled: true
     change-log: classpath:db/changelog/platform.yaml
-    default-schema: public
+    # This service's own schema in mvm_platform (the control-plane database); never public.
+    default-schema: scheduler
 
 mybatis:
   mapper-locations: classpath:mapper/*.xml

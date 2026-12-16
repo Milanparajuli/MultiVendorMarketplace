@@ -26,10 +26,10 @@ public class Dispatcher {
     private final CommunicationProperties properties;
     static final java.time.Duration FULL_SWEEP = java.time.Duration.ofSeconds(30);
     private volatile java.time.Instant nextFullSweep = java.time.Instant.MIN;
-    private final com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas marketplaces;
+    private final com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry marketplaces;
 
     Dispatcher(WorkQueue queue, Expander expander, Sender sender, CommunicationProperties properties,
-               com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas marketplaces) {
+               com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry marketplaces) {
         this.marketplaces = marketplaces;
         this.queue = queue;
         this.expander = expander;
@@ -50,7 +50,7 @@ public class Dispatcher {
             try {
                 int handled;
                 do {
-                    handled = full ? com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource.visiting(
+                    handled = full ? com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource.visiting(
                             () -> TenantContext.call(key, this::runHere)) : TenantContext.call(key, this::runHere);
                 } while (handled == properties.dispatch().batch());
             } catch (RuntimeException ex) {

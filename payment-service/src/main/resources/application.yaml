@@ -25,6 +25,7 @@ spring:
     username: ${PAYMENT_DB_USERNAME:mvm_payment}
     password: ${PAYMENT_DB_PASSWORD}
     hikari:
+      schema: payment_platform
       maximum-pool-size: 10
   jpa:
     open-in-view: false
@@ -37,10 +38,11 @@ spring:
           time_zone: UTC
   liquibase:
     enabled: true
-    # Start-up migrates this service's own database only; each marketplace's schema is migrated by
-    # shared-persistence (TenantSchemas, MarketplaceMigrations).
+    # Start-up migrates this service's own schema in mvm_platform only; each marketplace's schema is migrated by
+    # shared-persistence (MarketplaceRegistry, MarketplaceMigrations).
     change-log: classpath:db/changelog/platform.yaml
-    default-schema: public
+    # This service's own schema in mvm_platform (the control-plane database); never public.
+    default-schema: payment_platform
 
 mybatis:
   mapper-locations: classpath:mapper/*.xml
@@ -64,7 +66,7 @@ mvm:
   # Schema per marketplace; plans and features come from tenant-service (see docs/architecture/tenancy-plans-payments.md).
   tenancy:
     enabled: true
-    schema-per-tenant: true
+    database-per-marketplace: true
     tenant-url: ${TENANT_URL}
   internal-client:
     token-uri: ${AUTH_URL}/internal/v1/auth/service-token

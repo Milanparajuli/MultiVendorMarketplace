@@ -1,6 +1,6 @@
 package com.multivendor.marketplace.tenant.tenant;
 
-import com.multivendor.marketplace.shared.persistence.tenant.TenantDatabases;
+import com.multivendor.marketplace.shared.persistence.tenant.MarketplaceDatabases;
 import com.zaxxer.hikari.HikariDataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,7 +45,7 @@ public class TenantDatabaseProvisioner {
 
     /** Creates the marketplace's database if missing and (re)grants the services' logins. Safe to repeat. */
     public void provision(UUID tenantId) {
-        TenantDatabases.create(admin, tenantId.toString(), logins);
+        MarketplaceDatabases.create(admin, tenantId.toString(), logins);
     }
 
     /** Never fails the caller: a failure is logged, and the minute check tries again. */

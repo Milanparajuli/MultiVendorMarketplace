@@ -20,6 +20,7 @@ spring:
     username: ${TENANT_DB_USERNAME:mvm_tenant}
     password: ${TENANT_DB_PASSWORD}
     hikari:
+      schema: tenant_control
       maximum-pool-size: 10
   jpa:
     open-in-view: false
@@ -27,12 +28,14 @@ spring:
       ddl-auto: validate
     properties:
       hibernate:
+        default_schema: tenant_control
         jdbc:
           time_zone: UTC
   liquibase:
     enabled: true
     change-log: classpath:db/changelog/platform.yaml
-    default-schema: public
+    # This service's own schema in mvm_platform (the control-plane database); never public.
+    default-schema: tenant_control
 
 mybatis:
   mapper-locations: classpath:mapper/*.xml

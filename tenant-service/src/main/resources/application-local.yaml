@@ -1,7 +1,7 @@
 # Local development against infra/docker-compose.yml (Postgres on localhost:5433, services on localhost).
 # The keys below are defaults for the variables that application.yaml requires; a real environment
 # variable with the same name still wins. Secrets are never defaulted: export them from .env.
-TENANT_DB_URL: jdbc:postgresql://localhost:5433/mvm_tenant
+TENANT_DB_URL: jdbc:postgresql://localhost:5433/mvm_platform
 JWT_ISSUER: mvm-auth
 SUPPORT_EMAIL: acc@xyz.com
 AUTH_URL: http://localhost:8081

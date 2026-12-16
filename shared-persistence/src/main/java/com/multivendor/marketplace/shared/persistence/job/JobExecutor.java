@@ -34,10 +34,10 @@ public class JobExecutor {
     private final JdbcClient jdbc;
     private final Clock clock;
 
-    private final com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas;
+    private final com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry schemas;
 
     public JobExecutor(List<TenantJob> jobs, TenantEntitlements entitlements, JdbcClient jdbc, Clock clock,
-                       com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas) {
+                       com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry schemas) {
         this.schemas = schemas;
         this.jobs = jobs.stream().collect(Collectors.toUnmodifiableMap(TenantJob::key, Function.identity()));
         this.entitlements = entitlements;
@@ -59,7 +59,7 @@ public class JobExecutor {
      */
     public JobResult execute(String jobKey, JobRun run, Instant nextExpectedAt) {
         // A run is a visit: its connections to the marketplace's database close when it ends.
-        return com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource.visiting(() -> executeHere(jobKey, run, nextExpectedAt));
+        return com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource.visiting(() -> executeHere(jobKey, run, nextExpectedAt));
     }
 
     private JobResult executeHere(String jobKey, JobRun run, Instant nextExpectedAt) {

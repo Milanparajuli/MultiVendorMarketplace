@@ -193,7 +193,7 @@ create table inbox_events (
 
 create index ix_inbox_events_received on inbox_events (received_at);
 
--- Marketplaces this service holds data for (shared-persistence TenantSchemas).
+-- Marketplaces this service holds data for (shared-persistence MarketplaceRegistry).
 create table tenant_schemas (
     tenant_key  varchar(36) primary key check (tenant_key = 'platform' or tenant_key ~ '^[0-9a-f-]{36}$'),
     schema_name varchar(63) not null unique,
@@ -307,6 +307,7 @@ spring:
     username: \${${ENV}_DB_USERNAME:$DB}
     password: \${${ENV}_DB_PASSWORD}
     hikari:
+      schema: ${SVC%-service}_platform
       maximum-pool-size: 10
   jpa:
     open-in-view: false
@@ -320,9 +321,10 @@ spring:
   liquibase:
     enabled: true
     # Start-up migrates this service's own database only; each marketplace's schema is migrated by
-    # shared-persistence (TenantSchemas, MarketplaceMigrations).
+    # shared-persistence (MarketplaceRegistry, MarketplaceMigrations).
     change-log: classpath:db/changelog/platform.yaml
-    default-schema: public
+    # This service's own schema in mvm_platform (the control-plane database); never public.
+    default-schema: ${SVC%-service}_platform
 
 mybatis:
   mapper-locations: classpath:mapper/*.xml
@@ -340,7 +342,7 @@ mvm:
   # Schema per marketplace; plans and features come from tenant-service (see docs/architecture/tenancy-plans-payments.md).
   tenancy:
     enabled: true
-    schema-per-tenant: true
+    database-per-marketplace: true
     tenant-url: \${TENANT_URL}
   internal-client:
     token-uri: \${AUTH_URL}/internal/v1/auth/service-token
@@ -376,7 +378,7 @@ cat > "$RES/application-local.yaml" <<EOF
 # Local development against infra/docker-compose.yml (Postgres on localhost:5433, services on localhost).
 # The keys below are defaults for the variables that application.yaml requires; a real environment
 # variable with the same name still wins. Secrets are never defaulted: export them from .env.
-${ENV}_DB_URL: jdbc:postgresql://localhost:5433/$DB
+${ENV}_DB_URL: jdbc:postgresql://localhost:5433/mvm_platform
 JWT_ISSUER: mvm-auth
 SUPPORT_EMAIL: acc@xyz.com
 AUTH_URL: http://localhost:8081
@@ -537,7 +539,7 @@ Wire it into the platform (see the skill's reference/wiring.md for exact snippet
   1. auth-service application.yaml  mvm.auth.service-clients.$SVC (secret \${${ENV}_SERVICE_CLIENT_SECRET}, scopes
      including tenant.read and tenant.provisioning)
      + test secret in auth-service src/test/resources/application-test.yaml
-  2. infra/postgres/init/01-create-service-databases.sh   create_service_db $DB $DB "\${${ENV}_DB_PASSWORD:?...}"
+  2. infra/postgres/init/01-create-platform-database.sh   service_login $DB "\${${ENV}_DB_PASSWORD:?...}" ${SVC%-service}_platform
   3. infra/docker-compose.yml   postgres env ${ENV}_DB_PASSWORD, a $SVC service, gateway depends_on,
      ${ENV}_URL: http://$SVC:$PORT in x-common-env, ${ENV}_SERVICE_CLIENT_SECRET on auth-service
   4. .env.example + scripts/generate-dev-secrets.sh   ${ENV}_DB_PASSWORD, ${ENV}_SERVICE_CLIENT_SECRET

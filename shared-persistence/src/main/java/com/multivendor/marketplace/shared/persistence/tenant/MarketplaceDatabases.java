@@ -22,19 +22,21 @@ import java.util.regex.Pattern;
  * service ({@code order_service}) and owned by the service's login, so services stay as separated as their own
  * databases keep them, and no database ever holds two marketplaces' records.
  *
- * <p>The service's own database (the pool Spring Boot configured) keeps only what is not a marketplace's business:
- * the outbox of platform events, the list of marketplaces it holds, and the platform super-admin's schema.
+ * <p>The pool Spring Boot configured connects to the control-plane database {@code mvm_platform}, where the service
+ * owns two schemas and nothing else: {@link #platformSchema()} ({@code order_platform}: outbox of platform events, the
+ * marketplaces it holds) and, for services the super-admin uses, {@link #consoleSchema()} ({@code auth_console}: the
+ * super-admin's own data). The super-admin is not a marketplace and has no marketplace database.
  *
  * <p>Connections, with the service's own login. Requests use a small pool per marketplace, opened on first use, whose
  * idle connections close after {@link #IDLE}: a quiet marketplace holds no connection. Work that visits every
  * marketplace (the outbox relay's sweep, purges, job runs) closes the connections it used when it is done
- * ({@link TenantSchemaDataSource#visiting}), and migrations use {@link #direct} connections, so neither leaves a
+ * ({@link TenantRoutingDataSource#visiting}), and migrations use {@link #direct} connections, so neither leaves a
  * connection per marketplace behind. Connections grow with the
  * marketplaces in use, not with the marketplaces that exist.
  */
-public class TenantDatabases implements AutoCloseable {
+public class MarketplaceDatabases implements AutoCloseable {
 
-    private static final Logger log = LoggerFactory.getLogger(TenantDatabases.class);
+    private static final Logger log = LoggerFactory.getLogger(MarketplaceDatabases.class);
     private static final Pattern URL = Pattern.compile("^(jdbc:postgresql://[^/]+/)([^?]*)(.*)$");
     private static final Pattern ROLE = Pattern.compile("^[a-z_][a-z0-9_]{0,62}$");
     public static final String PREFIX = "mvm_t_";
@@ -44,6 +46,8 @@ public class TenantDatabases implements AutoCloseable {
 
     private final HikariDataSource base;
     private final String schema;
+    private final String platformSchema;
+    private final String consoleSchema;
     private final int poolSize;
     private final Map<String, HikariDataSource> pools = new ConcurrentHashMap<>();
 
@@ -52,13 +56,35 @@ public class TenantDatabases implements AutoCloseable {
      * @param service  the service's name ({@code order-service}); its schema in every marketplace database
      * @param poolSize most connections one instance keeps to one marketplace's database
      */
-    public TenantDatabases(HikariDataSource base, String service, int poolSize) {
+    public MarketplaceDatabases(HikariDataSource base, String service, int poolSize) {
         this.base = base;
         if (base.getMinimumIdle() < 0 && base.getHikariPoolMXBean() == null) {   // not configured, pool not started
             base.setMinimumIdle(BASE_MIN_IDLE);
         }
         this.schema = schemaFor(service);
+        this.platformSchema = platformSchemaFor(service);
+        this.consoleSchema = consoleSchemaFor(service);
         this.poolSize = poolSize;
+    }
+
+    /** {@code order-service} → {@code order_platform}: the service's own tables in {@code mvm_platform}. */
+    public static String platformSchemaFor(String service) {
+        return schemaFor(service.replaceFirst("-service$", "") + "_platform");
+    }
+
+    /** {@code auth-service} → {@code auth_console}: the super-admin's data in {@code mvm_platform}. */
+    public static String consoleSchemaFor(String service) {
+        return schemaFor(service.replaceFirst("-service$", "") + "_console");
+    }
+
+    /** This service's own schema in {@code mvm_platform}. */
+    public String platformSchema() {
+        return platformSchema;
+    }
+
+    /** The super-admin's schema of this service in {@code mvm_platform}. */
+    public String consoleSchema() {
+        return consoleSchema;
     }
 
     /** {@code order-service} → {@code order_service}. */

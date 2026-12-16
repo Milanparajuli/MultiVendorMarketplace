@@ -33,6 +33,25 @@ import java.util.function.Supplier;
         beforeName = "org.mybatis.spring.boot.autoconfigure.MybatisAutoConfiguration")
 public class SharedPersistenceAutoConfiguration {
 
+    /**
+     * Every service keeps its own tables in its own schema of {@code mvm_platform} ({@code spring.liquibase.default-schema}).
+     * Liquibase does not create that schema: the database set-up does (infra/postgres/init); where it is missing and
+     * the login may create it (tests, a new service locally), it is created here before Liquibase runs.
+     */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(name = "liquibase.integration.spring.SpringLiquibase")
+    static org.springframework.beans.factory.config.BeanPostProcessor platformSchemaBootstrap() {
+        return new org.springframework.beans.factory.config.BeanPostProcessor() {
+            @Override
+            public Object postProcessBeforeInitialization(Object bean, String beanName) {
+                if (bean instanceof liquibase.integration.spring.SpringLiquibase liquibase && liquibase.getDefaultSchema() != null) {
+                    com.multivendor.marketplace.shared.persistence.tenant.PlatformSchemas.ensure(liquibase.getDataSource(), liquibase.getDefaultSchema());
+                }
+                return bean;
+            }
+        };
+    }
+
     @Bean
     DataExceptionHandler dataExceptionHandler() {
         return new DataExceptionHandler();
@@ -73,7 +92,7 @@ public class SharedPersistenceAutoConfiguration {
         OutboxRelay outboxRelay(JdbcClient jdbc, JsonMapper jsonMapper, OutboxProperties properties,
                                 InternalRestClientFactory clients, PlatformTransactionManager transactionManager, Clock clock,
                                 com.multivendor.marketplace.shared.persistence.event.OutboxSignals signals,
-                                org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas) {
+                                org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry> schemas) {
             return new OutboxRelay(jdbc, jsonMapper, properties, clients, new TransactionTemplate(transactionManager), clock,
                     signals, marketplaces(schemas));
         }
@@ -87,20 +106,20 @@ public class SharedPersistenceAutoConfiguration {
 
         @Bean
         InboundEventService inboundEventService(JdbcClient jdbc, List<EventHandler> handlers, Clock clock,
-                                                org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas) {
+                                                org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry> schemas) {
             return new InboundEventService(jdbc, handlers, clock, marketplaces(schemas));
         }
 
         @Bean
         InboundEventController inboundEventController(InboundEventService service,
-                                                      org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas) {
+                                                      org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry> schemas) {
             return new InboundEventController(service, schemas);
         }
     }
 
-    /** The marketplaces whose own databases this service uses; none without schema-per-tenant. */
+    /** The marketplaces whose own databases this service uses; none without database-per-marketplace. */
     static java.util.function.Supplier<List<String>> marketplaces(
-            org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas) {
+            org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry> schemas) {
         return () -> {
             var s = schemas.getIfAvailable();
             return s == null ? List.of() : s.marketplaces();
@@ -133,15 +152,15 @@ public class SharedPersistenceAutoConfiguration {
     }
 
     /**
-     * Database per marketplace ({@code mvm.tenancy.schema-per-tenant=true}): the data source connects to the current
-     * marketplace's own database, in this service's schema there ({@link com.multivendor.marketplace.shared.persistence.tenant.TenantDatabases});
+     * Database per marketplace ({@code mvm.tenancy.database-per-marketplace=true}): the data source connects to the current
+     * marketplace's own database, in this service's schema there ({@link com.multivendor.marketplace.shared.persistence.tenant.MarketplaceDatabases});
      * the schema is created when the marketplace is announced, and kept at this version by
      * {@link com.multivendor.marketplace.shared.persistence.tenant.MarketplaceMigrations} and on first use.
      * {@code mvm.tenancy.pool-size}: most connections one instance keeps to one marketplace's database (default 3).
      */
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnProperty(prefix = "mvm.tenancy", name = "schema-per-tenant", havingValue = "true")
-    static class SchemaPerTenantConfiguration {
+    @ConditionalOnProperty(prefix = "mvm.tenancy", name = "database-per-marketplace", havingValue = "true")
+    static class DatabasePerMarketplaceConfiguration {
 
         @Bean
         static org.springframework.beans.factory.config.BeanPostProcessor tenantSchemaDataSourceWrapper(org.springframework.core.env.Environment env) {
@@ -149,14 +168,14 @@ public class SharedPersistenceAutoConfiguration {
                 @Override
                 public Object postProcessAfterInitialization(Object bean, String beanName) {
                     if (bean instanceof javax.sql.DataSource ds
-                            && !(bean instanceof com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource)) {
+                            && !(bean instanceof com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource)) {
                         if (!(ds instanceof com.zaxxer.hikari.HikariDataSource hikari)) {
                             throw new IllegalStateException("A database per marketplace needs the Hikari pool; got " + ds.getClass().getName());
                         }
                         String service = env.getRequiredProperty("spring.application.name");
                         int poolSize = env.getProperty("mvm.tenancy.pool-size", Integer.class, 3);
-                        return new com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource(
-                                new com.multivendor.marketplace.shared.persistence.tenant.TenantDatabases(hikari, service, poolSize));
+                        return new com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource(
+                                new com.multivendor.marketplace.shared.persistence.tenant.MarketplaceDatabases(hikari, service, poolSize));
                     }
                     return bean;
                 }
@@ -164,12 +183,12 @@ public class SharedPersistenceAutoConfiguration {
         }
 
         @Bean
-        com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas tenantSchemas(javax.sql.DataSource dataSource, Clock clock) {
-            if (!(dataSource instanceof com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource routed)) {
+        com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry tenantSchemas(javax.sql.DataSource dataSource, Clock clock) {
+            if (!(dataSource instanceof com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource routed)) {
                 throw new IllegalStateException("The data source is not routed by marketplace");
             }
-            com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas =
-                    new com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas(routed.databases(), clock);
+            com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry schemas =
+                    new com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry(routed.databases(), clock);
             routed.beforeUse(schemas::ensureCurrent);
             return schemas;
         }
@@ -180,7 +199,7 @@ public class SharedPersistenceAutoConfiguration {
          */
         @Bean
         com.multivendor.marketplace.shared.persistence.tenant.MarketplaceMigrations marketplaceMigrations(
-                com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas,
+                com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry schemas,
                 @Value("${mvm.migrations.every:PT15M}") java.time.Duration every,
                 @Value("${mvm.migrations.delay:PT5S}") java.time.Duration delay,
                 @Value("${mvm.migrations.batch:20}") int batch,
@@ -195,7 +214,7 @@ public class SharedPersistenceAutoConfiguration {
          */
         @Bean
         org.springframework.beans.factory.SmartInitializingSingleton tenantSchemaMigrations(
-                com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas,
+                com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry schemas,
                 com.multivendor.marketplace.shared.kernel.tenant.TenancyProperties properties) {
             return () -> {
                 if (properties.allowPlatform()) {
@@ -205,7 +224,7 @@ public class SharedPersistenceAutoConfiguration {
         }
 
         @Bean
-        EventHandler tenantCreatedHandler(com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas,
+        EventHandler tenantCreatedHandler(com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry schemas,
                                           com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient directory,
                                           @Value("${spring.application.name}") String serviceName,
                                           org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantInitializer> initializers) {
@@ -216,7 +235,7 @@ public class SharedPersistenceAutoConfiguration {
         /** {@code mvm.tenancy.catch-up-every}: how often to look for marketplaces this service has not set up (default 15 minutes; 0 turns it off). */
         @Bean
         com.multivendor.marketplace.shared.persistence.tenant.TenantCatchUp tenantCatchUp(
-                com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas,
+                com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry schemas,
                 com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient directory,
                 org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantInitializer> initializers,
                 @Value("${spring.application.name}") String serviceName,
@@ -239,7 +258,7 @@ public class SharedPersistenceAutoConfiguration {
      * run on scheduler-service's request, or by the fallback when it is late. Needs {@code public.job_state}.
      */
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnProperty(prefix = "mvm.tenancy", name = "schema-per-tenant", havingValue = "true")
+    @ConditionalOnProperty(prefix = "mvm.tenancy", name = "database-per-marketplace", havingValue = "true")
     @ConditionalOnBean(com.multivendor.marketplace.shared.persistence.job.TenantJob.class)
     @EnableScheduling
     static class JobsConfiguration {
@@ -248,7 +267,7 @@ public class SharedPersistenceAutoConfiguration {
         com.multivendor.marketplace.shared.persistence.job.JobExecutor jobExecutor(List<com.multivendor.marketplace.shared.persistence.job.TenantJob> jobs,
                                                                            com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements,
                                                                            JdbcClient jdbc, Clock clock,
-                                                                           com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas schemas) {
+                                                                           com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry schemas) {
             return new com.multivendor.marketplace.shared.persistence.job.JobExecutor(jobs, entitlements, jdbc, clock, schemas);
         }
 
@@ -262,7 +281,7 @@ public class SharedPersistenceAutoConfiguration {
         @Bean
         @ConditionalOnProperty(prefix = "mvm.jobs", name = "fallback-enabled", havingValue = "true", matchIfMissing = true)
         com.multivendor.marketplace.shared.persistence.job.JobFallback jobFallback(com.multivendor.marketplace.shared.persistence.job.JobExecutor executor,
-                                                                          com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas tenants, Clock clock,
+                                                                          com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry tenants, Clock clock,
                                                                           @Value("${mvm.jobs.fallback-after:PT5M}") java.time.Duration grace,
                                                                           @Value("${mvm.jobs.fallback-budget:PT30S}") java.time.Duration budget,
                                                                           @Value("${mvm.jobs.fallback-max-items:500}") int maxItems) {

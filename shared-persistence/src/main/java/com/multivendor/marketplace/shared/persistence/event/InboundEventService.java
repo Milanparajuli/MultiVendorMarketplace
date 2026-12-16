@@ -45,7 +45,7 @@ public class InboundEventService {
         purgeHere();
         for (String key : marketplaces.get()) {
             try {
-                com.multivendor.marketplace.shared.persistence.tenant.TenantSchemaDataSource.visiting(
+                com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource.visiting(
                         () -> com.multivendor.marketplace.shared.kernel.tenant.TenantContext.run(key, this::purgeHere));
             } catch (RuntimeException ex) {
                 log.warn("Could not purge the inbox of marketplace {}", key, ex);

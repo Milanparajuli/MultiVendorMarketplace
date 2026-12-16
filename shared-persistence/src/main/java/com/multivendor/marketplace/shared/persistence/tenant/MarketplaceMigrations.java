@@ -23,20 +23,20 @@ import java.util.concurrent.TimeUnit;
  * start-up does not wait for hundreds of databases. Shortly after start-up and then every {@code every}, it takes the
  * marketplaces that are behind in batches of {@code batch}, migrating {@code parallel} at a time. A marketplace another
  * instance is migrating is skipped (it holds the lock); a failed one is recorded and retried with backoff. A marketplace
- * used before its turn is migrated on that use ({@link TenantSchemas#ensureCurrent}).
+ * used before its turn is migrated on that use ({@link MarketplaceRegistry#ensureCurrent}).
  */
 public class MarketplaceMigrations implements ApplicationListener<ApplicationReadyEvent>, DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(MarketplaceMigrations.class);
 
-    private final TenantSchemas schemas;
+    private final MarketplaceRegistry schemas;
     private final Duration every;
     private final Duration delay;
     private final int batch;
     private final int parallel;
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("marketplace-migrations").factory());
 
-    public MarketplaceMigrations(TenantSchemas schemas, Duration every, Duration delay, int batch, int parallel) {
+    public MarketplaceMigrations(MarketplaceRegistry schemas, Duration every, Duration delay, int batch, int parallel) {
         this.schemas = schemas;
         this.every = every;
         this.delay = delay;

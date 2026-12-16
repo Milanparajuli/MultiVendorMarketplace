@@ -16,10 +16,10 @@ import com.multivendor.marketplace.shared.kernel.error.CommonErrorCode;
 public class InboundEventController {
 
     private final InboundEventService service;
-    private final org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas;
+    private final org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry> schemas;
 
     public InboundEventController(InboundEventService service,
-                                  org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantSchemas> schemas) {
+                                  org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry> schemas) {
         this.service = service;
         this.schemas = schemas;
     }

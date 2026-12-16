@@ -20,6 +20,7 @@ spring:
     username: ${CATALOG_DB_USERNAME:mvm_catalog}
     password: ${CATALOG_DB_PASSWORD}
     hikari:
+      schema: catalog_platform
       maximum-pool-size: 10
   jpa:
     open-in-view: false
@@ -32,10 +33,11 @@ spring:
           time_zone: UTC
   liquibase:
     enabled: true
-    # Start-up migrates this service's own database only; each marketplace's schema is migrated by
-    # shared-persistence (TenantSchemas, MarketplaceMigrations).
+    # Start-up migrates this service's own schema in mvm_platform only; each marketplace's schema is migrated by
+    # shared-persistence (MarketplaceRegistry, MarketplaceMigrations).
     change-log: classpath:db/changelog/platform.yaml
-    default-schema: public
+    # This service's own schema in mvm_platform (the control-plane database); never public.
+    default-schema: catalog_platform
 
 mybatis:
   mapper-locations: classpath:mapper/*.xml
@@ -43,7 +45,7 @@ mybatis:
 mvm:
   tenancy:
     enabled: true
-    schema-per-tenant: true
+    database-per-marketplace: true
     tenant-url: ${TENANT_URL}
   http:
     max-request-size: 1MB   # bulk product imports (CSV up to 900 KB)

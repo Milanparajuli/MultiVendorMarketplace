@@ -99,7 +99,7 @@ shows how far every marketplace is migrated (`changesets`, `changelog_version`, 
 ```bash
 scripts/generate-dev-secrets.sh            # adds only the missing keys; never changes existing ones
 dc up -d postgres
-dc exec postgres bash /docker-entrypoint-initdb.d/01-create-service-databases.sh   # creates missing databases; safe to rerun
+dc exec postgres bash /docker-entrypoint-initdb.d/01-create-platform-database.sh   # creates missing logins and schemas; safe to rerun
 dc up --build -d
 ```
 
@@ -151,8 +151,9 @@ Every service needs exactly one profile, set with `SPRING_PROFILES_ACTIVE`; it r
 
 Each service has a `Dockerfile`; build one image per service and run it with:
 
-- **Its database**: `<SERVICE>_DB_URL` (JDBC URL), `<SERVICE>_DB_USERNAME` (default `mvm_<service>`) and `<SERVICE>_DB_PASSWORD`. One database per service; see
-  `infra/postgres/init/01-create-service-databases.sh` for what each needs.
+- **Its database**: `<SERVICE>_DB_URL` (JDBC URL of `mvm_platform`), `<SERVICE>_DB_USERNAME` (default `mvm_<service>`) and
+  `<SERVICE>_DB_PASSWORD`. Every service uses `mvm_platform` (its own schemas there) plus the marketplace databases; see
+  `infra/postgres/init/01-create-platform-database.sh` for the logins and schemas.
 - **Other services' URLs**: `AUTH_URL`, `TENANT_URL`, `VENDOR_URL`, `CATALOG_URL`, `INVENTORY_URL`, `ORDER_URL`,
   `PAYMENT_URL`, `DEVICE_URL`, `COMMUNICATION_URL`, `SCHEDULER_URL`, `TRANSFER_URL`, `FINANCE_URL`, `ACCOUNTING_URL` (internal network addresses).
 - **Secrets** (all listed in `.env.example`): each service's `<SERVICE>_SERVICE_CLIENT_SECRET` (32+ characters, all

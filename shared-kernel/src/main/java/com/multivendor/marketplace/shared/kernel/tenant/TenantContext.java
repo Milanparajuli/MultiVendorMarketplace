@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 /**
  * The marketplace (tenant) the current work belongs to: a tenant id, or {@link #PLATFORM} for the super-admin
  * level. Set by {@link TenantFilter} for requests, by the inbox for events and by {@link #run}/{@link #call} for
- * jobs. Data access in a schema-per-tenant service uses it to pick the schema; without it no tenant data is
+ * jobs. Data access in a database-per-marketplace service uses it to pick the schema; without it no tenant data is
  * reachable.
  */
 public final class TenantContext {

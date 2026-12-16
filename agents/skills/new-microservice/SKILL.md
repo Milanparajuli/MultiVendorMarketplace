@@ -92,7 +92,7 @@ not with clean-up later. Make the smallest correct change.
 - Every marketplace (tenant) has its own database `mvm_t_<uuid>`, with one schema per service in it; requests
   and events run with `TenantContext` set, and the connection goes to that database, in this service's schema.
   Add the new service's login to tenant-service's `mvm.tenant.database-logins`. Domain tables never go in
-  `public`. Background jobs loop with `TenantSchemas.forEachTenant`. A token is valid only in its own
+  `public`. Background jobs loop with `MarketplaceRegistry.forEachTenant`. A token is valid only in its own
   marketplace (`tid` claim); the gateway sets `X-Tenant-Id`, never the client.
 - The schema is owned by Liquibase (formatted SQL, `ddl-auto: none`; the tests run the changelogs). Never edit
   a changeset that has run anywhere (checksums are verified): add `<nnn+1>-<name>.sql` with a

@@ -54,7 +54,7 @@ get its own database by changing that entry, without code changes.
 3. **Status.** Each service checks the tenant's status from the same cache as entitlements: SUSPENDED blocks
    all calls; OVERDUE blocks writes except billing. No database call is needed.
 4. **Isolate.** Each marketplace has its own database (`mvm_t_<id>`); no database holds two marketplaces'
-   records. The shared libraries' tenancy support (shared-persistence `TenantSchemaDataSource`) wraps the
+   records. The shared libraries' tenancy support (shared-persistence `TenantRoutingDataSource`) wraps the
    DataSource: every borrowed connection comes from the current marketplace's pool, to its own database, with
    `search_path` set to the service's schema there (`order_service`, owned by order-service's login only).
    Without a marketplace the connection goes to the service's own database, schema `no_tenant` (empty), so the
@@ -76,7 +76,7 @@ get its own database by changing that entry, without code changes.
    |---|---|
    | Identification middleware (subdomain, domain, request data) | Next.js sends `X-Tenant: <subdomain>`; custom domains by host; the gateway resolves the id and overwrites `X-Tenant-Id` |
    | `tenancy()->initialize()` | `TenantFilter`: token's marketplace must match, status checked, `TenantContext` set |
-   | `DatabaseTenancyBootstrapper` | `TenantSchemaDataSource`: the marketplace's own database, the service's schema in it |
+   | `DatabaseTenancyBootstrapper` | `TenantRoutingDataSource`: the marketplace's own database, the service's schema in it |
    | `TenantCreated` → CreateDatabase, MigrateDatabase, Seed | tenant-service creates the database → `tenant.created` → each service migrates and seeds its schema, reports ready |
    | `tenancy()->run()`, tenant-aware queues | `TenantContext.run`; events carry the marketplace; jobs run per marketplace |
    | `tenants:migrate` | every marketplace migrated at each start; catch-up for missed ones |

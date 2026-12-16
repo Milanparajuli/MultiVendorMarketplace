@@ -41,19 +41,20 @@ new service consumes events, the sender's client needs `events.deliver`, and the
 
 ## 2. Database
 
-`infra/postgres/init/01-create-service-databases.sh`:
+`infra/postgres/init/01-create-platform-database.sh`: the login, and its schema in `mvm_platform` (add
+`<name>_console` too if the super-admin uses the service). There is no database per service.
 
 ```bash
-create_service_db mvm_order     mvm_order     "${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD is required}"
+service_login mvm_order         "${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD is required}"                 order_platform
 ```
 
 The script runs by itself only when the Postgres volume is first created. It is idempotent, so on an existing
 volume (after adding the password to `.env` and the Compose `postgres` environment) rerun it; existing
-databases are left alone:
+roles and schemas are left alone:
 
 ```bash
 docker compose -f infra/docker-compose.yml --env-file .env up -d postgres      # picks up the new password variable
-docker compose -f infra/docker-compose.yml --env-file .env exec -T postgres bash /docker-entrypoint-initdb.d/01-create-service-databases.sh
+docker compose -f infra/docker-compose.yml --env-file .env exec -T postgres bash /docker-entrypoint-initdb.d/01-create-platform-database.sh
 ```
 
 ## 3. Docker Compose (`infra/docker-compose.yml`)
@@ -76,7 +77,7 @@ docker compose -f infra/docker-compose.yml --env-file .env exec -T postgres bash
         condition: service_started
     environment:
       <<: *common-env
-      ORDER_DB_URL: jdbc:postgresql://postgres:5432/mvm_order
+      ORDER_DB_URL: jdbc:postgresql://postgres:5432/mvm_platform
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD}
       ORDER_SERVICE_CLIENT_SECRET: ${ORDER_SERVICE_CLIENT_SECRET}
 ```

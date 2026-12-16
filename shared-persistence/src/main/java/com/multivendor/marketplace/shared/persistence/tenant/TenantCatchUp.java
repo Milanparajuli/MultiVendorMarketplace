@@ -35,7 +35,7 @@ public class TenantCatchUp implements ApplicationListener<ApplicationReadyEvent>
     private static final Logger log = LoggerFactory.getLogger(TenantCatchUp.class);
     private static final Set<TenantStatus> OPEN = EnumSet.of(TenantStatus.ACTIVE, TenantStatus.OVERDUE, TenantStatus.SUSPENDED);
 
-    private final TenantSchemas schemas;
+    private final MarketplaceRegistry schemas;
     private final TenantDirectoryClient directory;
     private final List<TenantInitializer> initializers;
     private final String serviceName;
@@ -43,7 +43,7 @@ public class TenantCatchUp implements ApplicationListener<ApplicationReadyEvent>
     private final Duration delay;
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("tenant-catch-up").factory());
 
-    public TenantCatchUp(TenantSchemas schemas, TenantDirectoryClient directory, List<TenantInitializer> initializers, String serviceName,
+    public TenantCatchUp(MarketplaceRegistry schemas, TenantDirectoryClient directory, List<TenantInitializer> initializers, String serviceName,
                          Duration every, Duration delay) {
         this.schemas = schemas;
         this.directory = directory;

@@ -85,8 +85,8 @@ public class SchemaMigrator {
                 return Optional.empty();
             }
             try {
+                createIfMissing(connection, schema);
                 try (Statement st = connection.createStatement()) {
-                    st.execute("create schema if not exists \"" + schema + "\"");
                     st.execute("set search_path to \"" + schema + "\", public");
                 }
                 clearStaleLock(connection, schema);
@@ -124,6 +124,21 @@ public class SchemaMigrator {
             }
         }
         return true;
+    }
+
+    /** Checked first: "create schema if not exists" needs CREATE on the database even when the schema exists. */
+    private static void createIfMissing(Connection connection, String schema) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement("select 1 from pg_namespace where nspname = ?")) {
+            ps.setString(1, schema);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return;
+                }
+            }
+        }
+        try (Statement st = connection.createStatement()) {
+            st.execute("create schema if not exists \"" + schema + "\"");
+        }
     }
 
     private static void unlock(Connection connection, String schema) throws SQLException {

@@ -16,7 +16,7 @@ public final class TenantEventHandlers {
     }
 
     /** A new marketplace: prepare its schema, then report ready. Repeats are harmless. */
-    public static EventHandler tenantCreated(TenantSchemas schemas, TenantDirectoryClient directory, String serviceName,
+    public static EventHandler tenantCreated(MarketplaceRegistry schemas, TenantDirectoryClient directory, String serviceName,
                                              java.util.List<TenantInitializer> initializers) {
         return handler("tenant.created", event -> {
             UUID tenantId = UUID.fromString(event.payload().get("tenantId").asString());
