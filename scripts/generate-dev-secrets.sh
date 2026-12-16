@@ -68,11 +68,13 @@ ensure COMMUNICATION_CODE_SECRET "$(random 48)"
 ensure TRANSFER_SERVICE_CLIENT_SECRET "$(random 48)"
 ensure FINANCE_SERVICE_CLIENT_SECRET "$(random 48)"
 ensure ACCOUNTING_SERVICE_CLIENT_SECRET "$(random 48)"
+ensure AUTH_DATA_KEY "$(openssl rand -base64 32)"
 ensure VENDOR_DATA_KEY "$(openssl rand -base64 32)"
 ensure PAYMENT_MASTER_KEY "$(openssl rand -base64 32)"
 ensure PAYMENT_RETURN_ORIGINS http://localhost:3000
-ensure BOOTSTRAP_ADMIN_EMAIL admin@himalbazaar.local
-ensure BOOTSTRAP_ADMIN_PASSWORD "Admin-$(random 16)1"
+# scripts/start.sh passes fixed values; otherwise a random password.
+ensure BOOTSTRAP_ADMIN_EMAIL "${BOOTSTRAP_ADMIN_EMAIL:-admin@himalbazaar.local}"
+ensure BOOTSTRAP_ADMIN_PASSWORD "${BOOTSTRAP_ADMIN_PASSWORD:-Admin-$(random 16)1}"
 ensure SUPPORT_EMAIL acc@xyz.com
 ensure GATEWAY_ALLOWED_ORIGINS http://localhost:3000
 ensure API_PUBLIC_URL http://localhost:8088

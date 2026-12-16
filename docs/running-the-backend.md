@@ -30,6 +30,9 @@ java -version
 
 ## 1. Run everything with Docker (recommended)
 
+Shortest way: `scripts/start.sh` (Ubuntu) or `scripts\start-windows.cmd` (Windows) builds and starts the backend and
+the frontend and prints the super-admin sign-in; see the README's "Run it". The steps below are what they do.
+
 From the repository root:
 
 ```bash

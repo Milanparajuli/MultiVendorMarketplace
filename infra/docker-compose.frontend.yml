@@ -1,0 +1,17 @@
+# Adds the Next.js frontend (storefronts, seller centre, admin, platform console) to the stack at http://localhost:3000.
+# Used together with docker-compose.yml:
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.frontend.yml --env-file .env up --build -d
+# FRONTEND_DIR: the frontend repository, relative to this folder (default: next to the backend repository).
+services:
+  frontend:
+    build:
+      context: ${FRONTEND_DIR:-../../multi-vendor-marketplace-fe}
+    restart: unless-stopped
+    networks: [backend]
+    depends_on:
+      - gateway-service
+    environment:
+      # The browser never calls the gateway: the Next.js server does, over the Compose network.
+      API_BASE_URL: http://gateway-service:8088
+    ports:
+      - "127.0.0.1:3000:3000"

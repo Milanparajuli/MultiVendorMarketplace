@@ -8,24 +8,24 @@ Java 25, Spring Boot 4.2, Spring Cloud 2026.0, PostgreSQL 17.
 Every service is its own standalone Spring Boot project: own `pom.xml`, Maven wrapper, Dockerfile, database
 and version. Nothing builds them together.
 
-| Project            | Port | Owns                                                             | Database       |
+| Project            | Port | Owns                                                             | Schema in `mvm_platform` |
 |--------------------|------|------------------------------------------------------------------|----------------|
 | `gateway-service`   | 8088 | The only public entry point: routing, marketplace resolution (`X-Tenant` slug or host → `X-Tenant-Id`), CORS, auth rate limit, Swagger UI at `/docs` | — |
-| `auth-service`      | 8081 | Users, roles, sign-in, refresh tokens (per device), JWT signing, service tokens | `mvm_auth` |
-| `vendor-service`    | 8082 | Vendor applications, review, store profiles, staff, payout accounts | `mvm_vendor` |
-| `catalog-service`   | 8083 | Categories, products, variants, moderation, public product search | `mvm_catalog` |
-| `inventory-service` | 8084 | Stock levels, movements, reservations, returns | `mvm_inventory` |
-| `device-service`    | 8085 | Each user's devices, sign-in history (incl. failed attempts), device sign-out, push tokens | `mvm_device` |
-| `order-service`     | 8086 | Addresses, cart, checkout (coupon split, stock hold), one order split per store, vendor accept/reject/dispatch, delivery proof, payment and acceptance deadlines | `mvm_order` |
-| `payment-service`   | 8087 | eSewa and Khalti: starting payments, confirming them only through the provider's status API, background reconciliation, merchant keys per marketplace (encrypted); bank transfer, QR and cash on delivery verified by a second person; refunds with two-person approval | `mvm_payment` |
-| `scheduler-service` | 8090 | When each marketplace's background jobs run (schedule, pause, run now, history); the jobs themselves live in the services that own the data | `mvm_scheduler` |
-| `communication-service` | 8091 | Emails (SMTP; Mailpit locally), Firebase push, in-app notifications, one-time codes (password reset, email verification); listens to the other services' events | `mvm_communication` |
-| `transfer-service`  | 8092 | Stock transfers between a store's warehouses: draft, dispatch (units leave the source and are in transit), receipt with damaged and missing units, cancellation, status history; inventory-service moves the stock | `mvm_transfer` |
-| `finance-service`   | 8093 | Store earnings (pending, on hold until the return window ends and the order is paid, eligible), settlements prepared and approved by two people, statements with VAT on commission, payouts with TDS withheld, failed payouts, penalties and corrections, reconciliation with the books | `mvm_finance` |
-| `accounting-service` | 8094 | Double-entry books in Bikram Sambat fiscal months (Shrawan–Ashadh): automatic entries from orders, payments and settlements (agent model), vouchers approved by a second person, reversals, month and year close; IRD tax invoices and credit notes, Sales and Purchase Books, VAT return, TDS register, VAT/TDS deposits; trial balance, P&L, balance sheet, cash flow | `mvm_accounting` |
-| `tenant-service`    | 8089 | Marketplaces (tenants), plans, features and limits, per-marketplace overrides, status (suspend, overdue), custom domains, set-up progress | `mvm_tenant` |
+| `auth-service`      | 8081 | Users, roles, sign-in, refresh tokens (per device), JWT signing, service tokens | `auth_platform`, `auth_console` |
+| `vendor-service`    | 8082 | Vendor applications, review, store profiles, staff, payout accounts | `vendor_platform` |
+| `catalog-service`   | 8083 | Categories, products, variants, moderation, public product search | `catalog_platform` |
+| `inventory-service` | 8084 | Stock levels, movements, reservations, returns | `inventory_platform` |
+| `device-service`    | 8085 | Each user's devices, sign-in history (incl. failed attempts), device sign-out, push tokens | `device_platform`, `device_console` |
+| `order-service`     | 8086 | Addresses, cart, checkout (coupon split, stock hold), one order split per store, vendor accept/reject/dispatch, delivery proof, payment and acceptance deadlines | `order_platform` |
+| `payment-service`   | 8087 | eSewa and Khalti: starting payments, confirming them only through the provider's status API, background reconciliation, merchant keys per marketplace (encrypted); bank transfer, QR and cash on delivery verified by a second person; refunds with two-person approval | `payment_platform` |
+| `scheduler-service` | 8090 | When each marketplace's background jobs run (schedule, pause, run now, history); the jobs themselves live in the services that own the data | `scheduler` |
+| `communication-service` | 8091 | Emails (SMTP; Mailpit locally), Firebase push, in-app notifications, one-time codes (password reset, email verification); listens to the other services' events | `communication_platform` |
+| `transfer-service`  | 8092 | Stock transfers between a store's warehouses: draft, dispatch (units leave the source and are in transit), receipt with damaged and missing units, cancellation, status history; inventory-service moves the stock | `transfer_platform` |
+| `finance-service`   | 8093 | Store earnings (pending, on hold until the return window ends and the order is paid, eligible), settlements prepared and approved by two people, statements with VAT on commission, payouts with TDS withheld, failed payouts, penalties and corrections, reconciliation with the books | `finance_platform` |
+| `accounting-service` | 8094 | Double-entry books in Bikram Sambat fiscal months (Shrawan–Ashadh): automatic entries from orders, payments and settlements (agent model), vouchers approved by a second person, reversals, month and year close; IRD tax invoices and credit notes, Sales and Purchase Books, VAT return, TDS register, VAT/TDS deposits; trial balance, P&L, balance sheet, cash flow | `accounting_platform` |
+| `tenant-service`    | 8089 | Marketplaces (tenants), plans, features and limits, per-marketplace overrides, status (suspend, overdue), custom domains, set-up progress | `tenant_control` |
 | `shared-kernel`      | —    | **Library, not a service**: envelope, messages, errors, security, internal clients, API docs, tenancy (context, entitlements cache, feature gates) | — |
-| `shared-persistence` | —    | **Library**: outbox/inbox, audit trail, schema per marketplace, quotas, cursors, field encryption, background jobs | — |
+| `shared-persistence` | —    | **Library**: outbox/inbox, audit trail, database per marketplace, quotas, cursors, field encryption, background jobs | — |
 | `shared-test`        | —    | **Library, test scope**: a test marketplace, its schema and a configurable plan for the services' tests | — |
 | `infra/`            | —    | Local Docker Compose stack, Postgres init and Mailpit (local inbox at http://localhost:8025) | — |
 
@@ -249,21 +249,66 @@ Switch on `code`, never on `message`; show `message` to the user as is (it is wr
 
 ## Run it
 
-The full guide (IDE runs, tests, environments, troubleshooting) is [docs/running-the-backend.md](docs/running-the-backend.md).
+Everything (13 services, Postgres, Mailpit, pgAdmin and the frontend) runs in Docker. You only need Docker:
+Docker Engine with the Compose plugin on Ubuntu, Docker Desktop on Windows. The frontend is picked up from the
+folder next to this repository (`../multi-vendor-marketplace-fe`); without it, only the backend starts.
+
+The start scripts create **only the platform database** (`mvm_platform`) and the **platform super-admin**; no
+marketplace. Create marketplaces in the platform console.
+
+| | Ubuntu | Windows |
+|---|---|---|
+| Start (first run builds the images: several minutes) | `scripts/start.sh` | double-click `scripts\start-windows.cmd`, or run it in a terminal |
+| Stop, keep the data | `scripts/start.sh --stop` | `scripts\start-windows.cmd -Stop` |
+| Wipe all data and start fresh | `scripts/start.sh --reset` | `scripts\start-windows.cmd -Reset` |
+| Frontend somewhere else | `FRONTEND_DIR=/path/to/fe scripts/start.sh` | `scripts\start-windows.cmd -FrontendDir C:\path\to\fe` |
+
+**Platform super-admin** (local development only; written at the top of both scripts):
+
+| Email | Password |
+|---|---|
+| `admin@himalbazaar.local` | `SuperAdmin-2026` |
+
+These go into `.env` when the scripts first create it; an existing `.env` keeps its own values, and the scripts
+print the ones in use. The account is created on the first start only (while no super-admin exists): to change it
+later, edit `BOOTSTRAP_ADMIN_*` in `.env` and start with `--reset` / `-Reset`.
+
+When it is up:
+
+| What | Where |
+|---|---|
+| Platform console (sign in as the super-admin) | http://admin.localhost:3000 |
+| A marketplace's storefront, seller centre and admin | http://`<slug>`.localhost:3000 |
+| API docs (Swagger) | http://localhost:8088/docs |
+| pgAdmin (server "mvm (local)", no sign-in) | http://localhost:5050 |
+| Emails sent locally (Mailpit) | http://localhost:8025 |
+| Postgres for your own SQL client (user `postgres`, password `POSTGRES_PASSWORD` in `.env`) | `localhost:5433` |
+
+`*.localhost` addresses work in Chrome, Edge and Firefox without editing the hosts file.
+
+**Windows notes.** Clone with Git's default settings: `.gitattributes` keeps shell scripts and `mvnw` with Unix line
+endings, which the Linux containers need. A checkout made before that file existed may have Windows line endings;
+re-checkout once (`git rm -r --cached . && git reset --hard`, after committing your work). If the script is blocked,
+run it through the `.cmd` file, which starts PowerShell with `-ExecutionPolicy Bypass` for this script only.
+
+### Manual start with Docker (any system)
+
+What the scripts do, step by step:
 
 ```bash
-scripts/generate-dev-secrets.sh                                     # once: random .env + RSA signing key
-docker compose -f infra/docker-compose.yml --env-file .env up --build -d
-curl localhost:8088/actuator/health
-docker compose -f infra/docker-compose.yml --env-file .env down     # stop (add -v to wipe the database)
+scripts/generate-dev-secrets.sh        # once: .env with random secrets + secrets/jwt-signing.pem (Ubuntu; needs openssl)
+docker compose -f infra/docker-compose.yml -f infra/docker-compose.frontend.yml --env-file .env up --build -d
+curl localhost:8088/actuator/health    # the gateway answers once the services are up
+docker compose -f infra/docker-compose.yml -f infra/docker-compose.frontend.yml --env-file .env down      # stop
+docker compose -f infra/docker-compose.yml -f infra/docker-compose.frontend.yml --env-file .env down -v   # stop and wipe
 ```
 
-The platform super-admin's email and password are in `.env` (`BOOTSTRAP_ADMIN_*`); sign in with
-`X-Tenant: platform`, then create the first marketplace with `POST /api/v1/platform/tenants`. Remove
-`BOOTSTRAP_ADMIN_*` once you have signed in; it is only used while no super-admin exists.
+Leave out `-f infra/docker-compose.frontend.yml` to run only the backend (for example with `npm run dev` in the
+frontend; stop the frontend container first, both use port 3000). On Windows without the script, create `.env`
+and the key once with `scripts\start-windows.cmd`, then use the same `docker compose` commands in PowerShell. The
+full guide (IDE runs, tests, environments, troubleshooting) is [docs/running-the-backend.md](docs/running-the-backend.md).
 
-The database layout is `mvm_platform` plus one database per marketplace. If your Postgres volume predates that,
-wipe it once: `docker compose -f infra/docker-compose.yml --env-file .env down -v`.
+The API alone: sign in with `X-Tenant: platform`, then create a marketplace with `POST /api/v1/platform/tenants`.
 
 **Demo data**: with the stack running, `python3 scripts/seed-demo.py .env` creates the marketplace `himal`
 (open http://himal.localhost:3000): a category tree, brands, three approved stores with products, variants, photos
