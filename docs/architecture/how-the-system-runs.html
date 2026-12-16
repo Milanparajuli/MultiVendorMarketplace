@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the marketplace runs</title>
+<meta name="claude:search" content="A route map of a multi-vendor marketplace platform: which function calls which, from the super-admin setting up the platform and creating a marketplace to customers ordering and sellers being paid. Flows are grouped by category, each drawn as a chain of function stops with the HTTP calls, events and jobs between services labelled. A searchable index of every function and a list of tested weak points close the page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e3edf0);--soft:light-dark(#4b5d66,#9fb4bc);
+--sea:light-dark(#bfe3ee,#12303d);--panel:light-dark(#ffffff,#13242e);--line:light-dark(#d5dcd6,#27414d);
+--brown:light-dark(#a8551b,#e08a4d);--mag:light-dark(#d6127e,#ff4fa8);--teal:light-dark(#1f7a8c,#5cc3d6);--grey:light-dark(#6b7f88,#8ea3ab)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--sea)}
+h1{font-weight:800;font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 12px}
+h2{font-weight:800;font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 8px}
+h3{font-weight:800;font-size:21px;line-height:1.2;margin:28px 0 4px}
+p{max-width:70ch;margin:0 0 12px}
+.lede{font-size:18px}
+code,.mono{font-family:"Overpass Mono",ui-monospace,monospace;font-size:.88em}
+figure{margin:20px 0 0}
+figcaption{color:var(--soft);font-size:14px;margin-top:8px;max-width:80ch}
+.map{overflow-x:auto}
+.map svg{display:block;width:100%;min-width:640px;height:auto;color:var(--ink)}
+svg text{font-family:Overpass,system-ui,sans-serif;font-size:13px;fill:currentColor}
+svg .b{font-weight:800;font-size:14px}
+svg .s{font-size:12px;fill:var(--soft)}
+svg .box{fill:var(--panel);stroke:currentColor;stroke-width:1.2}
+svg .cp{fill:none;stroke:var(--brown);stroke-width:2}
+svg .mk{fill:none;stroke:currentColor;stroke-width:2}
+svg .shr{fill:var(--sea);stroke:none}
+svg .ln{fill:none;stroke:currentColor;stroke-width:1.6}
+svg .ev{fill:none;stroke:var(--mag);stroke-width:2;stroke-dasharray:6 4}
+svg .jb{fill:none;stroke:var(--brown);stroke-width:2}
+svg .tm{fill:var(--mag)} svg .tb{fill:var(--brown)}
+nav.scroll{display:flex;gap:8px;padding:12px max(5vw,16px);background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid var(--line)}
+nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--ink)}
+@media(max-width:900px){nav.scroll{position:static}}
+.scroll{overflow-x:auto}
+.kinds{display:flex;flex-wrap:wrap;gap:8px 20px;margin:16px 0 0;padding:0;list-style:none;font-size:14px}
+.kinds li{display:flex;align-items:center;gap:8px}
+.sw{display:inline-block;width:28px;height:0;border-top:3px solid}
+.part{border-top:1px solid var(--line)}
+.part.alt{background:var(--panel)}
+.tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:16px 0}
+.tools input{font:16px Overpass,system-ui,sans-serif;padding:10px 14px;min-height:44px;width:min(420px,100%);border:1.5px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+.tools input:focus-visible{outline:3px solid var(--teal);outline-offset:1px}
+.tools span{color:var(--soft);font-size:14px}
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:16px;margin-top:8px}
+.cat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.part.alt .cat{background:var(--bg)}
+.cat h4{margin:0 0 2px;font-size:17px;font-weight:800}
+.cat .who{font-size:13px;color:var(--soft);margin-bottom:8px}
+.cat ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 10px}
+.cat li a{font-family:"Overpass Mono",ui-monospace,monospace;font-size:13px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
+.cat li a:hover{border-color:var(--mag)}
+.flow{margin-top:28px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px clamp(14px,2.4vw,26px)}
+.part.alt .flow{background:var(--bg)}
+.flow h3{margin-top:0}
+.flow>p{color:var(--soft);font-size:15px}
+ol.route{list-style:none;margin:12px 0 0;padding:0 0 0 22px;border-left:3px solid var(--line)}
+ol.route>li{position:relative;padding:6px 0 10px}
+ol.route>li::before{content:"";position:absolute;left:-31px;top:15px;width:13px;height:13px;border-radius:50%;background:var(--bg);border:3px solid var(--g)}
+.g-market{--g:var(--ink)}.g-control{--g:var(--brown)}.g-web{--g:var(--teal)}.g-shared{--g:var(--grey)}.g-ext{--g:var(--mag)}
+.hop{font-size:13px;font-weight:600;margin:0 0 4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hop::before{content:"";width:22px;border-top:2px solid currentColor}
+.h-http{color:var(--ink)}.h-event{color:var(--mag)}.h-event::before{border-top-style:dashed}
+.h-job,.h-timer,.h-start{color:var(--brown)}.h-user{color:var(--teal)}.h-ext{color:var(--mag)}.h-ret,.h-call{color:var(--soft)}
+.stop{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.svc{font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;border:1.5px solid var(--g);color:var(--g);white-space:nowrap}
+.fn{font-family:"Overpass Mono",ui-monospace,monospace;font-weight:600;font-size:14.5px;overflow-wrap:anywhere}
+.note{font-size:14.5px}
+.file{flex-basis:100%;font-family:"Overpass Mono",ui-monospace,monospace;font-size:12px;color:var(--soft);overflow-wrap:anywhere}
+a.gap{font-size:12px;font-weight:800;color:#fff;background:var(--brown);padding:1px 8px;border-radius:999px;text-decoration:none;white-space:nowrap}
+:root[data-theme=dark] a.gap{color:#0d1c24}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) a.gap{color:#0d1c24}}
+li.hit .fn{background:color-mix(in srgb,var(--mag) 18%,transparent)}
+.hide{display:none!important}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--soft);font-weight:600}
+td .mono{font-size:13px}
+.ok{color:var(--teal);font-weight:800}.bad{color:var(--brown);font-weight:800}
+.gaps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:16px;margin-top:16px}
+.gapc{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--brown);border-radius:10px;padding:14px 16px}
+.gapc h4{margin:0 0 4px;font-size:17px;font-weight:800}
+.gapc .where{font-family:"Overpass Mono",ui-monospace,monospace;font-size:13px;color:var(--soft);margin-bottom:6px}
+.gapc p{font-size:15px;margin:0 0 6px}
+.gapc .fix{font-size:14px;color:var(--soft)}
+.gapc:target{outline:3px solid var(--mag)}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+<div class="wrap">
+<h1>How the marketplace runs</h1>
+<p class="lede">Everything starts with one super-admin request and moves on in four ways: a function calling the next one inside a service, an HTTP call to another service, an event through the outbox, or a timed job. Below, the whole system first, then each flow as a chain of the functions that run it, from building the platform to a customer's order and the seller's payout.</p>
+<figure class="map">
+<svg viewBox="0 0 1000 560" role="img" aria-label="Overview: super-admin and marketplace users reach Next.js, then the gateway, which resolves the marketplace with tenant-service and forwards to the 11 marketplace services. tenant-service announces new marketplaces by event; services report ready; scheduler-service starts their jobs. Every service runs the same shared tenancy, event and job machinery.">
+<defs>
+<marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="tm"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="tb"/></marker>
+</defs>
+<rect class="box" x="10" y="40" width="160" height="60" rx="8"/><text class="b" x="22" y="65">Super-admin</text><text class="s" x="22" y="86">admin.&lt;root&gt; console</text>
+<rect class="box" x="10" y="248" width="160" height="76" rx="8"/><text class="b" x="22" y="272">Customers, sellers,</text><text class="b" x="22" y="290">marketplace admins</text><text class="s" x="22" y="310">&lt;slug&gt;.&lt;root&gt;</text>
+<rect class="box" x="205" y="150" width="130" height="70" rx="8"/><text class="b" x="217" y="176">Next.js</text><text class="s" x="217" y="196">/api/gw proxy,</text><text class="s" x="217" y="211">server side only</text>
+<rect class="box" x="372" y="140" width="135" height="92" rx="8"/><text class="b" x="384" y="164">gateway-service</text><text class="s" x="384" y="184">TenantResolution</text><text class="s" x="384" y="199">Filter: slug → id</text><text class="s" x="384" y="214">routes /api/v1/**</text>
+<path class="ln" d="M170,70 C190,90 190,150 205,170" marker-end="url(#ai)"/>
+<path class="ln" d="M170,286 C190,270 190,215 205,200" marker-end="url(#ai)"/>
+<text class="s" x="178" y="128">HTTPS</text>
+<path class="ln" d="M335,185 L372,185" marker-end="url(#ai)"/><text class="s" x="336" y="246">X-Tenant: slug</text>
+<rect class="cp" x="530" y="20" width="460" height="150" rx="12"/>
+<text class="b" x="546" y="44">Control plane · database mvm_platform</text>
+<rect class="box" x="546" y="58" width="150" height="96" rx="8"/><text class="b" x="558" y="82">tenant-service</text><text class="s" x="558" y="102">marketplaces, plans,</text><text class="s" x="558" y="118">readiness, status</text><text class="s" x="558" y="140">tenant_control</text>
+<rect class="box" x="708" y="58" width="130" height="96" rx="8"/><text class="b" x="720" y="82">scheduler-service</text><text class="s" x="720" y="102">job schedules</text><text class="s" x="720" y="118">and runs</text><text class="s" x="720" y="140">scheduler</text>
+<rect class="box" x="850" y="58" width="128" height="96" rx="8"/><text class="b" x="862" y="82">super-admin data</text><text class="s" x="862" y="102">auth_console</text><text class="s" x="862" y="118">device_console</text><text class="s" x="862" y="140">+ &lt;svc&gt;_platform</text>
+<path class="ln" d="M470,140 C490,110 515,100 546,100" marker-end="url(#ai)"/><text class="s" x="412" y="118">resolve slug</text>
+<path class="ln" d="M507,215 C525,240 530,262 546,268" marker-end="url(#ai)"/><text class="s" x="440" y="262">X-Tenant-Id</text>
+<path class="ev" d="M600,154 L600,244" marker-end="url(#am)"/><text x="594" y="196" text-anchor="end" style="fill:var(--mag);font-weight:600">tenant.created,</text><text x="594" y="211" text-anchor="end" style="fill:var(--mag);font-weight:600">entitlements-changed</text>
+<path class="ln" d="M672,244 L672,154" marker-end="url(#ai)"/><text x="678" y="200">ready</text>
+<path class="jb" d="M773,154 L773,244" marker-end="url(#ab)"/><text x="779" y="200" style="fill:var(--brown);font-weight:600">POST /internal/v1/jobs</text>
+<rect class="mk" x="530" y="212" width="460" height="246" rx="12"/>
+<text class="b" x="546" y="236">Inside each marketplace · database mvm_t_&lt;id&gt;</text>
+<g>
+<rect class="box" x="546" y="250" width="100" height="38" rx="6"/><text x="596" y="274" text-anchor="middle">auth</text>
+<rect class="box" x="656" y="250" width="100" height="38" rx="6"/><text x="706" y="274" text-anchor="middle">vendor</text>
+<rect class="box" x="766" y="250" width="100" height="38" rx="6"/><text x="816" y="274" text-anchor="middle">catalog</text>
+<rect class="box" x="876" y="250" width="100" height="38" rx="6"/><text x="926" y="274" text-anchor="middle">inventory</text>
+<rect class="box" x="546" y="298" width="100" height="38" rx="6"/><text x="596" y="322" text-anchor="middle">order</text>
+<rect class="box" x="656" y="298" width="100" height="38" rx="6"/><text x="706" y="322" text-anchor="middle">payment</text>
+<rect class="box" x="766" y="298" width="100" height="38" rx="6"/><text x="816" y="322" text-anchor="middle">finance</text>
+<rect class="box" x="876" y="298" width="100" height="38" rx="6"/><text x="926" y="322" text-anchor="middle">accounting</text>
+<rect class="box" x="546" y="346" width="100" height="38" rx="6"/><text x="596" y="370" text-anchor="middle">communication</text>
+<rect class="box" x="656" y="346" width="100" height="38" rx="6"/><text x="706" y="370" text-anchor="middle">device</text>
+<rect class="box" x="766" y="346" width="100" height="38" rx="6"/><text x="816" y="370" text-anchor="middle">transfer</text>
+</g>
+<text class="s" x="546" y="410">One schema per service, owned by that service's login.</text>
+<text class="s" x="546" y="428">Services talk by internal HTTP and by events (outbox → inbox).</text>
+<text class="s" x="546" y="446">11 services × every marketplace; one database each.</text>
+<rect class="shr" x="10" y="478" width="980" height="72" rx="10"/>
+<text class="b" x="26" y="502">Inside every service (shared-kernel, shared-persistence)</text>
+<text x="26" y="524">TenantFilter → TenantEntitlements.of → TenantRoutingDataSource.getConnection → MarketplaceDatabases.pool</text>
+<text x="26" y="542">OutboxPublisher → OutboxRelay → InboundEventService · JobExecutor · MarketplaceRegistry → SchemaMigrator</text>
+</svg>
+<figcaption>The whole system. Brown is the control plane (one database, <code>mvm_platform</code>); dark is what each marketplace gets (its own database). Magenta dashes are events, brown lines are jobs, plain lines are HTTP.</figcaption>
+</figure>
+<ul class="kinds" aria-label="How one function reaches the next">
+<li><span class="sw" style="border-color:var(--teal)"></span>request from a person</li>
+<li><span class="sw" style="border-color:var(--ink)"></span>HTTP between services</li>
+<li><span class="sw" style="border-color:var(--mag);border-top-style:dashed"></span>event (outbox → inbox)</li>
+<li><span class="sw" style="border-color:var(--brown)"></span>job, timer or start-up</li>
+<li><span class="sw" style="border-color:var(--soft)"></span>plain call inside the service</li>
+</ul>
+</div>
+</header>
+
+<nav class="scroll" id="nav" aria-label="Sections"></nav>
+
+<section class="band part" id="all">
+<div class="wrap">
+<h2>Every function, by category</h2>
+<p>Platform categories run on the super-admin side and in <code>mvm_platform</code>; marketplace categories run inside one marketplace's database. Click a name to jump to its place in a flow.</p>
+<div class="tools"><input id="q" type="search" placeholder="Find a function, event or endpoint" aria-label="Find a function, event or endpoint" autocomplete="off"><span id="count"></span></div>
+<h3>The platform: super-admin side</h3>
+<div class="cats" id="cats-platform"></div>
+<h3>Inside a marketplace</h3>
+<div class="cats" id="cats-market"></div>
+</div>
+</section>
+
+<div id="flows"></div>
+
+<section class="band part" id="breaks">
+<div class="wrap">
+<h2>Where onboarding and running can break</h2>
+<p class="lede">Onboarding recovered from every failure caused on the live stack. Two weaknesses remain: the super-admin can't see why a marketplace is stuck, and a tenant-service outage takes marketplaces down within 10 minutes. Tested on 16 December 2026, local stack, 5 marketplaces.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>What was done</th><th>What happened</th><th>Verdict</th></tr></thead>
+<tbody id="tests"></tbody>
+</table>
+</div>
+<h3>Weak points, pinned to the function where they happen</h3>
+<div class="gaps" id="gaps"></div>
+</div>
+</section>
+
+<footer class="band">
+<div class="wrap">
+<p>Function names, files and line numbers come from the backend at commit e489b17 (branch feature/platform-database) and the frontend on feature/two-step-signin. Java paths are short: they sit under <code>&lt;service&gt;/src/main/java/com/multivendor/marketplace/</code>; <code>shared/…</code> is shared-kernel or shared-persistence.</p>
+</div>
+</footer>
+
+<script>
+{
+const SVC={
+tenant:['tenant-service','control'],scheduler:['scheduler-service','control'],gateway:['gateway-service','control'],
+web:['Next.js','web'],every:['every service','shared'],ext:['outside','ext'],
+auth:['auth','market'],vendor:['vendor','market'],catalog:['catalog','market'],inventory:['inventory','market'],order:['order','market'],
+payment:['payment','market'],finance:['finance','market'],accounting:['accounting','market'],communication:['communication','market'],device:['device','market']};
+
+// step: "svc|function|file:line|hop|note|gap"   hop: kind:detail (user, http, event, job, timer, start, ext, ret) or empty
+const CATS=[
+{id:'platform-start',group:'platform',name:'Platform start-up',who:'Every service, at boot',flows:[
+{t:'The platform starts',d:'What runs before anyone signs in: the super-admin account, plans, each service\'s own schema, and the background roll-out of migrations.',s:[
+'auth|BootstrapAdminInitializer.run|auth/user/BootstrapAdminInitializer.java:44|start:ApplicationRunner|Creates the super-admin if none exists',
+'tenant|Liquibase 002-starter-plans.sql|tenant-service/…/db/changelog/platform/002-starter-plans.sql|start:Liquibase|Seeds the STARTER, GROWTH and ENTERPRISE plans',
+'every|SharedPersistenceAutoConfiguration.platformSchemaBootstrap|shared/persistence/SharedPersistenceAutoConfiguration.java:43|start:bean set-up|Runs before Spring\'s Liquibase in every service',
+'every|PlatformSchemas.ensure|shared/persistence/tenant/PlatformSchemas.java:16||Creates <svc>_platform in mvm_platform if missing; pg_trgm in public',
+'every|MarketplaceRegistry.prepare|shared/persistence/tenant/MarketplaceRegistry.java:69|start:ApplicationReadyEvent|Brings the super-admin (console) schema up to date',
+'every|SchemaMigrator.migrate|shared/persistence/tenant/SchemaMigrator.java:80||Liquibase update under a PostgreSQL advisory lock',
+'tenant|TenantDatabaseProvisioner.provisionOpen|tenant/tenant/TenantDatabaseProvisioner.java:65|start:ApplicationReadyEvent|Makes sure every open marketplace has its database',
+'every|MarketplaceMigrations.run|shared/persistence/tenant/MarketplaceMigrations.java:67|timer:5 s after start, then every 15 min|Background roll-out after an upgrade',
+'every|MarketplaceRegistry.behind|shared/persistence/tenant/MarketplaceRegistry.java:117||Marketplaces still on an older version, oldest first',
+'every|MarketplaceRegistry.migrateIfFree|shared/persistence/tenant/MarketplaceRegistry.java:134||Skips one that another instance is migrating',
+'every|TenantCatchUp.run|shared/persistence/tenant/TenantCatchUp.java:73|timer:every 15 min|Sets up marketplaces this service never heard of',
+'tenant|InternalTenantController.list|tenant/web/InternalTenantController.java:46|http:GET /internal/v1/tenants|The marketplace list']}]},
+
+{id:'super-admin',group:'platform',name:'Super-admin',who:'Signs in at platform level, builds plans and marketplaces',flows:[
+{t:'The super-admin signs in',d:'X-Tenant: platform needs no lookup. The session and its events live in mvm_platform (auth_console, auth_platform).',s:[
+'web|handle|fe: src/app/api/gw/[...path]/route.ts:18|user:POST /api/gw/auth/login|Server-side proxy; reads cookies',
+'web|gatewayFetch|fe: src/lib/gateway/gateway.server.ts:20||Adds X-Tenant: platform',
+'gateway|TenantResolutionFilter.doFilterInternal|gateway/TenantResolutionFilter.java:75|http:POST /api/v1/auth/login|“platform” is not looked up',
+'auth|AuthController.login|auth/web/AuthController.java:54|http:routed by path|',
+'auth|AuthService.login|auth/authentication/AuthService.java:92||Password, lockout; two-step challenge when on',
+'auth|AuthService.startSession|auth/authentication/AuthService.java:214||Refresh-token family and session',
+'auth|TokenIssuer.issueUserToken|auth/token/TokenIssuer.java:37||Signs the JWT; SUPER_ADMIN only at platform level',
+'auth|AuthEvents.signedIn|auth/authentication/AuthEvents.java:31||Outbox auth.signed-in']},
+{t:'The super-admin creates a plan and a marketplace',d:'The marketplace row and its tenant.created event are saved in one transaction; the database is created right after the commit.',s:[
+'tenant|PlatformController.createPlan|tenant/web/PlatformController.java:90|user:POST /api/v1/platform/plans|',
+'tenant|PlanService.create|tenant/plan/PlanService.java:78||Plan code, features, limits, settings',
+'tenant|PlatformController.create|tenant/web/PlatformController.java:128|user:POST /api/v1/platform/tenants|Slug, profile, plan, first administrator',
+'tenant|TenantAdminService.create|tenant/tenant/TenantAdminService.java:86||Reserved and taken slugs; saves the marketplace as PROVISIONING|hash',
+'tenant|OutboxPublisher.publish|shared/persistence/event/OutboxPublisher.java:36||tenant.created, in the same transaction',
+'tenant|TenantDatabaseProvisioner.provisionQuietly|tenant/tenant/TenantDatabaseProvisioner.java:52|ret:after the commit|Errors are only logged|prov',
+'tenant|TenantDatabaseProvisioner.provision|tenant/tenant/TenantDatabaseProvisioner.java:47||',
+'tenant|MarketplaceDatabases.create|shared/persistence/tenant/MarketplaceDatabases.java:191||CREATE DATABASE mvm_t_<id>; grants the services\' logins',
+'tenant|TenantDatabaseProvisioner.provisionPending|tenant/tenant/TenantDatabaseProvisioner.java:61|timer:every 1 min|Retries marketplaces still PROVISIONING']}]},
+
+{id:'onboarding',group:'platform',name:'Marketplace onboarding',who:'tenant.created → every service → ACTIVE',flows:[
+{t:'tenant.created reaches every service, and the marketplace opens',d:'Each of the 11 marketplace services builds its schema in the new database and reports ready. When the last one has, the marketplace is ACTIVE.',s:[
+'tenant|OutboxRelay.relay|shared/persistence/event/OutboxRelay.java:67|timer:every 1 s; full sweep every 30 s|In tenant-service|churn',
+'tenant|OutboxRelay.claim|shared/persistence/event/OutboxRelay.java:108||Leases due deliveries (SKIP LOCKED)',
+'tenant|OutboxRelay.deliver|shared/persistence/event/OutboxRelay.java:134||Backoff 2 s doubling to 10 min, forever|retry',
+'every|InboundEventController.receive|shared/persistence/event/InboundEventController.java:29|http:POST /internal/v1/events|Same call to each of the 11 services',
+'every|InboundEventService.receive|shared/persistence/event/InboundEventService.java:64||Inbox row: a repeat stops here',
+'every|TenantEventHandlers.tenantCreated|shared/persistence/tenant/TenantEventHandlers.java:19||',
+'every|MarketplaceRegistry.prepare|shared/persistence/tenant/MarketplaceRegistry.java:69||Waits up to 60 s for the migration lock|unrec',
+'every|SchemaMigrator.migrate|shared/persistence/tenant/SchemaMigrator.java:80||Creates <svc>_service in mvm_t_<id>, runs the tenant changelog',
+'auth|FirstAdminInitializer.initialize|auth/user/FirstAdminInitializer.java:38||The only initializer: the marketplace\'s first ADMIN',
+'every|TenantDirectoryClient.ready|shared/kernel/tenant/TenantDirectoryClient.java:33||Sent before the inbox transaction commits|ready',
+'tenant|InternalTenantController.ready|tenant/web/InternalTenantController.java:69|http:POST /internal/v1/tenants/{id}/services/{svc}/ready|The caller must be that service',
+'tenant|TenantAdminService.serviceReady|tenant/tenant/TenantAdminService.java:255||Records it; the last one moves the marketplace to ACTIVE',
+'tenant|EntitlementsChanges.changed|tenant/tenant/EntitlementsChanges.java:30||New version; outbox tenant.entitlements-changed',
+'every|TenantEventHandlers.entitlementsChanged|shared/persistence/tenant/TenantEventHandlers.java:32|event:tenant.entitlements-changed|',
+'every|TenantEntitlements.changed|shared/kernel/tenant/TenantEntitlements.java:95||Drops the older cached snapshot',
+'scheduler|MarketplaceSync.sync|scheduler/job/MarketplaceSync.java:53|timer:every 60 s|Learns about the new marketplace',
+'scheduler|MarketplaceSync.apply|scheduler/job/MarketplaceSync.java:71||Creates its job schedules']}]},
+
+{id:'lifecycle',group:'platform',name:'Running a marketplace',who:'Status, plan, overrides, domains',flows:[
+{t:'Suspend, change plan, override',d:'Every change ends in one event; each service reloads the marketplace\'s status and plan on its next request.',s:[
+'tenant|PlatformController.suspend · reinstate · overdue · terminate|tenant/web/PlatformController.java:203|user:POST /api/v1/platform/tenants/{id}/suspend …|',
+'tenant|TenantAdminService.changeStatus|tenant/tenant/TenantAdminService.java:238||History and audit',
+'tenant|TenantAdminService.changePlan|tenant/tenant/TenantAdminService.java:129|user:POST /api/v1/platform/tenants/{id}/plan|',
+'tenant|TenantAdminService.overrideFeature · overrideLimit · overrideSetting|tenant/tenant/TenantAdminService.java:141|user:PUT …/features/{f} · limits/{q} · settings/{s}|With reason and expiry',
+'tenant|TenantAdminService.expireOverrides|tenant/tenant/TenantAdminService.java:318|timer:every 1 min|Removes expired overrides',
+'tenant|EntitlementsChanges.changed|tenant/tenant/EntitlementsChanges.java:30||One event for all of the above',
+'every|TenantEntitlements.changed|shared/kernel/tenant/TenantEntitlements.java:95|event:tenant.entitlements-changed|',
+'every|TenantFilter.refusal|shared/kernel/tenant/TenantFilter.java:111|ret:next request|SUSPENDED refuses all; OVERDUE is read-only|suspend']},
+{t:'Custom domains',d:'A verified host resolves to the marketplace exactly like its slug.',s:[
+'tenant|TenantAdminService.addDomain|tenant/tenant/TenantAdminService.java:276|user:POST /api/v1/platform/tenants/{id}/domains|Needs CUSTOM_DOMAIN; random token',
+'tenant|TenantAdminService.verifyDomain|tenant/tenant/TenantAdminService.java:297|user:POST …/domains/{host}/verify|Marks it verified|dns',
+'gateway|TenantResolutionFilter.lookup|gateway/TenantResolutionFilter.java:100|user:any request to that host|',
+'tenant|TenantDirectory.resolve|tenant/tenant/TenantDirectory.java:123|http:GET /internal/v1/tenants/resolve?host=|Only verified hosts match']}]},
+
+{id:'request',group:'market',name:'Every request',who:'Browser → Next.js → gateway → service → database',flows:[
+{t:'One request, end to end',d:'Every storefront, seller and admin call takes this path. The marketplace comes from the host or X-Tenant, never from the client\'s X-Tenant-Id.',s:[
+'web|handle|fe: src/app/api/gw/[...path]/route.ts:18|user:any /api/gw/*|Site from Host; cookies',
+'web|renew|fe: src/app/api/gw/[...path]/route.ts:31||Refreshes an expired access token',
+'web|gatewayFetch|fe: src/lib/gateway/gateway.server.ts:20||X-Tenant, Bearer token, device headers',
+'gateway|TenantResolutionFilter.doFilterInternal|gateway/TenantResolutionFilter.java:75|http:/api/v1/**|Drops a client X-Tenant-Id',
+'gateway|TenantResolutionFilter.lookup|gateway/TenantResolutionFilter.java:100||Cached; an expired answer if tenant-service is down|gw',
+'tenant|TenantDirectory.resolve|tenant/tenant/TenantDirectory.java:118|http:GET /internal/v1/tenants/resolve|Only on a cache miss',
+'gateway|route table|gateway-service/…/application.yaml:23|ret:back in the gateway|Path → service; adds X-Tenant-Id',
+'every|TenantFilter.doFilterInternal|shared/kernel/tenant/TenantFilter.java:48|http:forwarded request|The token\'s tid must equal X-Tenant-Id',
+'every|TenantEntitlements.of|shared/kernel/tenant/TenantEntitlements.java:37||Cached status and plan, up to 10 min|stale',
+'every|TenantFilter.refusal|shared/kernel/tenant/TenantFilter.java:111||PROVISIONING, SUSPENDED, OVERDUE rules',
+'every|TenantRoutingDataSource.getConnection|shared/persistence/tenant/TenantRoutingDataSource.java:77||Every JPA, MyBatis and JdbcClient borrow',
+'every|MarketplaceRegistry.ensureCurrent|shared/persistence/tenant/MarketplaceRegistry.java:87||Migrates now if this marketplace is behind',
+'every|MarketplaceDatabases.pool|shared/persistence/tenant/MarketplaceDatabases.java:118||Pool to mvm_t_<id>; search_path = <svc>_service']}]},
+
+{id:'accounts',group:'market',name:'Accounts',who:'Sign-in, two-step, refresh, register, codes',flows:[
+{t:'Sign in, two-step, refresh',d:'The two-step challenge travels in an httpOnly cookie; refresh tokens rotate and a reused one ends the whole family.',s:[
+'web|LoginForm.onSubmit|fe: src/app/(public)/(auth)/_components/login-form.tsx:32|user:sign-in form|',
+'web|useLogin|fe: src/app/(public)/(auth)/_service/auth.query.ts:14||',
+'auth|AuthController.login|auth/web/AuthController.java:55|http:POST /api/v1/auth/login|',
+'auth|AuthService.login|auth/authentication/AuthService.java:92||',
+'auth|TwoStepSignIn.challenge|auth/twofactor/TwoStepSignIn.java:177||5-minute challenge when two-step is on',
+'auth|AuthService.completeSignIn|auth/authentication/AuthService.java:136|user:POST /api/v1/auth/login/code|',
+'auth|TwoStepSignIn.verify|auth/twofactor/TwoStepSignIn.java:149||App code or recovery code',
+'auth|AuthService.startSession|auth/authentication/AuthService.java:214||',
+'auth|TokenIssuer.issueUserToken|auth/token/TokenIssuer.java:37||',
+'auth|AuthEvents.signedIn|auth/authentication/AuthEvents.java:31||Outbox auth.signed-in',
+'device|ActivityRecorder.signedIn|device/activity/ActivityRecorder.java:36|event:auth.signed-in|Sign-in history and device list',
+'web|refreshSession|fe: src/lib/auth/token-refresh.server.ts:21|timer:access token expired or 401|',
+'auth|AuthService.refresh|auth/authentication/AuthService.java:164|http:POST /api/v1/auth/refresh|Rotates; reuse revokes the family']},
+{t:'Register, verify e-mail, reset password',d:'auth-service asks communication-service for one-time codes; it never sends mail itself.',s:[
+'auth|AuthService.register|auth/authentication/AuthService.java:71|user:POST /api/v1/auth/register|Duplicate e-mail or phone check',
+'auth|AccountCodes.sendVerificationQuietly|auth/user/AccountCodes.java:105||A failure is only logged',
+'auth|AccountCodes.forgotPassword|auth/user/AccountCodes.java:62|user:POST /api/v1/auth/password/forgot|',
+'auth|AccountCodes.send|auth/user/AccountCodes.java:127||',
+'communication|InternalCodeController.send|communication/web/InternalCodeController.java:39|http:POST /internal/v1/codes|',
+'communication|OneTimeCodes.send|communication/code/OneTimeCodes.java:57||Stores a hash; e-mails the code',
+'auth|AccountCodes.verify|auth/user/AccountCodes.java:136|user:POST /api/v1/auth/password/reset|',
+'communication|OneTimeCodes.verify|communication/code/OneTimeCodes.java:98|http:POST /internal/v1/codes/verify|Hash and expiry']}]},
+
+{id:'sellers',group:'market',name:'Sellers',who:'Store application, approval, team, payout account',flows:[
+{t:'A seller applies and is approved',d:'Approval grants the owner role in auth-service and tells catalog and the seller.',s:[
+'vendor|VendorController.apply|vendor/web/VendorController.java:41|user:POST /api/v1/vendors|With the agreement version',
+'vendor|VendorApplicationService.apply|vendor/application/VendorApplicationService.java:76||Unique store slug',
+'vendor|VendorEvents.updated|vendor/event/VendorEvents.java:28||Outbox vendor.updated',
+'catalog|VendorUpdatedHandler.handle|catalog/event/VendorUpdatedHandler.java:35|event:vendor.updated|Local copy of the store\'s status',
+'vendor|AdminVendorController.review|vendor/web/AdminVendorController.java:79|user:POST /api/v1/admin/vendors/{id}/review|Approve, ask for more, reject',
+'vendor|VendorReviewService.review|vendor/application/VendorReviewService.java:83||',
+'vendor|AuthClient.grantRole|vendor/client/AuthClient.java:46||On approval only',
+'auth|InternalUserController.grantRole|auth/web/InternalUserController.java:70|http:POST /internal/v1/users/{id}/roles|',
+'auth|UserService.grantVendorRole|auth/user/UserService.java:133||VENDOR_OWNER, repeat-safe',
+'vendor|VendorReviewService.change|vendor/application/VendorReviewService.java:172|ret:reply|Status history',
+'vendor|VendorEvents.statusChanged|vendor/event/VendorEvents.java:34||Outbox vendor.status-changed',
+'communication|CommunicationEventHandlers.vendorStatusChanged|communication/event/CommunicationEventHandlers.java:74|event:vendor.status-changed|Tells the seller']},
+{t:'Store team and payout account',d:'',s:[
+'vendor|InvitationService.invite|vendor/invitation/InvitationService.java:89|user:POST /api/v1/vendors/{id}/invitations|Hashed token, valid 7 days',
+'vendor|InvitationService.send|vendor/invitation/InvitationService.java:278||',
+'communication|InternalInvitationController.storeTeam|communication/web/InternalInvitationController.java:32|http:POST /internal/v1/invitations/store-team|E-mails the link',
+'vendor|InvitationService.accept|vendor/invitation/InvitationService.java:202|user:POST /api/v1/vendor-invitations/accept|E-mail must match',
+'vendor|PayoutAccountService.submit|vendor/payout/PayoutAccountService.java:38|user:POST /api/v1/vendors/{id}/payout-accounts|',
+'vendor|PayoutAccountService.verify|vendor/payout/PayoutAccountService.java:89|user:POST …/payout-accounts/{id}/verify|By an admin']}]},
+
+{id:'catalog',group:'market',name:'Catalog and stock',who:'Categories, products, moderation, stock',flows:[
+{t:'Products go on sale',d:'Each new variant gets a stock row in inventory-service through an event.',s:[
+'catalog|CategoryService.create|catalog/category/CategoryService.java:27|user:POST /api/v1/admin/catalog/categories|Commission and return window',
+'catalog|Brands.create|catalog/brand/Brands.java:66|user:POST /api/v1/admin/catalog/brands|',
+'catalog|ProductService.create|catalog/product/ProductService.java:88|user:POST /api/v1/catalog/vendors/{id}/products|MANAGE_PRODUCTS; content screening',
+'catalog|CatalogEvents.variantCreated|catalog/event/CatalogEvents.java:34||Outbox catalog.variant-created, per variant',
+'inventory|VariantCreatedHandler.handle|inventory/event/VariantCreatedHandler.java:35|event:catalog.variant-created|Creates the stock row',
+'catalog|ProductService.submit|catalog/product/ProductService.java:217|user:POST …/products/{id}/submit|Waits for review',
+'catalog|ModerationService.approve|catalog/product/ModerationService.java:43|user:POST /api/v1/admin/catalog/products/{id}/approve|',
+'catalog|CatalogEvents.productReviewed|catalog/event/CatalogEvents.java:46||Outbox catalog.product-reviewed',
+'communication|CommunicationEventHandlers.productReviewed|communication/event/CommunicationEventHandlers.java:93|event:catalog.product-reviewed|Tells the seller']},
+{t:'Stock moves',d:'',s:[
+'inventory|VendorInventoryController.move|inventory/web/VendorInventoryController.java:72|user:POST /api/v1/inventory/vendors/{id}/items/{variant}/movements|Restock, adjust, count, damage',
+'inventory|StockService.move|inventory/stock/StockService.java:48||Picks the warehouse',
+'inventory|StockLedger.record|inventory/stock/StockLedger.java:85||Movement row; levels',
+'inventory|InventoryEvents.stockChanged|inventory/event/InventoryEvents.java:26||inventory.availability-changed, inventory.low-stock',
+'communication|CommunicationEventHandlers.lowStock|communication/event/CommunicationEventHandlers.java:138|event:inventory.low-stock|Tells the store']}]},
+
+{id:'checkout',group:'market',name:'Cart and checkout',who:'order-service runs it; catalog and inventory answer',flows:[
+{t:'From cart to a placed order',d:'Prices are checked again at checkout; the stock hold is all or nothing; the order, coupon redemption and order.placed are saved in one transaction.',s:[
+'order|CartController.add|order/web/CartController.java:43|user:POST /api/v1/cart/items|',
+'order|CartService.add|order/cart/CartService.java:115||Locks the cart; snapshot price',
+'order|CatalogClient.snapshots|order/client/CatalogClient.java:18||',
+'catalog|InternalCatalogController.snapshots|catalog/web/InternalCatalogController.java:35|http:GET /internal/v1/variants|',
+'catalog|ProductQueryService.variantSnapshots|catalog/query/ProductQueryService.java:56||Price, store, sellable',
+'order|OrderController.place|order/web/OrderController.java:50|user:POST /api/v1/orders|',
+'order|CheckoutService.place|order/checkout/CheckoutService.java:101||Idempotency, plan quota, address, cart lines',
+'order|Pricing.quote|order/checkout/Pricing.java:55||',
+'inventory|InventoryQueryService.availability|inventory/query/InventoryQueryService.java:52|http:GET /internal/v1/stock|Prices come from GET /internal/v1/variants as above',
+'order|CouponService.check · bestAutomatic|order/coupon/CouponService.java:67|ret:reply|',
+'order|DeliveryPricer.price|order/delivery/DeliveryPricer.java:64||Per store, by distance on the map',
+'order|InventoryClient.reserve|order/client/InventoryClient.java:21||',
+'inventory|InternalInventoryController.reserve|inventory/web/InternalInventoryController.java:65|http:POST /internal/v1/reservations|',
+'inventory|ReservationService.reserve|inventory/reservation/ReservationService.java:63||All or nothing, keyed by order number',
+'inventory|StockLedger.lock|inventory/stock/StockLedger.java:45||Row locks: the last unit goes to one buyer',
+'order|CheckoutService.place|order/checkout/CheckoutService.java:148|ret:reply|One transaction: order split per store',
+'order|CouponService.redeem|order/coupon/CouponService.java:101||',
+'order|CartService.removeOrdered|order/cart/CartService.java:165||',
+'order|OrderWorkflow.placed|order/orders/OrderWorkflow.java:51||History and audit',
+'order|OrderEvents.placed|order/event/OrderEvents.java:43||Outbox order.placed',
+'communication|CommunicationEventHandlers.orderPlaced|communication/event/CommunicationEventHandlers.java:24|event:order.placed|Customer, and each store',
+'finance|OrderEventHandlers.orderPlacedHandler|finance/event/OrderEventHandlers.java:44|event:order.placed|Earnings.placed per store part',
+'order|CheckoutService.abandon|order/checkout/CheckoutService.java:200|ret:if anything failed|Outbox order.stock-released']}]},
+
+{id:'orders',group:'market',name:'Orders',who:'Accept, reject, cancel, dispatch, deliver',flows:[
+{t:'A store accepts its part',d:'',s:[
+'order|VendorOrderController.accept|order/web/VendorOrderController.java:77|user:POST /api/v1/sales/vendors/{v}/orders/{id}/accept|',
+'order|OrderService.accept|order/orders/OrderService.java:92||Store access check',
+'order|OrderWorkflow.accept|order/orders/OrderWorkflow.java:61||ACCEPTED',
+'order|OrderEvents.vendorOrderStatusChanged|order/event/OrderEvents.java:54||Outbox order.vendor-order-status-changed',
+'communication|CommunicationEventHandlers.vendorOrderStatusChanged|communication/event/CommunicationEventHandlers.java:38|event:order.vendor-order-status-changed|Tells the customer']},
+{t:'Rejected or cancelled',d:'The same ending for a store rejecting, a customer cancelling, staff cancelling, or a missed deadline.',s:[
+'order|VendorOrderController.reject · OrderController.cancel|order/web/VendorOrderController.java:82|user:POST …/reject or /api/v1/orders/{id}/cancel|',
+'order|OrderWorkflow.end|order/orders/OrderWorkflow.java:73||Ends parts; frees the coupon if all are gone',
+'order|OrderEvents.stockReleased|order/event/OrderEvents.java:66||Outbox order.stock-released',
+'inventory|OrderStockHandlers.orderStockReleasedHandler|inventory/event/OrderStockHandlers.java:29|event:order.stock-released|',
+'inventory|ReservationService.releaseHeld|inventory/reservation/ReservationService.java:184||Back on sale',
+'finance|OrderEventHandlers.orderStatusHandler|finance/event/OrderEventHandlers.java:74|event:order.vendor-order-status-changed|Earnings.cancelled']},
+{t:'Dispatched and delivered',d:'Delivery is where earnings start their return-window hold and the books get the sale.',s:[
+'order|OrderWorkflow.dispatch|order/orders/OrderWorkflow.java:101|user:POST /api/v1/sales/vendors/{v}/orders/{id}/dispatch|',
+'order|OrderEvents.dispatched|order/event/OrderEvents.java:75||Outbox order.vendor-order-dispatched',
+'inventory|ReservationService.dispatchHeld|inventory/reservation/ReservationService.java:193|event:order.vendor-order-dispatched|Stock leaves the warehouse',
+'order|OrderWorkflow.delivered|order/orders/OrderWorkflow.java:115|user:POST /api/v1/admin/orders/vendor-orders/{id}/delivery|',
+'order|OrderEvents.delivered|order/event/OrderEvents.java:84||Outbox order.vendor-order-delivered',
+'catalog|PurchaseDeliveredHandler.handle|catalog/review/PurchaseDeliveredHandler.java:35|event:order.vendor-order-delivered|Allows a verified-purchase review',
+'finance|Earnings.delivered|finance/earning/Earnings.java:49|event:order.vendor-order-delivered|Held for the return window',
+'accounting|SalesPostings.delivered|accounting/posting/SalesPostings.java:43|event:order.vendor-order-delivered|Sales journal',
+'accounting|Invoices.delivery|accounting/invoice/Invoices.java:93||IRD tax invoice']}]},
+
+{id:'payments',group:'market',name:'Payments',who:'eSewa, Khalti, bank or QR proof, reconciliation',flows:[
+{t:'An online payment',d:'The attempt is saved before the customer leaves; the provider\'s own status API decides, never the redirect.',s:[
+'payment|PaymentController.start|payment/web/PaymentController.java:75|user:POST /api/v1/payments|Idempotency-Key',
+'payment|PaymentService.start|payment/attempt/PaymentService.java:121||Asks order-service for the amount (OrderClient.paymentTerms)',
+'payment|EsewaGateway.form · KhaltiGateway.initiate|payment/provider/EsewaGateway.java:54||Signed form, or a Khalti pidx',
+'ext|customer pays at eSewa or Khalti|—|ext:browser redirect|',
+'payment|PaymentController.esewaReturn · khaltiReturn|payment/web/PaymentController.java:89|user:POST /api/v1/payments/esewa/return|The customer comes back|suspend',
+'payment|PaymentService.esewaReturned|payment/attempt/PaymentService.java:255||',
+'payment|PaymentService.recheck|payment/attempt/PaymentService.java:295||',
+'payment|ProviderChecks.check|payment/attempt/ProviderChecks.java:44||',
+'ext|EsewaGateway.status · KhaltiGateway.lookup|payment/provider/EsewaGateway.java:130|ext:server to server|The provider confirms',
+'payment|Settlement.apply|payment/attempt/Settlement.java:68|ret:reply|Paid, unclear, not yet, closed',
+'payment|Settlement.received|payment/attempt/Settlement.java:128||PAID',
+'payment|BalanceLedger.credit|payment/attempt/BalanceLedger.java:63||Outbox payment.received, payment.balance-changed',
+'order|PaymentBalanceHandler.handle|order/event/PaymentBalanceHandler.java:38|event:payment.balance-changed|',
+'order|OrderWorkflow.paymentsChanged|order/orders/OrderWorkflow.java:131||Fully paid?',
+'order|OrderEvents.paymentCompleted|order/event/OrderEvents.java:61||Outbox order.payment-completed',
+'inventory|ReservationService.confirmHeld|inventory/reservation/ReservationService.java:170|event:order.payment-completed|The hold no longer expires',
+'finance|Earnings.paid|finance/earning/Earnings.java:80|event:order.payment-completed|',
+'accounting|SalesPostings.received|accounting/posting/SalesPostings.java:90|event:payment.received|Receipt journal']},
+{t:'Reconciliation: the safety net',d:'Settles every payment whose outcome is unknown, also while the marketplace is suspended.',s:[
+'scheduler|Dispatcher.tick|scheduler/run/Dispatcher.java:81|timer:every 2 s|',
+'payment|Reconciler.run|payment/attempt/Reconciler.java:68|job:payment.reconcile|',
+'payment|Reconciler.claim|payment/attempt/Reconciler.java:93||50 due attempts, leased',
+'payment|ProviderChecks.check|payment/attempt/ProviderChecks.java:44||Then the same path as above']},
+{t:'Bank transfer, QR or cash: proof and check',d:'',s:[
+'payment|ManualPayments.report|payment/manual/ManualPayments.java:78|user:POST /api/v1/payments/manual|Customer\'s proof',
+'payment|ManualPayments.verify|payment/manual/ManualPayments.java:134|user:POST /api/v1/admin/payments/manual/{id}/verify|Finance staff',
+'payment|BalanceLedger.credit|payment/attempt/BalanceLedger.java:63||Then as for online payments',
+'payment|ManualPayments.decided|payment/manual/ManualPayments.java:173||Outbox payment.manual-payment-decided',
+'communication|CommunicationEventHandlers.manualPaymentDecided|communication/event/CommunicationEventHandlers.java:66|event:payment.manual-payment-decided|Tells the customer',
+'payment|VerificationReminders.run|payment/manual/VerificationReminders.java:62|job:payment.verification-reminders|Proofs waiting over a day']}]},
+
+{id:'returns',group:'market',name:'Returns and refunds',who:'Two people approve every refund',flows:[
+{t:'A return, and the refund',d:'Refunds are recorded here; the money itself is sent from the provider\'s merchant portal.',s:[
+'order|ReturnService.request|order/orders/ReturnService.java:53|user:POST /api/v1/orders/returns|Window and quantity',
+'order|ReturnService.decide|order/orders/ReturnService.java:112|user:POST /api/v1/sales/vendors/{v}/returns/{id}/approve|',
+'order|OrderEvents.returnDecided|order/event/OrderEvents.java:106||Outbox order.return-decided',
+'order|ReturnService.receive|order/orders/ReturnService.java:130|user:POST …/returns/{id}/received|The goods are back',
+'inventory|ReturnService.recordReturn|inventory/stock/ReturnService.java:32|http:POST /internal/v1/returns|Resaleable units back on sale',
+'order|OrderEvents.returnReceived|order/event/OrderEvents.java:102|ret:reply|Outbox order.return-received',
+'finance|Earnings.returned|finance/earning/Earnings.java:89|event:order.return-received|',
+'accounting|SalesPostings.returned|accounting/posting/SalesPostings.java:79|event:order.return-received|',
+'payment|RefundService.request|payment/refund/RefundService.java:73|user:POST /api/v1/admin/payments/refunds|First person',
+'payment|RefundService.decide|payment/refund/RefundService.java:98|user:POST …/refunds/{id}/approve|Second person, never the requester',
+'payment|BalanceLedger.refund|payment/attempt/BalanceLedger.java:76||Outbox payment.refunded, payment.balance-changed',
+'order|PaymentBalanceHandler.handle|order/event/PaymentBalanceHandler.java:38|event:payment.balance-changed|Refunded total on the order',
+'communication|CommunicationEventHandlers.refunded|communication/event/CommunicationEventHandlers.java:152|event:payment.refunded|',
+'accounting|SalesPostings.refunded|accounting/posting/SalesPostings.java:97|event:payment.refunded|']}]},
+
+{id:'money',group:'market',name:'Money after the sale',who:'Settlements, payouts, TDS, VAT, books',flows:[
+{t:'Settle, pay, and book it',d:'Settlements are started by an admin; payouts are made outside and recorded here. accounting-service books every step from events.',s:[
+'finance|AdminFinanceController.prepare|finance/web/AdminFinanceController.java:56|user:POST /api/v1/admin/finance/settlements|',
+'finance|Settlements.prepare|finance/settlement/Settlements.java:72||Statements per store; asks accounting for the tax profile and vendor for the payout account',
+'finance|Settlements.approve|finance/settlement/Settlements.java:184|user:POST …/settlements/{id}/approve|',
+'finance|FinanceEvents.statementApproved|finance/event/FinanceEvents.java:47||Outbox finance.statement-approved',
+'accounting|SettlementPostings.statementApproved|accounting/posting/SettlementPostings.java:30|event:finance.statement-approved|Commission and VAT',
+'accounting|Invoices.commission|accounting/invoice/Invoices.java:71||Commission invoice to the store',
+'finance|Settlements.recordPayout|finance/settlement/Settlements.java:284|user:POST /api/v1/admin/finance/statements/{id}/payouts|',
+'finance|FinanceEvents.payoutRecorded|finance/event/FinanceEvents.java:51||Outbox finance.payout-recorded',
+'accounting|SettlementPostings.payoutRecorded|accounting/posting/SettlementPostings.java:43|event:finance.payout-recorded|Gross, TDS, net',
+'accounting|TdsRegister.withheld|accounting/tax/TdsRegister.java:25||',
+'accounting|Journal.post|accounting/ledger/Journal.java:154||Every posting ends here',
+'accounting|TaxReturns.vatReturn|accounting/tax/TaxReturns.java:63|user:/api/v1/admin/accounting/tax|VAT return for a period']}]},
+
+{id:'notify',group:'market',name:'Notifications',who:'16 event types → e-mail and push',flows:[
+{t:'An event becomes an e-mail and a push',d:'Two queued steps: who should hear it, then one send per channel, each retried on its own.',s:[
+'communication|InboundEventService.receive|shared/persistence/event/InboundEventService.java:64|event:order.placed, payment.refunded, …|',
+'communication|NotificationRequests.toUser · toStore · toRole|communication/notify/NotificationRequests.java:36||Queues an EXPAND item',
+'communication|Dispatcher.tick|communication/dispatch/Dispatcher.java:41|timer:fixed delay|For each marketplace',
+'communication|WorkQueue.claim|communication/dispatch/WorkQueue.java:67||',
+'communication|Expander.expand|communication/dispatch/Expander.java:52||Users, store staff, roles',
+'communication|Expander.delivery|communication/dispatch/Expander.java:111||One SEND per channel',
+'communication|Sender.send|communication/dispatch/Sender.java:52||',
+'device|InternalPushTokenController.forUser|device/web/InternalPushTokenController.java:50|http:device-service internal push tokens|',
+'ext|MailGateway.send · FcmPushGateway.send|communication/channel/FcmPushGateway.java:59|ext:SMTP and FCM|',
+'communication|WorkQueue.done · retry|communication/dispatch/WorkQueue.java:80|ret:reply|']},
+{t:'A device registers for push',d:'',s:[
+'device|DeviceController.registerCurrentPushToken|device/web/DeviceController.java:75|user:PUT /api/v1/devices/current/push-token|',
+'device|DeviceService.registerPushToken|device/activity/DeviceService.java:59||Token on the device row']}]},
+
+{id:'jobs',group:'market',name:'Background jobs',who:'scheduler-service decides when; the owning service runs it',flows:[
+{t:'A job runs for one marketplace',d:'Nine jobs exist: order.payment-deadlines, order.acceptance-deadlines, order.cart-reminders, inventory.expire-holds, payment.reconcile, payment.verification-reminders, payment.idempotency-cleanup, catalog.recommendations, communication.cleanup.',s:[
+'scheduler|MarketplaceSync.sync|scheduler/job/MarketplaceSync.java:53|timer:every 60 s|Keeps the last list if tenant-service is down',
+'scheduler|Dispatcher.tick|scheduler/run/Dispatcher.java:81|timer:every 2 s|',
+'scheduler|Dispatcher.claim|scheduler/run/Dispatcher.java:117||SKIP LOCKED and a lease',
+'scheduler|Dispatcher.runOne|scheduler/run/Dispatcher.java:150||job_runs row',
+'every|InternalJobController.run|shared/persistence/job/InternalJobController.java:58|http:POST /internal/v1/jobs/{key}/runs|',
+'every|JobExecutor.execute|shared/persistence/job/JobExecutor.java:60||',
+'every|JobExecutor.executeHere|shared/persistence/job/JobExecutor.java:65||Pause, status and plan checks',
+'every|TenantJob.run|shared/persistence/job/TenantJob.java:37||The job itself',
+'every|JobFallback.check|shared/persistence/job/JobFallback.java:41|timer:every 1 min|Runs late jobs itself|fallback']},
+{t:'Deadlines that free stock',d:'',s:[
+'order|OrderDeadlines.paymentDeadlinesJob|order/orders/OrderDeadlines.java:58|job:order.payment-deadlines|Unpaid prepaid orders',
+'order|OrderDeadlines.acceptanceDeadlinesJob|order/orders/OrderDeadlines.java:63|job:order.acceptance-deadlines|Parts no store accepted',
+'order|OrderWorkflow.end|order/orders/OrderWorkflow.java:73||Then as in “Rejected or cancelled”',
+'inventory|ReservationService.expireBatch|inventory/reservation/ReservationService.java:230|job:inventory.expire-holds|Holds past their time',
+'inventory|InventoryEvents.reservationExpired|inventory/event/InventoryEvents.java:38||Outbox inventory.reservation-expired',
+'order|ReservationExpiredHandler.handle|order/event/ReservationExpiredHandler.java:43|event:inventory.reservation-expired|Cancels the unpaid parts',
+'order|CartReminders.run|order/cart/CartReminders.java:69|job:order.cart-reminders|Outbox order.cart-abandoned → communication']}]}
+];
+
+const GAPS={
+stale:['tenant-service down: marketplaces drop out within 10 minutes','TenantEntitlements.of','Each service trusts its copy of a marketplace\'s status for 10 minutes from when it was loaded. A connection error then skips the fallback to the last good copy, which only catches BusinessException. Tested: 6 minutes into an outage the admin could not sign in (SERVICE_UNAVAILABLE) while the storefront still worked from a fresher copy.','Catch transport errors and keep the last copy for a set grace period; refresh ahead of expiry; run two or more tenant-service instances. Design §10.5.'],
+gw:['New visitors get 503 while tenant-service is down','TenantResolutionFilter.lookup','A slug or domain the gateway has not cached cannot be resolved. Tested: 503 for a marketplace the gateway had not seen yet.','Same fix: tenant-service must not be a single instance; warm the gateway cache from the marketplace list.'],
+prov:['A failed database creation is invisible','TenantDatabaseProvisioner.provisionQuietly','The error is written only to tenant-service\'s log. Tested with a session held on template1: the marketplace was ACTIVE 125 s later on its own, but meanwhile the console only listed 11 pending services.','Provisioning steps with their error and a Retry button. Design §7, work step 2.'],
+retry:['A stuck service retries forever, with the wrong reason','OutboxRelay.deliver','Deliveries back off to 10 minutes and never stop; the stored error is “temporarily unavailable”, not the cause. Tested: a conflicting table in one marketplace kept it PROVISIONING indefinitely with nothing in the console; it opened 101 s after the conflict was removed.','Command ledger with attempts, real error, DEAD after N tries, Resend. Design §7, work steps 2 and 8.'],
+unrec:['A failed set-up is not recorded by the service','MarketplaceRegistry.prepare','When the set-up fails on the event path, nothing is written to <svc>_platform.tenant_schemas, so the background roll-out never retries it and nothing reports it. Tested: no row at all for the failing marketplace.','Record FAILED on every path now; tenant_service_state in step 2.'],
+ready:['“Ready” is sent before the work is saved','TenantDirectoryClient.ready','The ready call is made inside the inbox transaction. If the commit then fails, tenant-service already counts the service as ready, and the marketplace can open with, for example, its first admin missing until the event is delivered again.','Report readiness after the commit, as the command\'s result. Step 2.'],
+hash:['The first admin\'s password hash goes to every service','TenantAdminService.create','tenant.created carries the hash to all 11 services, and it stays in tenant-service\'s outbox until delivered and purged. Only auth-service needs it.','Send it only to auth-service (PROVISION command), or let auth-service fetch it once. Step 2.'],
+suspend:['Suspension blocks more than it should','TenantFilter.refusal','SUSPENDED refuses every user request. Tested: the marketplace admin could not sign in (so cannot export data or pay), and a customer returning from eSewa got TENANT_SUSPENDED. Money is safe: payment.reconcile keeps running.','Allow-list: payment returns, refunds, sign-in for billing and export. Design §10.4.'],
+churn:['Idle marketplaces still cost connections','OutboxRelay.relay','Each service visits every marketplace database every 30 s with a fresh connection. Measured: 25 new connections per marketplace per minute with no traffic; about 200 per second at 500 marketplaces.','Visit only marketplaces with pending deliveries; a full sweep every 10 minutes. Add to step 7.'],
+dns:['Domains are verified without checking DNS','TenantAdminService.verifyDomain','Verification sets verified_at when the super-admin clicks; nothing looks up the TXT record.','Look up the TXT record before marking it verified.'],
+fallback:['Two job authorities','JobFallback.check','Each service runs late jobs itself, besides scheduler-service, so both can run one slot.','Off by default; claim through the scheduler. Step 8.']};
+
+const TESTS=[
+['Stopped catalog-service, created a marketplace, started it again','Stayed PROVISIONING; storefront 503; admin got TENANT_NOT_READY. ACTIVE 34 s after the restart.',1],
+['Three creates with one slug at the same moment','One created, two SLUG_TAKEN, one database.',1],
+['Blocked CREATE DATABASE for 70 s (session on template1)','ACTIVE after 125 s on its own; the reason was only in the log.',2],
+['Stopped tenant-service for 6 minutes','Known storefronts kept working from cache; new slugs 503; admin sign-in failed after the copy expired.',0],
+['Suspend, overdue, reinstate','Applied within 3 s. While suspended, admin sign-in and the eSewa return were refused.',2],
+['Made one service\'s set-up fail in a new marketplace','PROVISIONING indefinitely; console showed no reason; opened 101 s after the fix.',0],
+['Measured idle connections','25 new connections per marketplace per minute.',0]];
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const HOP={user:'request',http:'HTTP',event:'event',job:'job',timer:'',start:'at start-up ·',ext:'',ret:''};
+
+let n=0;
+const flowsHTML=CATS.map((c,ci)=>{
+ const fl=c.flows.map((f,fi)=>{
+  let prev=null;
+  const items=f.s.map((line,si)=>{
+   const [svc,fn,file,hop,note,gap]=line.split('|');
+   const [name,grp]=SVC[svc];
+   let h='';
+   if(hop){const k=hop.split(':')[0],d=hop.slice(k.length+1);h=`<div class="hop h-${k}">${esc((HOP[k]?HOP[k]+' ':'')+d)}</div>`}
+   else if(prev&&prev!==svc){h=`<div class="hop h-call">calls ${esc(name)}</div>`}
+   prev=svc;n++;
+   const id=`s-${c.id}-${fi}-${si}`;
+   return `<li class="g-${grp}" id="${id}" data-q="${esc((fn+' '+name+' '+hop+' '+note+' '+file).toLowerCase())}">${h}<div class="stop"><span class="svc">${esc(name)}</span><span class="fn">${esc(fn)}</span>${note?`<span class="note">${esc(note)}</span>`:''}${gap?`<a class="gap" href="#gap-${gap}">weak point</a>`:''}<span class="file">${esc(file)}</span></div></li>`;
+  }).join('');
+  return `<article class="flow" id="f-${c.id}-${fi}"><h3>${esc(f.t)}</h3>${f.d?`<p>${esc(f.d)}</p>`:''}<ol class="route">${items}</ol></article>`;
+ }).join('');
+ return `<section class="band part${ci%2?' alt':''}" id="${c.id}"><div class="wrap"><h2>${esc(c.name)}</h2><p>${esc(c.who)} · ${c.group==='platform'?'the platform':'inside a marketplace'}</p>${fl}</div></section>`;
+}).join('');
+document.getElementById('flows').innerHTML=flowsHTML;
+
+for(const g of ['platform','market']){
+ document.getElementById('cats-'+g).innerHTML=CATS.filter(c=>c.group===g).map(c=>{
+  const seen=new Set();
+  const links=c.flows.flatMap((f,fi)=>f.s.map((line,si)=>{const fn=line.split('|')[1];if(seen.has(fn))return'';seen.add(fn);return `<li><a href="#s-${c.id}-${fi}-${si}">${esc(fn)}</a></li>`})).join('');
+  return `<div class="cat"><h4><a href="#${c.id}" style="color:inherit;text-decoration:none">${esc(c.name)}</a></h4><div class="who">${esc(c.who)}</div><ul>${links}</ul></div>`;
+ }).join('');
+}
+
+document.getElementById('nav').innerHTML=`<a href="#all">All functions</a>`+CATS.map(c=>`<a href="#${c.id}">${esc(c.name)}</a>`).join('')+`<a href="#breaks">Where it can break</a>`;
+document.getElementById('tests').innerHTML=TESTS.map(t=>`<tr><td>${esc(t[0])}</td><td>${esc(t[1])}</td><td>${t[2]===1?'<span class="ok">Works</span>':t[2]===2?'<span class="bad">Works, hard to see</span>':'<span class="bad">Gap</span>'}</td></tr>`).join('');
+document.getElementById('gaps').innerHTML=Object.entries(GAPS).map(([k,g])=>`<div class="gapc" id="gap-${k}"><h4>${esc(g[0])}</h4><div class="where">${esc(g[1])}</div><p>${esc(g[2])}</p><p class="fix">Fix: ${esc(g[3])}</p></div>`).join('');
+
+const count=document.getElementById('count');
+count.textContent=`${n} steps in ${CATS.reduce((a,c)=>a+c.flows.length,0)} flows`;
+const q=document.getElementById('q');
+q.addEventListener('input',()=>{
+ const v=q.value.trim().toLowerCase();
+ let hits=0;
+ for(const li of document.querySelectorAll('ol.route>li')){const m=!v||li.dataset.q.includes(v);li.classList.toggle('hit',!!v&&m);if(v&&m)hits++}
+ for(const f of document.querySelectorAll('.flow'))f.classList.toggle('hide',!!v&&!f.querySelector('li.hit'));
+ for(const s of document.querySelectorAll('#flows>section'))s.classList.toggle('hide',!!v&&!s.querySelector('.flow:not(.hide)'));
+ for(const a of document.querySelectorAll('.cat li')){const t=a.textContent.toLowerCase();a.classList.toggle('hide',!!v&&!t.includes(v))}
+ count.textContent=v?`${hits} matching steps`:`${n} steps in ${CATS.reduce((a,c)=>a+c.flows.length,0)} flows`;
+});
+}
+</script>
+</body>
+</html>

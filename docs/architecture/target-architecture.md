@@ -179,7 +179,7 @@ Console (`admin.<root>` → Marketplaces), backed by tenant-service:
    (orders, sign-ups, payment starts, new products/vendors) but **allow** payment verification, refunds, stock-hold release, existing order
    completion, settlements/payouts, data export and billing access. Purge needs two super-admins.
 5. **Entitlements:** plan version + add-ons + overrides + dependencies + status → **immutable snapshot with a version**. Checked at the gateway
-   and in each service; cached; if tenant-service is unreachable a snapshot is used for at most 10 minutes, then the service **fails closed** (fixes audit risk 9).
+   and in each service; cached; if tenant-service is unreachable a snapshot is used for at most 10 minutes, then the service **fails closed** (fixes audit risk 9). Keeping tenant-service up is a deployment concern (F11).
 6. **Plan versions:** editing a plan creates a new version for new marketplaces; existing ones move only by an explicit action (fixes audit risk 10).
 
 ## 11. Other rules (from revision 1, unchanged)
@@ -195,18 +195,35 @@ Console (`admin.<root>` → Marketplaces), backed by tenant-service:
 ## 12. Order of work
 | Step | What | Done when |
 |---|---|---|
-| 1 | **`mvm_platform` + pure database-per-marketplace (D1a)**: move tenant-service and scheduler-service schemas there; `tenant_database_routes`, `tenant_service_state`; super-admin data from each service's `platform` schema to `<svc>_platform` in `mvm_platform`; drop per-service DBs and the `no_tenant`/`platform` schemas (each service's `tenant_schemas` moves to `<svc>_platform` until step 2 replaces it with `tenant_service_state`), the old `schema-per-tenant` setting (now `database-per-marketplace`) and the old-layout script | `\l` shows only `mvm_platform` and `mvm_t_*`; no tenant ever reaches a schema routing; marketplace creation and super-admin sign-in work |
-| 2 | **Command ledger + reconcile pull + provisioning view** (§7, §10.2) | stop a service during creation → marketplace waits, retry finishes, console shows it |
+| 1 ✅ | **`mvm_platform` + pure database-per-marketplace (D1a)**: move tenant-service and scheduler-service schemas there; `tenant_database_routes`, `tenant_service_state`; super-admin data from each service's `platform` schema to `<svc>_platform` in `mvm_platform`; drop per-service DBs and the `no_tenant`/`platform` schemas (each service's `tenant_schemas` moves to `<svc>_platform` until step 2 replaces it with `tenant_service_state`), the old `schema-per-tenant` setting (now `database-per-marketplace`) and the old-layout script | `\l` shows only `mvm_platform` and `mvm_t_*`; no tenant ever reaches a schema routing; marketplace creation and super-admin sign-in work |
+| 2 | **Command ledger + reconcile pull + provisioning view** (§7, §10.2), plus §12a F2–F6 and F11: the real error per step, failures recorded on every path, ready only after commit, the admin's password hash sent to auth-service only, the snapshot fallback bug (F6) | stop a service during creation → marketplace waits, retry finishes, console shows it; failing migration → console shows its error; tenant-service down 5 min → open marketplaces keep working (snapshot within 10 min) |
 | 3 | **Per-marketplace logins** (§6) | runtime login cannot read another schema/marketplace (test) |
 | 4 | **Service consolidation**: device→auth, transfer→inventory, communication→notification, accounting→finance (+ `ACCOUNTING` feature), coupons→promotion | all tests green; frontend unchanged |
 | 5 | Checkout saga with stock + coupon holds (§8.1) | lost-answer and COD-expiry tests |
 | 6 | Payments `AMBIGUOUS`, refund/payout idempotency (§8.2) | timeout/replay tests |
-| 7 | Connection caps (§9), context/gateway hardening (§11) | 503 not hang; forged headers refused |
-| 8 | Events DEAD + envelope; jobs single authority | dead-letter and duplicate-scheduler tests |
+| 7 | Connection caps (§9), context/gateway hardening (§11), F8 (sweep only marketplaces with pending work), F9 (DNS check) | 503 not hang; forged headers refused; idle marketplaces open no connections |
+| 8 | Events DEAD + envelope; jobs single authority; F7 (suspension allow-list) | dead-letter and duplicate-scheduler tests |
 | 9 | Plan versions, add-ons, subscriptions, platform billing (§10.5–6) | downgrade keeps obligations |
 | 10 | Backup/restore scripts and drill | one marketplace restored, others untouched |
 
 Each step is its own branch and commit, with its tests from this list. **Local data is wiped at steps 1, 3 and 4.**
+
+## 12a. Findings from the onboarding tests (16 Dec 2026)
+Failures caused on the live stack (5 marketplaces). Details per function: `how-the-system-runs.html`.
+
+| # | Finding | Evidence | Step |
+|---|---|---|---|
+| F1 | Onboarding recovers by itself: service down (ACTIVE 34 s after restart), `CREATE DATABASE` blocked (125 s), same slug ×3 (one created) | tested | — |
+| F2 | Provisioning failures are invisible: console shows only "pending"; the real error is in a log or replaced by "temporarily unavailable" | failing migration: PROVISIONING indefinitely, no reason shown | 2 |
+| F3 | A failed set-up on the event path writes nothing to `<svc>_platform.tenant_schemas`, so nothing retries or reports it | no row for the failing marketplace | 2 |
+| F4 | `TenantDirectoryClient.ready` is called inside the inbox transaction, before commit | code | 2 |
+| F5 | `tenant.created` carries the first admin's password hash to all 11 services | code | 2 |
+| F6 | tenant-service outage: a service drops a marketplace when its 10-minute snapshot expires; transport errors skip the stale fallback (`TenantEntitlements.of` catches only `BusinessException`); unseen slugs get 503 at the gateway | admin sign-in failed 6 min into the outage | 2 (fix now), 2+ replicas in production |
+| F7 | SUSPENDED refuses every user request, including the admin's sign-in and the eSewa/Khalti return (reconciliation still settles the money) | tested | 8 |
+| F8 | The outbox full sweep opens a connection to every marketplace database every 30 s per service: 25 new connections per marketplace per minute when idle | measured | 7 |
+| F9 | `verifyDomain` marks a domain verified without a DNS lookup | code | 7 |
+| F10 | `JobFallback` is a second job authority | code | 8 |
+| F11 | tenant-service availability is an operations concern, **decided 16 Dec 2026**: at least two instances behind a health check, automatic restart, and a rollback to the last working image on a failed deploy. The code keeps the 10-minute snapshot rule (§10.5) and only fixes F6's bug, so the existing fallback works the same for every kind of failure | F6 | 2 (bug), deployment |
 
 ## 13. Decisions for you
 1. **Promotion as its own deployable** (recommended, as above) or as a module inside order-service with its own schema (no network hop, but then

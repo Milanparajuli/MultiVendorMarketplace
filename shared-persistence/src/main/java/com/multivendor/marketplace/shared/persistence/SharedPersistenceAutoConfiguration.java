@@ -232,14 +232,14 @@ public class SharedPersistenceAutoConfiguration {
                     initializers.orderedStream().toList());
         }
 
-        /** {@code mvm.tenancy.catch-up-every}: how often to look for marketplaces this service has not set up (default 15 minutes; 0 turns it off). */
+        /** {@code mvm.tenancy.catch-up-every}: how often to look for marketplaces this service has not set up (default 5 minutes; 0 turns it off). */
         @Bean
         com.multivendor.marketplace.shared.persistence.tenant.TenantCatchUp tenantCatchUp(
                 com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry schemas,
                 com.multivendor.marketplace.shared.kernel.tenant.TenantDirectoryClient directory,
                 org.springframework.beans.factory.ObjectProvider<com.multivendor.marketplace.shared.persistence.tenant.TenantInitializer> initializers,
                 @Value("${spring.application.name}") String serviceName,
-                @Value("${mvm.tenancy.catch-up-every:PT15M}") java.time.Duration every,
+                @Value("${mvm.tenancy.catch-up-every:PT5M}") java.time.Duration every,
                 @Value("${mvm.tenancy.catch-up-delay:PT20S}") java.time.Duration delay) {
             return new com.multivendor.marketplace.shared.persistence.tenant.TenantCatchUp(schemas, directory, initializers.orderedStream().toList(),
                     serviceName, every, delay);

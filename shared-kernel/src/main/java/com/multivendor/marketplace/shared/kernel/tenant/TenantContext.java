@@ -101,9 +101,4 @@ public final class TenantContext {
         throw new IllegalArgumentException("Not a tenant key");
     }
 
-    /** The database schema holding a tenant's data: {@code t_<id without dashes>}, or {@code platform}. */
-    public static String schemaOf(String tenantKey) {
-        String key = normalize(tenantKey);
-        return PLATFORM.equals(key) ? PLATFORM : "t_" + key.replace("-", "");
-    }
 }

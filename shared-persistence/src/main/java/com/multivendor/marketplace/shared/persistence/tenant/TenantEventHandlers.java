@@ -23,8 +23,27 @@ public final class TenantEventHandlers {
             schemas.prepare(tenantId.toString());
             com.multivendor.marketplace.shared.kernel.tenant.TenantContext.run(tenantId.toString(),
                     () -> initializers.forEach(i -> i.initialize(tenantId, event.payload())));
-            // The reply carries no data; an error status already raises an exception.
-            directory.ready(tenantId, serviceName);
+            // Ready only once the set-up is saved: reporting it earlier could open the marketplace with this service's
+            // work rolled back. If this report is lost, TenantCatchUp sends it again (it checks the inbox row).
+            Runnable report = () -> {
+                try {
+                    directory.ready(tenantId, serviceName);
+                } catch (RuntimeException ex) {
+                    org.slf4j.LoggerFactory.getLogger(TenantEventHandlers.class)
+                            .warn("{}: could not report marketplace {} ready; the catch-up will report it", serviceName, tenantId, ex);
+                }
+            };
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                report.run();
+                            }
+                        });
+            } else {
+                directory.ready(tenantId, serviceName);
+            }
         });
     }
 

@@ -81,11 +81,39 @@ class TenancyTest {
     }
 
     @Test
-    void onlyUuidsAndPlatformCanBecomeSchemaNames() {
-        assertThat(TenantContext.schemaOf(tenantA.toString().toUpperCase())).isEqualTo("t_" + tenantA.toString().replace("-", ""));
-        assertThat(TenantContext.schemaOf("platform")).isEqualTo("platform");
+    void onlyUuidsAndPlatformAreTenantKeys() {
+        assertThat(TenantContext.normalize(tenantA.toString().toUpperCase())).isEqualTo(tenantA.toString());
+        assertThat(TenantContext.normalize("platform")).isEqualTo("platform");
         for (String bad : new String[]{"public", "t_x\"; drop schema public; --", "", "../other", "00000000-0000-0000-0000-00000000000g"}) {
-            assertThatThrownBy(() -> TenantContext.schemaOf(bad)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> TenantContext.normalize(bad)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    /** No answer and an error answer follow one rule: the last copy for one more maxAge, then 503. */
+    @Test
+    void tenantServiceOutageUsesTheLastCopyForALimitedTime() {
+        java.util.concurrent.atomic.AtomicReference<Instant> now = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-12-16T10:00:00Z"));
+        Clock moving = new Clock() {
+            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public Instant instant() { return now.get(); }
+        };
+        TenantEntitlements cache = new TenantEntitlements(directory, Duration.ofMinutes(10), moving);
+        assertThat(cache.of(tenantA).status()).isEqualTo(TenantStatus.ACTIVE);
+
+        for (RuntimeException outage : new RuntimeException[]{
+                new org.springframework.web.client.ResourceAccessException("Connection refused"),
+                new BusinessException(com.multivendor.marketplace.shared.kernel.error.CommonErrorCode.SERVICE_UNAVAILABLE)}) {
+            failure.set(outage);
+            now.set(Instant.parse("2026-12-16T10:15:00Z"));      // copy expired 5 min ago: still served
+            assertThat(cache.of(tenantA).status()).isEqualTo(TenantStatus.ACTIVE);
+            now.set(Instant.parse("2026-12-16T10:21:00Z"));      // older than twice maxAge: refused
+            assertThatThrownBy(() -> cache.of(tenantA)).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> cache.of(tenantB)).isInstanceOf(BusinessException.class);   // never seen
+            failure.set(null);
+            now.set(Instant.parse("2026-12-16T10:00:00Z"));
+            cache.changed(tenantA, Long.MAX_VALUE);
+            assertThat(cache.of(tenantA).status()).isEqualTo(TenantStatus.ACTIVE);
         }
     }
 
@@ -141,17 +169,13 @@ class TenancyTest {
     }
 
     @Test
-    void lastKnownEntitlementsSurviveAnOutageButUnknownTenantsDoNot() {
+    void aRefusedReloadAndAnUnknownTenantFailWith503() {
         entitlements.of(tenantA);
         failure.set(new BusinessException(CommonErrorCode.SERVICE_UNAVAILABLE));
         entitlements.changed(tenantA, 5);           // forces a reload, which fails
         assertThatThrownBy(() -> entitlements.of(tenantA)).isInstanceOf(BusinessException.class);
-        TenantEntitlements stale = new TenantEntitlements(directory, Duration.ZERO, Clock.systemUTC());
-        failure.set(null);
-        stale.of(tenantB);
-        failure.set(new BusinessException(CommonErrorCode.SERVICE_UNAVAILABLE));
-        assertThat(stale.of(tenantB).tenantId()).isEqualTo(tenantB);
-        assertThatThrownBy(() -> stale.of(UUID.randomUUID())).isInstanceOf(BusinessException.class)
+        // How long the last copy is used is tenantServiceOutageUsesTheLastCopyForALimitedTime.
+        assertThatThrownBy(() -> entitlements.of(UUID.randomUUID())).isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo(CommonErrorCode.SERVICE_UNAVAILABLE);
     }
 

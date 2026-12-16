@@ -25,7 +25,8 @@ import java.util.concurrent.TimeUnit;
  * Sets up marketplaces this service never heard about: those created before the service existed (it was added
  * to the platform later), or whose {@code tenant.created} event it missed. Asks tenant-service for every
  * marketplace shortly after start-up and then regularly, and prepares the schema of each open one it does not
- * hold. Marketplaces still being set up are left to their event; closed ones are left alone.
+ * hold. Marketplaces still being set up are left to their event, except that a service which finished its part
+ * reports ready again (the first report may have been lost); closed ones are left alone.
  *
  * <p>Initializers run with a payload holding only the ids (no first administrator: that came with the original
  * event, to the services that existed then).
@@ -74,6 +75,10 @@ public class TenantCatchUp implements ApplicationListener<ApplicationReadyEvent>
         List<MarketplaceEntry> all = InternalResponses.data(directory.list());
         int done = 0;
         for (MarketplaceEntry m : all) {
+            if (m.status() == TenantStatus.PROVISIONING) {
+                reportReadyAgain(m);
+                continue;
+            }
             if (!OPEN.contains(m.status()) || schemas.holds(m.tenantId().toString())) {
                 continue;
             }
@@ -89,6 +94,18 @@ public class TenantCatchUp implements ApplicationListener<ApplicationReadyEvent>
             }
         }
         return done;
+    }
+
+    /** Repeat-safe on both sides: tenant-service records readiness once. */
+    private void reportReadyAgain(MarketplaceEntry m) {
+        try {
+            if (schemas.setUpDone(m.tenantId().toString())) {
+                directory.ready(m.tenantId(), serviceName);
+                log.info("{}: reported marketplace {} ready again", serviceName, m.slug());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("{}: could not report marketplace {} ready; trying again later", serviceName, m.slug(), ex);
+        }
     }
 
     @Override

@@ -17,7 +17,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * Each tenant's {@link Entitlements}, kept in memory so that checking a feature costs a map lookup, not a call.
  * Loaded from tenant-service on first use; dropped when tenant-service announces a change
  * ({@code tenant.entitlements-changed}) and reloaded at the latest after {@code maxAge}. If tenant-service
- * cannot be reached the last known snapshot is used; a tenant never seen before fails with 503.
+ * cannot be reached (an error answer or no answer at all), the last snapshot is used for at most another
+ * {@code maxAge}; after that, or for a tenant never seen before, the request fails with 503. Keeping
+ * tenant-service up is the deployment's job (several instances, health checks, rollback).
  */
 public class TenantEntitlements {
 
@@ -50,12 +52,20 @@ public class TenantEntitlements {
                 cache.remove(tenantId);
                 throw new BusinessException(TenantErrorCode.TENANT_NOT_FOUND);
             }
-            if (cached != null) {
-                log.warn("tenant-service unavailable; using entitlements of tenant {} from {}", tenantId, cached.loadedAt());
-                return cached.entitlements();
-            }
-            throw new BusinessException(CommonErrorCode.SERVICE_UNAVAILABLE);
+            return stale(tenantId, cached, now);
+        } catch (RuntimeException ex) {
+            // No answer at all (connection refused, timeout): the same rule as an error answer.
+            return stale(tenantId, cached, now);
         }
+    }
+
+    /** The last snapshot while it is less than twice {@code maxAge} old; never older (a suspension must not wait forever). */
+    private Entitlements stale(UUID tenantId, Cached cached, Instant now) {
+        if (cached != null && cached.loadedAt().plus(maxAge.multipliedBy(2)).isAfter(now)) {
+            log.warn("tenant-service unavailable; using entitlements of tenant {} from {}", tenantId, cached.loadedAt());
+            return cached.entitlements();
+        }
+        throw new BusinessException(CommonErrorCode.SERVICE_UNAVAILABLE);
     }
 
     /** Unrestricted: the platform level (super-admins) has no plan. */

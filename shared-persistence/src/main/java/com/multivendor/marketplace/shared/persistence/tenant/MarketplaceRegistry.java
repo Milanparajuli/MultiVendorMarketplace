@@ -149,7 +149,7 @@ public class MarketplaceRegistry {
         boolean platform = TenantContext.PLATFORM.equals(key);
         if (!platform && !databases.exists(key)) {
             String why = "No database " + MarketplaceDatabases.databaseOf(key) + " (tenant-service creates it)";
-            recordFailure(key, why);
+            recordFailure(key, why, false);
             if (wait == null) {
                 log.error("Marketplace {}: {}; its requests fail until it exists", key, why);
                 return false;
@@ -162,7 +162,7 @@ public class MarketplaceRegistry {
                     ? platformMigrator.migrate(databases.base(), databases.consoleSchema(), wait)
                     : marketplaceMigrator.migrate(databases.direct(key), databases.schema(), wait);
         } catch (RuntimeException ex) {
-            recordFailure(key, ex.getMessage());
+            recordFailure(key, rootCause(ex), !platform);
             throw ex;
         }
         if (outcome.isEmpty()) {
@@ -185,12 +185,28 @@ public class MarketplaceRegistry {
         return true;
     }
 
-    /** Only a marketplace already held gets a row: one being set up stays unknown, so its event or catch-up retries it. */
-    private void recordFailure(String key, String why) {
+    /**
+     * Records why a migration failed, with a backoff for the background roll-out. A marketplace not held yet gets a row
+     * too when its database exists (first set-up failed): FAILED with no changesets, so it is retried and visible
+     * instead of being forgotten. Without a database there is nothing this service can retry; tenant-service owns that.
+     */
+    private void recordFailure(String key, String why, boolean addIfMissing) {
         String error = why == null ? "unknown error" : why.length() > 2000 ? why.substring(0, 2000) : why;
         Integer attempts = jdbc.sql("select attempts from " + table + " where tenant_key = :key")
                 .param("key", key).query(Integer.class).optional().orElse(null);
         if (attempts == null) {
+            if (!addIfMissing) {
+                return;
+            }
+            jdbc.sql("""
+                            insert into {table} (tenant_key, schema_name, migrated_at, changesets, changelog_version, status, error, attempts, next_attempt_at)
+                            values (:key, :where, :now, 0, null, 'FAILED', :error, 1, :next)
+                            on conflict (tenant_key) do nothing
+                            """.replace("{table}", table))
+                    .param("key", key).param("where", MarketplaceDatabases.databaseOf(key)).param("now", Timestamp.from(clock.instant()))
+                    .param("error", error).param("next", Timestamp.from(clock.instant().plus(Duration.ofMinutes(1))))
+                    .update();
+            current.remove(key);
             return;
         }
         long minutes = Math.min(MAX_BACKOFF.toMinutes(), 1L << Math.min(attempts, 10));
@@ -204,6 +220,16 @@ public class MarketplaceRegistry {
         current.remove(key);
     }
 
+    /** The innermost message: "relation \"vendors\" already exists", not the wrapper's "Migration failed". */
+    static String rootCause(Throwable ex) {
+        Throwable t = ex;
+        while (t.getCause() != null && t.getCause() != t) {
+            t = t.getCause();
+        }
+        String message = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+        return t == ex ? message : message + " (" + ex.getClass().getSimpleName() + ")";
+    }
+
     public List<String> tenants() {
         return jdbc.sql("select tenant_key from " + table + " order by tenant_key").query(String.class).list();
     }
@@ -211,6 +237,24 @@ public class MarketplaceRegistry {
     /** The marketplaces (not the platform), for work done in each one's database. */
     public List<String> marketplaces() {
         return tenants().stream().filter(k -> !TenantContext.PLATFORM.equals(k)).toList();
+    }
+
+    /**
+     * This service finished setting up the marketplace: its {@code tenant.created} is in the marketplace's inbox, which
+     * commits together with the schema's initializers. Asked with a direct connection; false if anything is missing.
+     */
+    public boolean setUpDone(String tenantKey) {
+        String key = TenantContext.normalize(tenantKey);
+        if (TenantContext.PLATFORM.equals(key) || !databases.exists(key)) {
+            return false;
+        }
+        try (java.sql.Connection c = databases.direct(key).getConnection();
+             var st = c.prepareStatement("select exists (select 1 from \"" + databases.schema() + "\".inbox_events where event_type = 'tenant.created')");
+             var rs = st.executeQuery()) {
+            return rs.next() && rs.getBoolean(1);
+        } catch (java.sql.SQLException ex) {
+            return false;
+        }
     }
 
     public boolean holds(String tenantKey) {
