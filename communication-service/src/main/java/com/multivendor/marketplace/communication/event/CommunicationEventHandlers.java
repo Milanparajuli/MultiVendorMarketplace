@@ -73,6 +73,14 @@ public class CommunicationEventHandlers {
     @Bean
     EventHandler vendorStatusChanged(NotificationRequests requests, JsonMapper json) {
         return handler("vendor.status-changed", "vendor-service", json, VendorStatusChanged.class, (e, p) -> {
+            if ("PENDING_REVIEW".equals(p.to())) {
+                // A new or corrected application: everyone who may decide on it (MODERATOR or ADMIN).
+                Map<String, Object> params = Map.of("vendorId", p.vendorId(), "store", p.displayName(),
+                        "resubmitted", String.valueOf(p.from() != null));
+                requests.toRole(e.id(), NotificationKind.STORE_APPLICATION_RECEIVED, "ADMIN", params);
+                requests.toRole(e.id(), NotificationKind.STORE_APPLICATION_RECEIVED, "MODERATOR", params);
+                return;
+            }
             NotificationKind kind = switch (p.to()) {
                 case "ACTIVE" -> "SUSPENDED".equals(p.from()) ? NotificationKind.STORE_REINSTATED : NotificationKind.STORE_APPROVED;
                 case "NEEDS_INFO" -> NotificationKind.STORE_NEEDS_INFO;

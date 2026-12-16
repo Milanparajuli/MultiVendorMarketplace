@@ -215,6 +215,36 @@ class NotificationFlowIntegrationTest {
     }
 
     @Test
+    void aStoreApplicationReachesTheMarketplaceReviewersNotTheApplicant() throws Exception {
+        UUID admin = UUID.randomUUID();
+        UUID moderator = UUID.randomUUID();
+        for (UUID u : List.of(admin, moderator)) {
+            when(users.get(u)).thenReturn(ApiResponse.ok(new AuthUsersClient.UserContact(u, u + "@shop.test", "Staff", "ACTIVE"), "ok"));
+            when(devices.forUser(u)).thenReturn(ApiResponse.ok(List.of(), "ok"));
+        }
+        when(users.withRole("ADMIN")).thenReturn(ApiResponse.ok(List.of(admin), "ok"));
+        when(users.withRole("MODERATOR")).thenReturn(ApiResponse.ok(List.of(moderator), "ok"));
+        Map<String, Object> applied = new java.util.HashMap<>(Map.of("vendorId", vendor, "ownerUserId", owner,
+                "displayName", "Everest Tea", "to", "PENDING_REVIEW"));
+        applied.put("from", null);
+        deliver(event("vendor.status-changed", "vendor-service", applied), "vendor-service").andExpect(status().isOk());
+        drain();
+
+        assertThat(kinds(admin)).containsExactly("STORE_APPLICATION_RECEIVED");
+        assertThat(kinds(moderator)).containsExactly("STORE_APPLICATION_RECEIVED");
+        assertThat(kinds(owner)).isEmpty();
+        assertThat(jdbc.sql("select title || '|' || link from notifications where user_id = :u").param("u", admin).query(String.class).single())
+                .isEqualTo("New store application: Everest Tea|/admin/stores/" + vendor);
+
+        // Resubmitted after the reviewers asked for more: a different event, worded as such.
+        deliver(event("vendor.status-changed", "vendor-service", Map.of("vendorId", vendor, "ownerUserId", owner,
+                "displayName", "Everest Tea", "from", "NEEDS_INFO", "to", "PENDING_REVIEW")), "vendor-service").andExpect(status().isOk());
+        drain();
+        assertThat(jdbc.sql("select title from notifications where user_id = :u order by created_at desc limit 1").param("u", admin)
+                .query(String.class).single()).isEqualTo("Application resubmitted: Everest Tea");
+    }
+
+    @Test
     void refundsReturnsPayoutsAndOverduePaymentsReachTheRightPeople() throws Exception {
         UUID finance = UUID.randomUUID();
         when(users.get(finance)).thenReturn(ApiResponse.ok(new AuthUsersClient.UserContact(finance, "fin@shop.test", "Fin", "ACTIVE"), "ok"));

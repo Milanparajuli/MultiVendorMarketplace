@@ -15,7 +15,10 @@ import java.util.UUID;
 public class VendorEvents {
 
     public static final String VENDOR_UPDATED = "vendor.updated";
-    /** For communication-service: tell the store's owner what happened to it (approved, needs information, ...). */
+    /**
+     * For communication-service: tell the store's owner what happened to it (approved, needs information, ...), and the
+     * marketplace's reviewers when an application arrives ({@code to} PENDING_REVIEW; {@code from} null when new).
+     */
     public static final String STATUS_CHANGED = "vendor.status-changed";
 
     private final OutboxPublisher outbox;
@@ -30,7 +33,7 @@ public class VendorEvents {
                 vendor.getSlug(), vendor.getDisplayName()));
     }
 
-    /** Call inside the transaction that changed the status; {@code reason} is what the staff member wrote. */
+    /** Call inside the transaction that changed the status; {@code reason} is what the staff member wrote (may be null). */
     public void statusChanged(Vendor vendor, VendorStatus from, String reason) {
         outbox.publish(STATUS_CHANGED, vendor.getId(), new StatusChanged(vendor.getId(), vendor.getOwnerUserId(),
                 vendor.getDisplayName(), from, vendor.getStatus(), reason));

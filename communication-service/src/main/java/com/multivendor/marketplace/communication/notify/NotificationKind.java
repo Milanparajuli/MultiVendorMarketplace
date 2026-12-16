@@ -40,6 +40,7 @@ public enum NotificationKind {
     STORE_TERMINATED(true, "View store"),
     // marketplace staff (by role)
     PAYMENT_AWAITING_CHECK(true, "Check payments"),
+    STORE_APPLICATION_RECEIVED(true, "Review application"),
     // everyone
     PASSWORD_CHANGED(true, "Review security"),
     /** An offer or announcement from the marketplace (campaigns; in the app only). */

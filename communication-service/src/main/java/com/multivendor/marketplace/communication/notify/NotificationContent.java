@@ -93,6 +93,13 @@ public record NotificationContent(String title, String body, String link) {
                     store + " is reinstated and its products are back on sale.", storeHome);
             case STORE_TERMINATED -> new NotificationContent("Your store is closed",
                     store + " was closed by the marketplace: " + reason + ".", storeHome);
+            case STORE_APPLICATION_RECEIVED -> "true".equals(t(p, "resubmitted"))
+                    ? new NotificationContent("Application resubmitted: " + store,
+                            store + " has updated its application after your request. Review it and decide.",
+                            "/admin/stores/" + t(p, "vendorId"))
+                    : new NotificationContent("New store application: " + store,
+                            store + " has applied to sell on the marketplace. Review the application and approve it, ask for "
+                                    + "more information or reject it.", "/admin/stores/" + t(p, "vendorId"));
             case PASSWORD_CHANGED -> new NotificationContent("Your password was changed",
                     "Your password was just changed and every device was signed out. If this was not you, reset your password "
                             + "now and contact the marketplace.", "/account/security");

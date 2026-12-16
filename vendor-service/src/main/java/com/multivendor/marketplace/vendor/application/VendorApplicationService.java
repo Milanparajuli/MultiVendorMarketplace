@@ -100,6 +100,7 @@ public class VendorApplicationService {
             audit.record("VENDOR_APPLICATION_SUBMITTED", "VENDOR", vendor.getId(),
                     Map.of("agreementVersion", agreementVersion, "businessName", vendor.getBusinessName()));
             events.updated(vendor);
+            events.statusChanged(vendor, null, null);   // tells the marketplace's reviewers
             return vendor;
         });
     }
@@ -129,6 +130,7 @@ public class VendorApplicationService {
                 userId.toString(), clock.instant()));
         audit.record("VENDOR_APPLICATION_RESUBMITTED", "VENDOR", vendorId, Map.of());
         events.updated(vendor);
+        events.statusChanged(vendor, previous, null);
         return vendor;
     }
 

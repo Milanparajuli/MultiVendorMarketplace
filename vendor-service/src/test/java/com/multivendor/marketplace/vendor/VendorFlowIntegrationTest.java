@@ -149,6 +149,9 @@ class VendorFlowIntegrationTest {
     void reviewersCanAskForMoreInformationAndApplicantsResubmit() throws Exception {
         UUID owner = UUID.randomUUID();
         String vendorId = apply(owner, "Quick Deals Co");
+        // The application is announced, so the marketplace's reviewers are told (from null: a new application).
+        org.assertj.core.api.Assertions.assertThat(statusAnnouncements(vendorId))
+                .containsExactly("null>PENDING_REVIEW");
 
         send(post("/api/v1/admin/vendors/" + vendorId + "/review"), Map.of("decision", "REJECT"), moderator, Role.MODERATOR)
                 .andExpect(status().isBadRequest()).andExpect(envelope(false, "VALIDATION_FAILED"))
@@ -163,6 +166,8 @@ class VendorFlowIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.businessName").value("Quick Deals Company"));
         send(post("/api/v1/vendors/" + vendorId + "/application/resubmit"), null, owner)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING_REVIEW"));
+        org.assertj.core.api.Assertions.assertThat(statusAnnouncements(vendorId))
+                .containsExactly("null>PENDING_REVIEW", "PENDING_REVIEW>NEEDS_INFO", "NEEDS_INFO>PENDING_REVIEW");
         // Not editable once back in review.
         send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/vendors/" + vendorId + "/application"),
                 applicationBody("Sneaky Rename"), owner)
@@ -348,6 +353,14 @@ class VendorFlowIntegrationTest {
         String announced = jdbc.sql("select payload::text from outbox_events where event_type = 'vendor.status-changed' and aggregate_id = ? order by occurred_at desc limit 1")
                 .param(vendorId).query(String.class).single();
         org.assertj.core.api.Assertions.assertThat(announced).contains(owner.toString(), "\"to\": \"ACTIVE\"", "Internal Check Shop");
+    }
+
+    /** Each vendor.status-changed event for the vendor, oldest first, as "from>to". */
+    private List<String> statusAnnouncements(String vendorId) {
+        return jdbc.sql("""
+                        select coalesce(payload->>'from', 'null') || '>' || (payload->>'to') from outbox_events
+                        where event_type = 'vendor.status-changed' and aggregate_id = ? order by occurred_at, id""")
+                .param(vendorId).query(String.class).list();
     }
 
     @Test
