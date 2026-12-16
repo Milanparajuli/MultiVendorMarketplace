@@ -14,13 +14,13 @@ migration on first use (`SchemaMigrator`, `MarketplaceMigrations`; commit `4a7f2
 ## 1. Fixed decisions
 | # | Decision |
 |---|---|
-| D1 | **One PostgreSQL database per marketplace** `mvm_t_<uuid-no-dashes>`, **one schema per service** inside it. No table ever holds two marketplaces' business records. |
-| D1a | **Database-per-marketplace only, no schema-per-tenant anywhere.** Exactly two kinds of database: `mvm_platform` and `mvm_t_<id>`. A schema always means *a service* (`order_service`, `auth_platform`), never a tenant. The super-admin is not a tenant: its data is in `mvm_platform`, not in a `platform` schema in each service. Work without a marketplace connects to the service's own platform schema in `mvm_platform`, which has no business tables, so it fails instead of reaching data; there is no `no_tenant` schema. The super-admin's data is in `<svc>_console`. Code and config say so: `mvm.tenancy.database-per-marketplace`, `TenantRoutingDataSource`, `MarketplaceDatabases`; the old-layout migration script and docs are removed. |
+| D1 | **One PostgreSQL database per marketplace** `mvm_t_<slug>` (`-` becomes `_`: `my-shop` → `mvm_t_my_shop`; a slug cannot change, at most 40 characters), **one schema per service** inside it. No table ever holds two marketplaces' business records. |
+| D1a | **Database-per-marketplace only, no schema-per-tenant anywhere.** Exactly two kinds of database: `mvm_platform` and `mvm_t_<slug>`. A schema always means *a service* (`order_service`, `auth_platform`), never a tenant. The super-admin is not a tenant: its data is in `mvm_platform`, not in a `platform` schema in each service. Work without a marketplace connects to the service's own platform schema in `mvm_platform`, which has no business tables, so it fails instead of reaching data; there is no `no_tenant` schema. The super-admin's data is in `<svc>_console`. Code and config say so: `mvm.tenancy.database-per-marketplace`, `TenantRoutingDataSource`, `MarketplaceDatabases`; the old-layout migration script and docs are removed. |
 | D2 | **One control-plane database `mvm_platform`** replaces `mvm_tenant`, `mvm_scheduler` and the 11 small per-service databases (`mvm_order`, …). |
 | D3 | **Nine marketplace services, nine schemas** (section 3). device → auth, transfer → inventory, communication → notification, accounting → finance, coupons → promotion. |
 | D4 | **Accounting is an optional module of finance** (`ACCOUNTING` entitlement), inside `finance_service`. Finance works fully without it. |
-| D5 | **Database logins per marketplace and service** (runtime + migrator), created by a provisioner and stored encrypted; a stolen login reaches one schema of one marketplace. |
-| D6 | **Many marketplace databases on a shared PostgreSQL cluster**; each marketplace's cluster comes from its route row, so a heavy one can move to its own cluster. |
+| D5 | **One database login per marketplace** (username chosen at creation, password generated and stored with ML-KEM-1024 + AES-256-GCM), owner of its own database only and shared by its services, plus **one super-admin database login (root)** with access to every marketplace database (revised 16 Dec 2026, section 6). A stolen marketplace login reaches that one marketplace, all its schemas; never another marketplace. |
+| D6 | **Each marketplace's database location is data, not a rule:** a route row (server JDBC URL + database name) in tenant-service. At creation the super-admin keeps "Use this platform's database server" ticked (default: the current server) or enters another server's JDBC URL and admin login. Services ask tenant-service for the route and cache it. |
 | D7 | Services talk through **IDs, internal APIs and outbox events**; no cross-schema SQL, joins or foreign keys. |
 | D8 | **Every step that crosses a service is recorded, idempotent and retried until it reaches a final state** that the console shows. Nothing is fire-and-forget (section 7). |
 
@@ -28,7 +28,7 @@ migration on first use (`SchemaMigrator`, `MarketplaceMigrations`; commit `4a7f2
 ```
 Browser ─► Next.js (server only) ─► Gateway :8088 ──► service ──► TenantRoutingDataSource ──► PostgreSQL cluster(s)
                                     │ host/slug → tenant UUID      │ per-marketplace pool,          ├─ mvm_platform (control plane, §4)
-                                    │ strips X-Tenant-Id           │ login of THIS marketplace+svc  └─ mvm_t_<id> × N (9 schemas each, §5)
+                                    │ strips X-Tenant-Id           │ login of THIS marketplace     └─ mvm_t_<slug> × N (9 schemas each, §5)
                                     │ entitlement pre-check        │ search_path = <svc>_service
 tenant-service ──commands (ledger)──► every service  /internal/v1/tenants/{id}/…   (provision, upgrade, suspend, purge)
 every service ──reconcile pull every 5 min──► tenant-service  /internal/v1/tenants?since=   (catch anything missed)
@@ -36,7 +36,7 @@ events: outbox (same tx) ─► relay ─► inbox (dedupe) ─► handler;   jo
 ```
 
 ## 3. Services
-| Service (deployable) | Schema in each `mvm_t_<id>` | Owns | Absorbs |
+| Service (deployable) | Schema in each `mvm_t_<slug>` | Owns | Absorbs |
 |---|---|---|---|
 | gateway-service | — | routing, tenant resolution, CORS, rate limits, entitlement pre-check | |
 | auth-service | `auth_service` | users, roles, credentials, 2FA, sessions, refresh tokens, **devices, sign-in history, push tokens** | device-service |
@@ -61,7 +61,7 @@ events: outbox (same tx) ─► relay ─► inbox (dedupe) ─► handler;   jo
 ## 4. Control plane: `mvm_platform`
 | Schema | Owner (login) | Tables |
 |---|---|---|
-| `tenant_control` | tenant-service | `tenants` (UUID, slug, status, business model), `tenant_domains`, `tenant_database_routes` (cluster, db name, state), `tenant_credentials` (service, kind runtime/migrator, role, encrypted secret, version), `tenant_commands` (§7 ledger), `tenant_service_state` (per tenant × service: provisioned?, schema version, last error), `tenant_status_history` |
+| `tenant_control` | tenant-service | `tenants` (UUID, slug, status, business model), `tenant_domains`, `tenant_database_routes` (JDBC URL, db name, login, encrypted password, platform server?, version; §6), `tenant_database_servers` (other servers' admin logins, encrypted), `tenant_commands` (§7 ledger), `tenant_service_state` (per tenant × service: provisioned?, schema version, last error), `tenant_status_history` |
 | `subscription` | tenant-service | `plans`, `plan_versions` (immutable), `plan_features`, `plan_quotas`, `plan_settings`, `addons`, `addon_prices`, `subscriptions`, `subscription_items`, `invoices`, `invoice_items`, `subscription_events` |
 | `entitlement` | tenant-service | `feature_catalogue`, `quota_catalogue`, `setting_catalogue`, `tenant_overrides`, `entitlement_versions` (immutable snapshots), `entitlement_audit` |
 | `scheduler` | scheduler-service | `job_definitions`, `tenant_job_schedules`, `job_pauses`, `job_claims`, `job_runs` |
@@ -75,9 +75,9 @@ events: outbox (same tx) ─► relay ─► inbox (dedupe) ─► handler;   jo
   command result (§7), which lands in `tenant_service_state`.
 - **Platform billing** (marketplaces paying you) lives here with **platform** merchant keys. It never touches marketplace payment tables.
 
-## 5. Marketplace database `mvm_t_<id>`
+## 5. Marketplace database `mvm_t_<slug>`
 ```
-mvm_t_<id>
+mvm_t_<slug>
 ├─ auth_service, vendor_service, catalog_service, inventory_service, order_service,
 │  promotion_service, payment_service, notification_service, finance_service
 │     each: its own tables + outbox_events, outbox_deliveries, inbox_events, job_state, databasechangelog
@@ -89,25 +89,46 @@ mvm_t_<id>
   always created, so turning accounting on later needs no migration. When the feature is off they are simply unused.
 - `tenant_id` is not needed in business tables: the database is the boundary.
 
-## 6. Database logins (per marketplace)
-For marketplace `t<8 hex>` and service `svc`:
-| Role | Login? | Can do | Used by |
-|---|---|---|---|
-| `mvm_provisioner` | yes (one) | `CREATEDB`, `CREATEROLE`; creates DBs, roles, schemas, grants | tenant-service provisioning only (its own pool, not the request pool) |
-| `t<id>_<svc>_owner` | no | owns schema `<svc>_service` | — |
-| `t<id>_<svc>_migrator` | yes | `CONNECT` on that DB only; member of the owner role | the service's migration runner |
-| `t<id>_<svc>` | yes | `CONNECT` on that DB only; `USAGE` + DML on its schema only; default privileges from the owner | the service at runtime |
+## 6. Database logins and where each marketplace lives (revised 16 Dec 2026)
+**Onboarding stays as it is**; the "Create marketplace" form gets a **Database** section:
 
-- **Secrets:** generated by tenant-service at provisioning (32 random bytes), stored encrypted with the existing `FieldEncryptor`
-  (master key from the environment; a KMS can replace it later) in `tenant_credentials`.
-- **A service gets only its own credentials:** `GET /internal/v1/tenants/{id}/credentials/{svc}` checks that the caller's
-  service token belongs to `svc`. The result is cached in memory and never logged. **Rotation:** a new version is issued, services pick it
-  up on their next pool open, and the old one is dropped after 24 h.
-- `REVOKE ALL ON DATABASE … FROM PUBLIC`; `REVOKE CREATE ON SCHEMA public FROM PUBLIC`; no runtime role has
-  `CREATE`/`TEMPORARY`. A test signs in with each runtime login and proves it cannot read another schema or another marketplace.
-- Scale: 9 services × 2 logins = 18 roles per marketplace (9,000 at 500). PostgreSQL handles this. PgBouncer (session mode,
-  `auth_query`) is introduced at the connection limit (§9).
-- Development and tests: the same flow runs against Testcontainers; no shortcuts with a superuser in service code.
+| Field | Rule |
+|---|---|
+| Database server | "Use this platform's database server", ticked by default. Unticked: that server's JDBC URL and admin login, checked by connecting once before saving |
+| Database name | **shown, not editable**: `mvm_t_<slug>` (`-` → `_`), updates as the slug is typed |
+| Database username | **required**; lower-case letters, digits, `_`; starts with a letter; at most 63 characters; may not start with `mvm_` or `pg_`; must not exist on that server |
+| Password | **not typed**: generated by tenant-service (32 random bytes), never shown in the console or logs |
+
+| Login | How many | Rights |
+|---|---|---|
+| `mvm_admin` (super-admin database login, **root**) | one per database server | `CREATEDB`, `CREATEROLE`; member of every marketplace login, so it can read and change every marketplace database; tenant-service uses it to create and drop databases and logins; you use it in pgAdmin. Never used by a service at run time |
+| marketplace login (the username from the form) | **one per marketplace** | **owner of its own database**: sees and changes everything in it (every service schema, creates tables through migrations). `NOSUPERUSER NOCREATEDB NOCREATEROLE`. Cannot connect to any other marketplace's database, to `mvm_platform` or to `postgres` |
+| `mvm_<svc>` (today's service logins) | one per service | their own schemas in `mvm_platform` only; **no** access to marketplace databases |
+
+- **Isolation:** `REVOKE CONNECT … FROM PUBLIC` on every database (every marketplace database, `mvm_platform`, `postgres`), and `CONNECT` granted only
+  to the owner and `mvm_admin`. A test signs in as marketplace A's login and proves it cannot open B's database, `mvm_platform` or `postgres`.
+  PostgreSQL limit: any login can *list* database names (`pg_database`); none can open or read another's data.
+- **Services use the marketplace's login**, with `search_path` set to their own schema so code never touches another service's tables by mistake.
+  Accepted trade-off (your decision): a leaked marketplace password exposes that one marketplace, all of it; never another one.
+
+**Password protection: post-quantum, no RSA**
+- **Stored** in `tenant_control.tenant_database_routes` as ML-KEM-1024 (NIST FIPS 203, built into Java 25) + AES-256-GCM: tenant-service
+  encapsulates to its own ML-KEM public key, the shared secret (via HKDF-SHA-256) encrypts the password with AES-256-GCM, and the row keeps the
+  encapsulation, nonce and ciphertext. Decrypting needs tenant-service's ML-KEM private key, kept like the JWT key (`secrets/`, never in the database).
+- **Delivered** to each service the same way: every service has its own ML-KEM-1024 key pair (public key registered with tenant-service).
+  `GET /internal/v1/tenants/{id}/database` returns the password encrypted to the calling service's public key, so the internal network never
+  carries it readable, and a service can open only what was sent to it. Kept in memory only.
+
+**Rotating the password without interrupting services**
+1. "Rotate password" in the console: tenant-service generates a new password, sets it on the login (`ALTER ROLE … PASSWORD`), stores it, and sends a
+   **rotate** command to every service through the command ledger (§7), retried until each service confirms.
+2. Each service fetches the new password and gives it to its pool for **new** connections. Connections already open keep working (PostgreSQL does
+   not close signed-in sessions when a password changes), so requests in flight are not affected.
+3. Safety net: if a service still has the old password and a new connection is refused (`28P01`), it fetches the route again and retries once
+   before answering. A test rotates the password during a steady stream of requests and expects zero failed requests.
+
+**Route row** `tenant_database_routes`: tenant id, JDBC URL, database name, login, encrypted password, `platform_server`, password version.
+Other servers' admin logins (unticked option) are stored the same way in `tenant_database_servers` and used only to create and drop.
 
 ## 7. Tenant-service ↔ services: commands that cannot get lost
 Today `tenant.created` is one event; if a service misses it or fails, nothing records why (audit risk 8).
@@ -115,7 +136,7 @@ Today `tenant.created` is one event; if a service misses it or fails, nothing re
 
 | Command | Sent to | What the service does (idempotent) |
 |---|---|---|
-| `PROVISION` | each required service | fetch its credentials, run its migrations as the migrator, run its initializers (e.g. auth creates the first admin), report schema version |
+| `PROVISION` | each required service | fetch the marketplace's route, run its migrations with the marketplace login, run its initializers (e.g. auth creates the first admin), report schema version |
 | `UPGRADE` | a service behind the required version | run migrations (also done by its background roll-out) |
 | `STATUS_CHANGED` | all | refresh cached status (suspend/resume/overdue/terminate rules, §10) |
 | `ENTITLEMENTS_CHANGED` | all | replace the cached snapshot if the version is newer |
@@ -169,7 +190,7 @@ NEW → STOCK_HELD → COUPON_HELD → ORDER_SAVED → (COD) PLACED | (online) A
 
 ## 10. Super-admin: setting up and running a marketplace
 Console (`admin.<root>` → Marketplaces), backed by tenant-service:
-1. **Create:** slug, business model (single-vendor / multi-vendor / hybrid), legal profile, **plan version**, optional **add-ons**,
+1. **Create:** slug, **database server** ("Use this platform's database server", ticked by default; unticked: JDBC URL + that server's admin login, checked before saving), business model (single-vendor / multi-vendor / hybrid), legal profile, **plan version**, optional **add-ons**,
    setting values within the plan's bounds, first administrator, optional custom domain. → `PROVISIONING`.
 2. **Provisioning view:** steps per service (DB created, logins created, each service provisioned, smoke check) with attempts, errors,
    **Retry**. The marketplace becomes `ACTIVE` by itself.
@@ -188,7 +209,7 @@ Console (`admin.<root>` → Marketplaces), backed by tenant-service:
 - Gateway: `X-Tenant: platform` only from the console host; forwarded headers trusted only from configured proxies.
 - Migrations: formatted SQL, never edit a changeset that has run, expand/contract, history inside each schema.
 - Jobs: scheduler-service is the only authority; `JobFallback` off by default; handlers idempotent and bounded.
-- Backup: cluster base backup + WAL; per marketplace `pg_dump -Fc mvm_t_<id>` + uploads + manifest (route, versions, credential *references*);
+- Backup: cluster base backup + WAL; per marketplace `pg_dump -Fc mvm_t_<slug>` + uploads + manifest (route, versions, credential *references*);
   restore script recreates logins, verifies, then switches the route.
 - Reporting: each service reads only its own schema; cross-service dashboards come from read models built from events.
 
@@ -197,7 +218,7 @@ Console (`admin.<root>` → Marketplaces), backed by tenant-service:
 |---|---|---|
 | 1 ✅ | **`mvm_platform` + pure database-per-marketplace (D1a)**: move tenant-service and scheduler-service schemas there; `tenant_database_routes`, `tenant_service_state`; super-admin data from each service's `platform` schema to `<svc>_platform` in `mvm_platform`; drop per-service DBs and the `no_tenant`/`platform` schemas (each service's `tenant_schemas` moves to `<svc>_platform` until step 2 replaces it with `tenant_service_state`), the old `schema-per-tenant` setting (now `database-per-marketplace`) and the old-layout script | `\l` shows only `mvm_platform` and `mvm_t_*`; no tenant ever reaches a schema routing; marketplace creation and super-admin sign-in work |
 | 2 | **Command ledger + reconcile pull + provisioning view** (§7, §10.2), plus §12a F2–F6 and F11: the real error per step, failures recorded on every path, ready only after commit, the admin's password hash sent to auth-service only, the snapshot fallback bug (F6) | stop a service during creation → marketplace waits, retry finishes, console shows it; failing migration → console shows its error; tenant-service down 5 min → open marketplaces keep working (snapshot within 10 min) |
-| 3 | **Per-marketplace logins** (§6) | runtime login cannot read another schema/marketplace (test) |
+| 3 | **Marketplace databases by slug, one login per marketplace, routes with the server option** (§6, D1, D5, D6); local data wiped once | a marketplace on the platform server and one on a second server both reach ACTIVE; one marketplace's login cannot open another's database (test); services hold no access to marketplace databases through their own logins |
 | 4 | **Service consolidation**: device→auth, transfer→inventory, communication→notification, accounting→finance (+ `ACCOUNTING` feature), coupons→promotion | all tests green; frontend unchanged |
 | 5 | Checkout saga with stock + coupon holds (§8.1) | lost-answer and COD-expiry tests |
 | 6 | Payments `AMBIGUOUS`, refund/payout idempotency (§8.2) | timeout/replay tests |
