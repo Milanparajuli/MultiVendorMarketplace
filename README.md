@@ -290,13 +290,15 @@ When it is up:
 endings, which the Linux containers need. A checkout made before that file existed may have Windows line endings;
 re-checkout once (`git rm -r --cached . && git reset --hard`, after committing your work). If the script is blocked,
 run it through the `.cmd` file, which starts PowerShell with `-ExecutionPolicy Bypass` for this script only.
+If `docker compose up` fails with "not a directory" for `servers.json`, Compose once ran before that file existed and
+Docker created a folder in its place; the start scripts replace that folder with the file, so just run them again.
 
 ### Manual start with Docker (any system)
 
 What the scripts do, step by step:
 
 ```bash
-scripts/generate-dev-secrets.sh        # once: .env with random secrets + secrets/jwt-signing.pem (Ubuntu; needs openssl)
+scripts/generate-dev-secrets.sh        # once: .env, secrets/jwt-signing.pem, infra/pgadmin/servers.json (needs openssl)
 docker compose -f infra/docker-compose.yml -f infra/docker-compose.frontend.yml --env-file .env up --build -d
 curl localhost:8088/actuator/health    # the gateway answers once the services are up
 docker compose -f infra/docker-compose.yml -f infra/docker-compose.frontend.yml --env-file .env down      # stop

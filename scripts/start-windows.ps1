@@ -103,6 +103,32 @@ if (-not (Test-Path $pem)) {
     Write-Host "Created secrets\jwt-signing.pem"
 }
 
+# ---- pgAdmin's registered server (mounted by infra/docker-compose.yml) ----------------------------------------------
+# If Compose ever started without it, Docker created a folder with this name: replace it with the file.
+$servers = Join-Path $root "infra\pgadmin\servers.json"
+if (Test-Path $servers -PathType Container) { Remove-Item -Recurse -Force $servers }
+if (-not (Test-Path $servers)) {
+    New-Item -ItemType Directory -Force -Path (Split-Path $servers) | Out-Null
+    $serversJson = @'
+{
+  "Servers": {
+    "1": {
+      "Name": "mvm (local)",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "postgres",
+      "Username": "postgres",
+      "PassFile": "/var/lib/pgadmin/pgpass",
+      "SSLMode": "prefer"
+    }
+  }
+}
+'@
+    [System.IO.File]::WriteAllText($servers, ($serversJson -replace "`r`n", "`n") + "`n", $utf8)
+    Write-Host "Created infra\pgadmin\servers.json"
+}
+
 # ---- Build and start ------------------------------------------------------------------------------------------------
 & docker @compose up --build -d
 if ($LASTEXITCODE -ne 0) { Fail "docker compose up failed (see the messages above)." }

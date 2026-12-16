@@ -7,3 +7,6 @@ secrets/
 # Uploaded files (QR pictures): kept in uploads/, only the folder itself is committed.
 /uploads/*
 !/uploads/.gitkeep
+
+# Written by scripts/generate-dev-secrets.sh and scripts/start-windows.ps1
+infra/pgadmin/servers.json
