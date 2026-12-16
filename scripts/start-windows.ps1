@@ -90,6 +90,9 @@ if ($added.Count -gt 0) { Write-Host "Added to .env: $($added -join ' ')" } else
 $secrets = Join-Path $root "secrets"
 $pem = Join-Path $secrets "jwt-signing.pem"
 New-Item -ItemType Directory -Force -Path $secrets | Out-Null
+# A folder or an empty file in its place (e.g. left by an earlier failed run) is replaced with a new key.
+if (Test-Path $pem -PathType Container) { Remove-Item -Recurse -Force $pem }
+if ((Test-Path $pem -PathType Leaf) -and (Get-Item $pem).Length -eq 0) { Remove-Item -Force $pem }
 if (-not (Test-Path $pem)) {
     if ($PSVersionTable.PSVersion.Major -ge 7) {
         $rsa = [System.Security.Cryptography.RSA]::Create(3072)
@@ -102,6 +105,10 @@ if (-not (Test-Path $pem)) {
     }
     Write-Host "Created secrets\jwt-signing.pem"
 }
+if (-not ((Test-Path $pem -PathType Leaf) -and (Get-Item $pem).Length -gt 0)) {
+    Fail "The signing key is missing: $pem. Delete the secrets folder and run this script again."
+}
+Write-Host "Signing key: $pem"
 
 # ---- pgAdmin's registered server (mounted by infra/docker-compose.yml) ----------------------------------------------
 # If Compose ever started without it, Docker created a folder with this name: replace it with the file.
