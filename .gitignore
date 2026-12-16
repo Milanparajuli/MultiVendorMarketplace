@@ -8,3 +8,8 @@ secrets/
 /uploads/*
 !/uploads/.gitkeep
 
+
+# Personal working notes, kept out of the repository
+agents/AGENTS.md
+docs/proposed-concept.txt
+docs/working.txt
