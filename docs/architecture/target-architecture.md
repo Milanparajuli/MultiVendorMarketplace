@@ -1,284 +1,214 @@
-# Target architecture (approved 2026-12-16)
+# Target architecture, revision 2 (approved 2026-12-16)
 
+Revision 1 kept the current service layout. You asked for your document's choices back:
+**accounting inside finance, one `mvm_platform` database, database roles per marketplace, and your service list.**
+You also set three requirements: **nothing may fail half-way, tenant-service must reliably reach every other
+service, and the super-admin must be able to set up and run marketplaces from the console.** This revision does
+all of that. Risks found in the code are in [production-readiness-audit.md](production-readiness-audit.md).
 
-> On approval, this document is copied to `MultiVendorMarketplace/docs/architecture/target-architecture.md` and
-> replaces the shared design document. Work then proceeds in the order of section 17.
-> Each section states **Today** (read from the code) and **Target** (what changes). Items marked *(verify)* are
-> confirmed or corrected by the audit (section 17, phase 1) before they are changed.
-
-## Context
-You are not satisfied with the current backend, nor with the design document you shared. That document assumed
-9 services, put accounting inside finance, a single `mvm_platform` database, and one database login per
-marketplace and service, and it mixed price and legal notes into engineering decisions. The other AI's review
-added the real risks of one database per marketplace: connections multiplying, cross-database workflows,
-provisioning and migration fan-out, tenant context leaks, event and job duplication, financial idempotency, and
-restore. This design keeps what the code already does well, fixes what it gets wrong, and adds what is missing,
-starting with Flyway → Liquibase. Existing local databases may be wiped.
+Already done (kept): Liquibase with a per-schema change history, an advisory lock per schema, background roll-out and
+migration on first use (`SchemaMigrator`, `MarketplaceMigrations`; commit `4a7f2bf`).
 
 ---
 
-## 1. Fixed decisions (not reopened)
-| Decision | Why |
+## 1. Fixed decisions
+| # | Decision |
 |---|---|
-| **One PostgreSQL database per marketplace** (`mvm_t_<uuid-no-dashes>`) | Your isolation rule; already built |
-| **One schema per service inside it** (`order_service`, `catalog_service`, …) | Each service owns and migrates its own tables |
-| **Many marketplace databases on one shared PostgreSQL cluster**; a heavy or contractual marketplace can move to its own cluster later (the route is data, not code) | Cost grows with load, not with the number of marketplaces |
-| **No cross-service foreign keys, joins or writes**; services exchange IDs, internal APIs and events | Independent deploys and migrations |
-| **Services stay as they are**: gateway, auth, vendor, catalog, inventory, order, payment, finance, accounting, communication, device, transfer, tenant, scheduler | A purchasable feature is an entitlement, not a new service |
-| **accounting-service stays a separate service** (your earlier decision), switched on or off per marketplace by the `ACCOUNTING` entitlement. Finance works fully without it | Avoids a big merge with no benefit now |
-| **Liquibase replaces Flyway** | Your TODO; also the point where migrations become controlled (section 6) |
+| D1 | **One PostgreSQL database per marketplace** `mvm_t_<uuid-no-dashes>`, **one schema per service** inside it. No table ever holds two marketplaces' business records. |
+| D1a | **Database-per-marketplace only, no schema-per-tenant anywhere.** Exactly two kinds of database: `mvm_platform` and `mvm_t_<id>`. A schema always means *a service* (`order_service`, `auth_platform`), never a tenant. The super-admin is not a tenant: its data is in `mvm_platform`, not in a `platform` schema in each service. Work without a marketplace connects to the service's own platform schema in `mvm_platform`, which has no business tables, so it fails instead of reaching data; there is no `no_tenant` schema. The super-admin's data is in `<svc>_console`. Code and config say so: `mvm.tenancy.database-per-marketplace`, `TenantRoutingDataSource`, `MarketplaceDatabases`; the old-layout migration script and docs are removed. |
+| D2 | **One control-plane database `mvm_platform`** replaces `mvm_tenant`, `mvm_scheduler` and the 11 small per-service databases (`mvm_order`, …). |
+| D3 | **Nine marketplace services, nine schemas** (section 3). device → auth, transfer → inventory, communication → notification, accounting → finance, coupons → promotion. |
+| D4 | **Accounting is an optional module of finance** (`ACCOUNTING` entitlement), inside `finance_service`. Finance works fully without it. |
+| D5 | **Database logins per marketplace and service** (runtime + migrator), created by a provisioner and stored encrypted; a stolen login reaches one schema of one marketplace. |
+| D6 | **Many marketplace databases on a shared PostgreSQL cluster**; each marketplace's cluster comes from its route row, so a heavy one can move to its own cluster. |
+| D7 | Services talk through **IDs, internal APIs and outbox events**; no cross-schema SQL, joins or foreign keys. |
+| D8 | **Every step that crosses a service is recorded, idempotent and retried until it reaches a final state** that the console shows. Nothing is fire-and-forget (section 7). |
 
 ## 2. Big picture
 ```
-Browser ─► Next.js (server-side calls only) ─► Gateway :8088 ─► service ─► TenantSchemaDataSource ─► PostgreSQL cluster
-                                               │ resolves marketplace           │ pool for (marketplace DB)      ├─ mvm_tenant      (registry, plans, entitlements, readiness)
-                                               │ strips X-Tenant-Id             │ search_path = <service schema> ├─ mvm_scheduler   (schedules, claims, runs)
-                                               │ rate limit, CORS               │                                ├─ mvm_<service>   (service's platform tables: tenant_schemas, platform outbox)
-                                               ▼                                                                 └─ mvm_t_<id> × N  (one per marketplace; one schema per service)
-                                        X-Tenant-Id (trusted)
-Events: service outbox (same transaction) ─► OutboxRelay ─HTTP POST /internal/v1/events─► subscriber inbox (dedupe) ─► handler
-Jobs:   scheduler-service claims due (marketplace, job) ─► POST /internal/v1/jobs/{key}/runs on the owning service
+Browser ─► Next.js (server only) ─► Gateway :8088 ──► service ──► TenantRoutingDataSource ──► PostgreSQL cluster(s)
+                                    │ host/slug → tenant UUID      │ per-marketplace pool,          ├─ mvm_platform (control plane, §4)
+                                    │ strips X-Tenant-Id           │ login of THIS marketplace+svc  └─ mvm_t_<id> × N (9 schemas each, §5)
+                                    │ entitlement pre-check        │ search_path = <svc>_service
+tenant-service ──commands (ledger)──► every service  /internal/v1/tenants/{id}/…   (provision, upgrade, suspend, purge)
+every service ──reconcile pull every 5 min──► tenant-service  /internal/v1/tenants?since=   (catch anything missed)
+events: outbox (same tx) ─► relay ─► inbox (dedupe) ─► handler;   jobs: scheduler-service claims ─► owning service
 ```
-No message broker: events travel over HTTP from outbox to inbox. **Kept.** It is enough at this scale, and a broker
-can replace the relay later without touching business code.
 
-## 3. Who is the source of truth
-| Fact | Authority | Copies (caches only, rebuilt from the authority) |
+## 3. Services
+| Service (deployable) | Schema in each `mvm_t_<id>` | Owns | Absorbs |
+|---|---|---|---|
+| gateway-service | — | routing, tenant resolution, CORS, rate limits, entitlement pre-check | |
+| auth-service | `auth_service` | users, roles, credentials, 2FA, sessions, refresh tokens, **devices, sign-in history, push tokens** | device-service |
+| vendor-service | `vendor_service` | applications, stores, staff, payout accounts | |
+| catalog-service | `catalog_service` | categories, brands, products, variants, images, commission rules, reviews, questions | |
+| inventory-service | `inventory_service` | warehouses, stock, movements, reservations, **transfers between warehouses** | transfer-service |
+| order-service | `order_service` | carts, checkout attempts, orders, vendor orders, history, returns, delivery | |
+| promotion-service | `promotion_service` | coupons, automatic offers, redemptions (held → confirmed → released) | coupons and offers from order-service |
+| payment-service | `payment_service` | attempts, providers (eSewa, Khalti, QR, bank, COD), callbacks, manual payments, refunds, merchant keys | |
+| notification-service | `notification_service` | in-app notifications, email/push delivery attempts, one-time codes, campaigns | communication-service (renamed) |
+| finance-service | `finance_service` | earnings, commission, vendor balances, settlements, payouts, TDS; **accounting module**: chart of accounts, journals, periods, IRD invoices, VAT/TDS books | accounting-service |
+| tenant-service | (platform only) | marketplaces, routes, credentials, provisioning, plans, subscriptions, entitlements, platform audit | |
+| scheduler-service | (platform only) | schedules, claims, runs | |
+
+- Public URLs stay the same: the gateway routes `/api/v1/accounting/**` to finance-service, `/api/v1/devices/**` to
+  auth-service, and so on, so the frontend does not change.
+- Each absorbed service becomes a **package (module)** in its new home, with its tables moved into the new schema.
+  Its event subscriptions and jobs move with it. Calls between the absorbed module and its new home become in-process.
+- **Promotion is separate** because coupons must be held and released like stock (section 8.1). Only checkout needs
+  them, and the same hold/confirm/release pattern is already built for inventory.
+
+## 4. Control plane: `mvm_platform`
+| Schema | Owner (login) | Tables |
 |---|---|---|
-| Marketplace identity, slug, status, domains | `mvm_tenant.tenants`, `tenant_domains` | gateway cache (short TTL) |
-| Marketplace database route (DB name, cluster) | **new** `mvm_tenant.tenant_database_routes` (today: derived from the UUID) | `TenantDatabases` in each service |
-| Which services must be ready, and their state | `mvm_tenant.tenant_service_readiness` + **new** `tenant_provisioning_steps` | — |
-| Which marketplaces a service has set up, at which schema version | the service's `tenant_schemas` (**target:** + `changelog_version`, `status`, `error`) | it is the service's own record, but tenant-service decides *which* marketplaces should exist |
-| Plans, features, limits, settings, overrides | `mvm_tenant` | entitlement cache per service (event-invalidated) |
-| Business data | the owning service's schema in `mvm_t_<id>` | read models built from events |
+| `tenant_control` | tenant-service | `tenants` (UUID, slug, status, business model), `tenant_domains`, `tenant_database_routes` (cluster, db name, state), `tenant_credentials` (service, kind runtime/migrator, role, encrypted secret, version), `tenant_commands` (§7 ledger), `tenant_service_state` (per tenant × service: provisioned?, schema version, last error), `tenant_status_history` |
+| `subscription` | tenant-service | `plans`, `plan_versions` (immutable), `plan_features`, `plan_quotas`, `plan_settings`, `addons`, `addon_prices`, `subscriptions`, `subscription_items`, `invoices`, `invoice_items`, `subscription_events` |
+| `entitlement` | tenant-service | `feature_catalogue`, `quota_catalogue`, `setting_catalogue`, `tenant_overrides`, `entitlement_versions` (immutable snapshots), `entitlement_audit` |
+| `scheduler` | scheduler-service | `job_definitions`, `tenant_job_schedules`, `job_pauses`, `job_claims`, `job_runs` |
+| `platform_audit` | tenant-service | `audit_logs` (super-admin actions) |
+| `auth_platform` | auth-service | super-admin accounts, their sessions, 2FA and devices (today the "platform" schema in `mvm_auth`) |
+| `<svc>_platform` | each service, only if needed | that service's platform-level outbox/inbox; none have business data |
 
-Rule: when a service's `tenant_schemas` and tenant-service disagree, tenant-service wins. `TenantCatchUp`
-(every 15 minutes) reconciles them: it sets up missing marketplaces and stops work for deleted ones.
+- Each schema has its own owner role and runtime login; a service sees only its own schemas.
+- **There is one registry.** The per-service `tenant_schemas` tables are removed. A service asks tenant-service
+  (and caches) which marketplaces exist, their status and route. It reports its schema version back with each
+  command result (§7), which lands in `tenant_service_state`.
+- **Platform billing** (marketplaces paying you) lives here with **platform** merchant keys. It never touches marketplace payment tables.
 
-## 4. Request lifecycle and tenant isolation
-1. **Next.js** calls only from the server (`src/lib/gateway/*.server.ts`) and sends `X-Tenant: <slug>`
-   (or the verified custom domain as the host).
-2. **Gateway** (`TenantResolutionFilter`): drops any client `X-Tenant-Id`; resolves slug or verified host to the
-   UUID; unknown → 404; sets `X-Tenant-Id`. **Target:** trust `X-Forwarded-Host` only from configured proxy
-   addresses; in production, a host match is required for marketplace sites, and `X-Tenant` is accepted only from the Next.js server. *(verify)*
-3. **Service** (`shared-kernel TenantFilter`): checks the JWT signature, expiry, **issuer and audience** *(verify)*, then
-   `token.tid == X-Tenant-Id` (else 403 `TENANT_MISMATCH`) and the user's status; checks the marketplace status (section 11);
-   sets `TenantContext`; **always clears it in `finally`**.
-4. **Data access:** JPA, MyBatis and JdbcClient all use `TenantSchemaDataSource`. It borrows from the marketplace's
-   pool, sets `search_path` to the service schema, and tags the connection with the marketplace. Any use under a
-   different current marketplace fails (`08TEN`). No marketplace → schema `no_tenant` → no tables (fails closed). **Kept.**
-5. **Async work:** `TenantContext` is a ThreadLocal. **Target:** a Spring `TaskDecorator` copies the context into
-   `@Async` and executor tasks and clears it afterwards; event handlers and jobs take the marketplace from the
-   envelope or claim, check it against the registry, then use `TenantContext.run(...)`. A test proves a reused thread carries nothing over.
+## 5. Marketplace database `mvm_t_<id>`
+```
+mvm_t_<id>
+├─ auth_service, vendor_service, catalog_service, inventory_service, order_service,
+│  promotion_service, payment_service, notification_service, finance_service
+│     each: its own tables + outbox_events, outbox_deliveries, inbox_events, job_state, databasechangelog
+└─ public: extensions only (pg_trgm), CREATE revoked from PUBLIC
+```
+- `finance_service` holds the core finance tables (earnings, commission ledger, vendor balances, settlements,
+  settlement items, payouts, TDS) and, **prefixed `accounting_`**, today's accounting tables (accounts, journals,
+  lines, periods, vouchers, IRD invoices, credit notes, VAT/TDS registers, audit log). The accounting tables are
+  always created, so turning accounting on later needs no migration. When the feature is off they are simply unused.
+- `tenant_id` is not needed in business tables: the database is the boundary.
 
-## 5. Database logins, privileges and connections
-### 5.1 Logins (simpler than the shared document, still safe)
-| Login | Used by | Can do |
+## 6. Database logins (per marketplace)
+For marketplace `t<8 hex>` and service `svc`:
+| Role | Login? | Can do | Used by |
+|---|---|---|---|
+| `mvm_provisioner` | yes (one) | `CREATEDB`, `CREATEROLE`; creates DBs, roles, schemas, grants | tenant-service provisioning only (its own pool, not the request pool) |
+| `t<id>_<svc>_owner` | no | owns schema `<svc>_service` | — |
+| `t<id>_<svc>_migrator` | yes | `CONNECT` on that DB only; member of the owner role | the service's migration runner |
+| `t<id>_<svc>` | yes | `CONNECT` on that DB only; `USAGE` + DML on its schema only; default privileges from the owner | the service at runtime |
+
+- **Secrets:** generated by tenant-service at provisioning (32 random bytes), stored encrypted with the existing `FieldEncryptor`
+  (master key from the environment; a KMS can replace it later) in `tenant_credentials`.
+- **A service gets only its own credentials:** `GET /internal/v1/tenants/{id}/credentials/{svc}` checks that the caller's
+  service token belongs to `svc`. The result is cached in memory and never logged. **Rotation:** a new version is issued, services pick it
+  up on their next pool open, and the old one is dropped after 24 h.
+- `REVOKE ALL ON DATABASE … FROM PUBLIC`; `REVOKE CREATE ON SCHEMA public FROM PUBLIC`; no runtime role has
+  `CREATE`/`TEMPORARY`. A test signs in with each runtime login and proves it cannot read another schema or another marketplace.
+- Scale: 9 services × 2 logins = 18 roles per marketplace (9,000 at 500). PostgreSQL handles this. PgBouncer (session mode,
+  `auth_query`) is introduced at the connection limit (§9).
+- Development and tests: the same flow runs against Testcontainers; no shortcuts with a superuser in service code.
+
+## 7. Tenant-service ↔ services: commands that cannot get lost
+Today `tenant.created` is one event; if a service misses it or fails, nothing records why (audit risk 8).
+**Target:** tenant-service drives every lifecycle change as **commands** recorded in `tenant_control.tenant_commands`:
+
+| Command | Sent to | What the service does (idempotent) |
 |---|---|---|
-| `mvm_tenant_provisioner` (tenant-service) | creating a marketplace | `CREATEDB` only: create a DB, `REVOKE ALL … FROM PUBLIC`, grant CONNECT |
-| `<svc>_migrator` (**new**, one per service) | Liquibase only | CONNECT on marketplace DBs; owns its service schema (creates it, runs changes) |
-| `<svc>` runtime (today's login) | the running service | CONNECT; **USAGE + DML only** on its own schema; **no** `CREATE`/`TEMPORARY` on the database (today it has both, `TenantDatabases.java:194`) |
-- Default privileges are set `FOR ROLE <svc>_migrator IN SCHEMA <svc>` so every new table is granted to the runtime login.
-- `public` schema: `REVOKE CREATE ON SCHEMA public FROM PUBLIC`; `pg_trgm` is installed by the provisioner.
-- **Not adopted:** one role per marketplace × service (thousands of roles and secrets with no secrets store). The
-  remaining risk, that a stolen service password reaches every marketplace's copy of *that service's* schema, is written down in an ADR
-  and reviewed if a contract requires more.
-- In development and tests both logins may be the same superuser (as today); production config requires them to differ.
+| `PROVISION` | each required service | fetch its credentials, run its migrations as the migrator, run its initializers (e.g. auth creates the first admin), report schema version |
+| `UPGRADE` | a service behind the required version | run migrations (also done by its background roll-out) |
+| `STATUS_CHANGED` | all | refresh cached status (suspend/resume/overdue/terminate rules, §10) |
+| `ENTITLEMENTS_CHANGED` | all | replace the cached snapshot if the version is newer |
+| `ROTATE_CREDENTIALS` | one service | reopen pools with the new version |
+| `EXPORT` / `PURGE` | all | data export / secure deletion after retention (super-admin, two-person approval) |
 
-### 5.2 Connection budget
-- Pools stay **lazy, one per marketplace DB per instance, min-idle 0**. **Target additions:**
-  - **Per-instance cap on open pools** (`mvm.tenancy.max-pools`, default 50): least recently used pools are closed
-    and removed (today the map never shrinks);
-  - **per-instance connection cap** across all its pools (`mvm.tenancy.max-connections`, default 30). When it is
-    reached, a request waits up to the acquisition timeout, then gets **503 `DATABASE_BUSY`**, never a hang;
-  - metrics per instance: pools open, active/idle/pending, acquisition time, evictions, timeouts.
-- **Budget formula** (in the docs, checked at deploy):
-  `Σ over services (replicas × max-connections) + platform pools + admin reserve ≤ PostgreSQL max_connections`.
-  Local: 13 services × 1 × 30 is too many for `max_connections=200`, so local defaults become `max-connections: 10`.
-- **PgBouncer in session mode** becomes mandatory when the formula exceeds about 300 or there are more than 2 replicas per service.
-  **Never transaction mode**: `search_path` is session state.
+- **Delivery:** a row per (tenant, command, service): `PENDING → SENT → DONE / FAILED(attempts, error) → DEAD` after N
+  attempts or 24 h. Sent with `FOR UPDATE SKIP LOCKED` claims (safe with several tenant-service instances), exponential backoff,
+  and the HTTP call made outside the transaction. The service answers with a result body (`DONE` + schema version, or
+  `FAILED` + reason); a lost answer is safe because commands are idempotent.
+- **Safety net in the other direction:** every service **pulls** the registry every 5 minutes
+  (`/internal/v1/tenants?changedSince=`). Anything it missed (a new marketplace, a status, an entitlement version) is applied
+  anyway. Two paths, one source of truth.
+- **The marketplace becomes ACTIVE** only when every required service reports `PROVISION DONE` at the required version **and**
+  a smoke check passes (each service's `/internal/v1/tenants/{id}/health`: can connect with its own login, schema at version).
+- **Failure is visible:** the console shows each service's step, attempts and last error, with **Retry** and, for `DEAD`, **Resend**.
+- Business events between services (order placed, payment confirmed, …) keep the outbox → inbox path, with an envelope that adds
+  `eventVersion`, `aggregateVersion` and `correlationId`. After N attempts or 24 h they become **DEAD** (alert + resend from the
+  console) instead of retrying forever. An unknown or terminated marketplace is acknowledged and logged, not retried.
 
-## 6. Migrations (Liquibase) and how schemas reach every marketplace
-### 6.1 Layout per service
+## 8. Workflows that must not fail half-way
+### 8.1 Checkout (order-service orchestrates; state saved at every step)
 ```
-src/main/resources/db/changelog/
-  platform.yaml                 # master for the service's own DB (public schema)
-  platform/001-platform.sql …   # formatted SQL, one changeset per file
-  tenant.yaml                   # master for each marketplace schema: includes shared + service changes
-  tenant/001-order-service.sql …
-shared-persistence: db/changelog/shared/tenant/001-outbox-inbox-jobs.sql   (outbox, inbox, job_state)
+checkout_attempts: id = client checkoutId (Idempotency-Key), step, hold refs, order id, error, next_retry_at
+NEW → STOCK_HELD → COUPON_HELD → ORDER_SAVED → (COD) PLACED | (online) AWAITING_PAYMENT → PAID → PLACED
+  failure or timeout at any step → COMPENSATING: release coupon hold, release stock hold (idempotent, retried by a job) → FAILED
 ```
-- Every file: `--liquibase formatted sql` + `--changeset mvm:<svc>-<nnn> splitStatements:false` (13 files contain `$$`
-  function bodies). Existing `V<n>__x.sql` files are moved with `git mv` and renumbered as `<nnn>-x.sql`; the SQL is unchanged.
-- Masters use `includeAll` (alphabetical; zero-padded numbers). **Rules:** never edit an applied changeset
-  (checksums fail); fix forward with a new file; every change is **expand/contract** (add column → deploy code that writes both
-  → backfill → later drop), so old and new instances work together during a rolling deploy.
-- Change history is kept **inside the service's schema** (`order_service.databasechangelog`). With a shared `public` table the services would collide.
+- Holds are keyed by the **checkout id**, so a retry after a lost answer finds the same hold (fixes audit risk 1). Every hold has an
+  expiry, **including COD** (released when the order is placed or abandoned).
+- A job resumes attempts stuck in a step after a crash. The customer sees "processing" and then a result, never a duplicate order.
 
-### 6.2 Platform DB
-Spring Boot runs `platform.yaml` at start-up (`spring.liquibase.change-log`, `default-schema: public`), with the
-migrator login (`spring.liquibase.user`). Small, one database per service: fine at start-up.
+### 8.2 Payments, refunds, payouts
+- Attempt saved before calling the provider; timeout after sending → `AMBIGUOUS` (a real status), reconciled through the provider's
+  status API before any new attempt; same Idempotency-Key + same body → stored result.
+- Callbacks only trigger verification; credited once (unique provider transaction).
+- Refunds and **payouts** get Idempotency-Keys and the same saved-before-call pattern (fixes the payout retry risk).
+- Turning a provider off stops new starts; existing attempts still reconcile and refund.
 
-### 6.3 Marketplace DBs: `SchemaMigrator` (new, shared-persistence)
-For one (marketplace, service):
-1. Open a **direct** connection with the migrator login (not the request pool).
-2. `pg_advisory_lock(hashtext('<db>/<schema>'))`: replicas and catch-up wait instead of racing. Released on
-   disconnect, so a crash cannot leave it stuck. While holding it, clear any stale Liquibase lock row.
-3. `create schema if not exists "<svc>"`, then Liquibase `update(tenant.yaml)` with default and Liquibase schema = `<svc>`.
-4. Record the result in the service's `tenant_schemas`: `changelog_version` (last changeset id), `status`
-   (`READY`/`MIGRATING`/`FAILED`), `error`, `migrated_at`.
+### 8.3 Finance and accounting
+- Commission/earning entries unique per (order item, type); an order item can be in only one settlement; corrections are new rows.
+- The accounting module posts from finance's own changes **in the same transaction** (journal unique per source), so books and finance
+  cannot drift. With `ACCOUNTING` off: no postings, endpoints answer `FEATURE_NOT_IN_PLAN`, screens are hidden, history stays readable.
+  **Turning it on** back-fills journals from finance records since the start of the fiscal year (idempotent job).
 
-### 6.4 When migrations run (replaces "every instance migrates every marketplace inline at start-up")
-- **Start-up:** platform DB only, then the instance becomes ready. It does **not** loop over every marketplace before taking traffic.
-- **Background roll-out** (`MarketplaceMigrations`, reusing `TenantCatchUp`): right after start-up and every 15
-  minutes, it takes marketplaces whose `changelog_version` is behind the version in the jar, in batches
-  (`mvm.migrations.batch`, 20) with limited concurrency (`mvm.migrations.parallel`, 2). The advisory lock lets the other
-  replicas skip a marketplace that is already being migrated (`pg_try_advisory_lock`).
-- **A request for a marketplace that is not yet at this service's version:** migrated right then, under the lock (small
-  delay once). If that fails, 503 `MARKETPLACE_UPGRADING` for that marketplace only. Others are unaffected.
-- **New marketplace:** `tenant.created` → migrate → report ready (section 7).
-- **Failure:** that marketplace is `FAILED` with the error; it is retried with backoff and visible in the platform console
-  (jobs page) and in metrics. Other marketplaces and deploys continue.
+## 9. Connections
+- Pools: lazy, one per (marketplace, service) per instance, using that marketplace's login, min-idle 0.
+- **Per instance:** at most `max-pools` (50) open; least recently used ones are closed. At most `max-connections` (30) in total.
+  Waits up to 5 s, then **503 `DATABASE_BUSY`**.
+- Budget: `Σ services (replicas × max-connections) + platform pools + reserve ≤ max_connections`. PgBouncer (session mode) is
+  mandatory beyond ~300 or more than 2 replicas per service. Metrics per instance: pools, active/idle/waiting, timeouts.
 
-## 7. Provisioning a marketplace
-State machine in tenant-service (**new** `tenant_provisioning_steps`: tenant, step, status, attempts, error, timestamps;
-unique on (tenant, step)):
-```
-PROVISIONING:
-  1 CREATE_DATABASE   (provisioner; "already exists" counts as done)
-  2 GRANT_LOGINS      (runtime + migrator logins of every required service; repeatable)
-  3 SAVE_ROUTE        (tenant_database_routes)
-  4 ANNOUNCE          (tenant.created via outbox; delivered at least once)
-  5 WAIT_READY        (each REQUIRED service reports ready at changelog version ≥ the minimum)
-→ ACTIVE        when all required services are ready and a smoke check passes
-→ stays PROVISIONING with a visible failed step; "Retry" in the console re-runs from the first unfinished step
-```
-- Steps are idempotent; one tenant-service instance works on a marketplace at a time (`FOR UPDATE SKIP LOCKED` on the row).
-- **Required services** come from a list in tenant-service config (not a hard-coded 11). A service added later
-  sets itself up through the background roll-out; the marketplace stays ACTIVE meanwhile, and only that service's endpoints answer 503 until it is ready.
-- Services handle `tenant.created` idempotently (inbox dedupe plus the migrator being repeatable).
+## 10. Super-admin: setting up and running a marketplace
+Console (`admin.<root>` → Marketplaces), backed by tenant-service:
+1. **Create:** slug, business model (single-vendor / multi-vendor / hybrid), legal profile, **plan version**, optional **add-ons**,
+   setting values within the plan's bounds, first administrator, optional custom domain. → `PROVISIONING`.
+2. **Provisioning view:** steps per service (DB created, logins created, each service provisioned, smoke check) with attempts, errors,
+   **Retry**. The marketplace becomes `ACTIVE` by itself.
+3. **Run it:** change plan (now, or at renewal), add or remove add-ons, override a feature/quota/setting with reason and expiry, verify
+   domains, view usage against quotas, view each service's schema version, rotate credentials.
+4. **Lifecycle:** `ACTIVE ⇄ OVERDUE ⇄ SUSPENDED → TERMINATED → (after retention) PURGED`. Suspended/overdue **block new business**
+   (orders, sign-ups, payment starts, new products/vendors) but **allow** payment verification, refunds, stock-hold release, existing order
+   completion, settlements/payouts, data export and billing access. Purge needs two super-admins.
+5. **Entitlements:** plan version + add-ons + overrides + dependencies + status → **immutable snapshot with a version**. Checked at the gateway
+   and in each service; cached; if tenant-service is unreachable a snapshot is used for at most 10 minutes, then the service **fails closed** (fixes audit risk 9).
+6. **Plan versions:** editing a plan creates a new version for new marketplaces; existing ones move only by an explicit action (fixes audit risk 10).
 
-## 8. Events (outbox → HTTP → inbox)
-**Today (kept):** the event is written in the same transaction as the change (`OutboxPublisher`); `OutboxRelay` claims
-deliveries with `FOR UPDATE SKIP LOCKED` and a lease, holds no connection during the HTTP call, retries with backoff,
-and purges delivered events hourly; the subscriber's inbox drops duplicates by event ID.
+## 11. Other rules (from revision 1, unchanged)
+- Tenant context: set by the filter, restored in `finally`; background work sets it explicitly; a `TaskDecorator` for any executor;
+  switching marketplace inside a transaction is refused (`08TEN`).
+- Gateway: `X-Tenant: platform` only from the console host; forwarded headers trusted only from configured proxies.
+- Migrations: formatted SQL, never edit a changeset that has run, expand/contract, history inside each schema.
+- Jobs: scheduler-service is the only authority; `JobFallback` off by default; handlers idempotent and bounded.
+- Backup: cluster base backup + WAL; per marketplace `pg_dump -Fc mvm_t_<id>` + uploads + manifest (route, versions, credential *references*);
+  restore script recreates logins, verifies, then switches the route.
+- Reporting: each service reads only its own schema; cross-service dashboards come from read models built from events.
 
-**Target:**
-- **Envelope:** `eventId, eventType, eventVersion, tenantId, aggregateId, aggregateVersion, occurredAt, source, correlationId, payload` *(verify which fields exist)*.
-- **The consumer checks:** service-to-service token valid; `tenantId` exists in the registry and this service holds it; then sets the context. Unknown or deleted marketplace → acknowledged and logged, not retried forever.
-- **Ordering:** handlers that change state compare `aggregateVersion` with the stored version and ignore older events.
-- **Retries:** backoff as today, but after **N attempts or 24 h** a delivery goes `DEAD` (kept, alerted, and re-sent from the console) instead of retrying forever.
-- **Retention:** inbox rows kept 30 days; delivered outbox rows 7 days; both purged in batches by the jobs system.
-- **Metrics:** oldest pending age, dead count, retries per subscriber.
-
-## 9. Background jobs
-**Today:** scheduler-service claims due `(marketplace, job)` rows (`SKIP LOCKED` + lease), calls the owning service, applies backoff
-on failure, and runs a missed slot once. **Also** each service has `JobFallback`, which runs a job itself when the scheduler is late, so there are two authorities.
-
-**Target:**
-- **scheduler-service is the only authority.** `JobFallback` is **off by default**; it can be switched on per job only for
-  deadline-critical work (order payment and acceptance deadlines, stock-hold expiry), and it must take the same claim row
-  in `mvm_scheduler` through an internal API, so both cannot run the same slot.
-- **Handlers are idempotent and bounded** (time and item budget per run; "more work left" → re-run in a second, as today).
-- **Outcome envelope:** `SUCCEEDED | SKIPPED | FAILED` + counts; HTTP status only for transport and authorization errors.
-- **Per-service work inside a service** (outbox relay, purges, catch-up) runs under a PostgreSQL advisory lock per
-  marketplace, so two instances never sweep the same marketplace at once.
-
-## 10. Checkout, payment and money
-### 10.1 Checkout (order-service orchestrates; saga with saved state)
-**Today:** price check → stock hold in inventory (all or nothing, over HTTP) → one local transaction (order, coupon
-redemption, cart lines, `order.created`); if it fails, the hold is released, or expires on its own.
-
-**Target (formalised):**
-```
-checkout_attempts (order-service): id = Idempotency-Key from the client, status, hold_id, order_id, step, error
-NEW ─► HOLD_REQUESTED ─► HELD ─► ORDER_SAVED ─► (COD) CONFIRMED
-                │            │          └─► (online) AWAITING_PAYMENT ─► PAID ─► CONFIRMED
-                └─ timeout/unknown ─► RECONCILE: ask inventory for the hold by checkout id ─► HELD or NEW
-any failure after HELD ─► RELEASE_HOLD (idempotent, retried by a job) ─► FAILED
-```
-- The hold request carries the checkout id as its idempotency key, so a retry after a lost response returns the same hold.
-- A job resumes attempts stuck in a step after a restart.
-- Payment deadline passes → order cancelled → `order.cancelled` → inventory releases the hold (already exists as jobs; *verify* end to end).
-
-### 10.2 Payments (payment-service owns them)
-- Attempt row saved **before** calling the provider, with a stable provider reference (`purchase_order_id` / `transaction_uuid`).
-- Timeout or connection lost after sending → **`AMBIGUOUS`**, never "failed". The reconciliation job asks the provider's status
-  API by reference before any new attempt is allowed. Same key + same body → stored result; same key + new body → 422.
-- **Change:** the idempotency claim of a request that ended `AMBIGUOUS` is **kept**, not deleted. Today "a failed request keeps
-  nothing" *(verify whether timeouts count as failures)*.
-- Callback/return parameters only trigger verification; one credit per provider transaction ID (unique index);
-  amount, merchant and reference are checked against the status API.
-- Refunds: same pattern (saved before the call, `AMBIGUOUS`, reconcile), with two-person approval as today.
-- Feature switched off → no new starts with that provider; existing attempts still verify, reconcile and refund.
-
-### 10.3 Finance and accounting
-- finance-service owns the financial consequences: commission, store earnings, settlements, payouts, TDS.
-- **Idempotency:** a commission/earning entry is unique on `(order_item_id, entry_type)`; a reversal is unique on
-  `(return_id, entry_type)`; an order item can be in only one settlement (unique `settlement_items.order_item_id` among
-  non-cancelled settlements); a payout is unique per settlement attempt. Corrections are new adjustment rows, never edits. *(verify existing constraints)*
-- accounting-service builds the books from the same events; when `ACCOUNTING` is off it ignores new events (acknowledges them) and its
-  endpoints return `FEATURE_NOT_IN_PLAN`. Finance, payouts and settlements continue. Historical books stay readable.
-
-## 11. Plans, entitlements, settings, suspension
-- **Three separate things:** *entitlement* (may use: `ACCOUNTING`, `PAYMENT_ESEWA`, quota `MAX_PRODUCTS`), *setting* (how:
-  commission %, payment window), *data* (what happened). They already sit in separate tables; kept separate in the code.
-- **Plan versions (new):** `plan_versions` is immutable; a marketplace points to a version; editing a plan creates a new version, which
-  applies to existing marketplaces only on an explicit "move to new version" action by the super-admin.
-- Entitlements are checked at the gateway (early reject) **and** in the owning service (mandatory); cached per service,
-  invalidated by event, with a maximum age. If tenant-service is down, the last good copy is used up to that age, then the service fails closed.
-- Quotas: `QuotaCounter` atomic claim (kept).
-- **Suspension policy:** blocks new orders, registrations, payment starts and product or vendor creation. **Allows** payment verification,
-  reconciliation, refunds, hold releases, completing existing orders, data export, and billing/support access. Jobs check the policy per job type, not a blanket stop.
-
-## 12. Files, backup and restore
-- Uploads: private storage, key `tenants/<id>/…`, served only through an authorised endpoint or short-lived signed URL (*verify* current `uploads/` handling).
-- **Cluster:** base backup + WAL archiving (point-in-time recovery). **Per marketplace:** `pg_dump -Fc mvm_t_<id>` +
-  uploads under `tenants/<id>/` + a manifest (tenant row, route, readiness, changelog versions, settings; secret *references* only).
-- **Restore procedure** (script + runbook): restore into a new database → create the logins and grants → verify row counts → run
-  migrations up to the current version → smoke test → switch `tenant_database_routes` → pending outbox events resume. Practised monthly in staging.
-
-## 13. Reporting
-Dashboards read **only their own service's schema** or read models built from events (e.g. finance summary tables).
-There is no reporting service that queries other services' tables. Platform-wide reports (across marketplaces) come from an
-explicit platform export job writing to a separate database; never from widening a service's access.
-
-## 14. Observability
-Per service: request rate, latency p95/p99, errors; pool metrics (5.2); outbox oldest-pending and dead counts; job overdue
-and failed counts; payments in `AMBIGUOUS`; marketplaces `FAILED` in migrations. Marketplace IDs are not used as metric labels
-(too many values); instead a "top marketplaces" admin report.
-
-## 15. Not doing now
-A message broker; one database role per marketplace; merging accounting into finance; one `mvm_platform` database; a separate
-reporting service; price and legal analysis (kept as a separate note outside this design).
-
-## 16. Tests that prove the design (added as integration tests)
-Cross-tenant token → 403 with no connection borrowed · forged `X-Tenant-Id` stripped · no tenant → no tables · pooled
-connection reused after a tenant switch → `08TEN` · runtime login cannot `CREATE SCHEMA` or read another service's schema ·
-two migrations of one marketplace at once → one waits · migration failure → that marketplace FAILED, others fine ·
-provisioning stopped at a step → retry finishes, no duplicates · duplicate and out-of-order event → applied once, older ignored ·
-two schedulers on one job → runs once · last-unit stock race → one wins · provider success + client timeout →
-`AMBIGUOUS` → reconciled, no second attempt · replayed callback → credited once · commission event replayed → one
-entry · suspended marketplace → payments still reconcile · restore one marketplace → others unaffected · pool cap
-reached → 503, not a hang · load test with 10/25/50 active marketplaces.
-
-## 17. Order of work (each phase a reviewed change with its tests)
-| Phase | What | Main files |
+## 12. Order of work
+| Step | What | Done when |
 |---|---|---|
-| 1 | **Audit**: confirm every *(verify)* item, report with `path:line` → `docs/architecture/production-readiness-audit.md`; copy this design to `docs/architecture/target-architecture.md` | read-only (`fast-worker` scans per area, then I check every finding) |
-| 2 | **Liquibase + SchemaMigrator** (section 6) | `shared-persistence/.../tenant/{TenantSchemas,SchemaMigrator,TenantCatchUp}.java`, `SharedPersistenceAutoConfiguration.java`, 13 `pom.xml`, `application*.yaml`, about 70 SQL files `git mv`, `new-microservice` skill template, docs, `TODO` |
-| 3 | Logins and privileges (5.1) + connection caps (5.2) | `TenantDatabases.java`, `TenantSchemaDataSource.java`, `infra/postgres` init, compose |
-| 4 | Tenant context propagation + gateway hardening (4) | `TenantContext`, `TenantFilter`, `TenantResolutionFilter` |
-| 5 | Payments `AMBIGUOUS` claim + finance unique constraints (10.2–10.3) | `IdempotencyStore`, `PaymentService`, finance changelog |
-| 6 | Checkout saga state (10.1) | order-service `checkout/`, inventory hold API |
-| 7 | Provisioning steps (7) + registry routes (3) | tenant-service `tenant/` |
-| 8 | Events: envelope, ordering, dead letters, retention (8); jobs: single authority (9) | shared-persistence `event/`, `job/`, scheduler `run/` |
-| 9 | Plan versions, suspension policy (11); backup/restore scripts (12) | tenant-service `plan/`, `scripts/` |
+| 1 | **`mvm_platform` + pure database-per-marketplace (D1a)**: move tenant-service and scheduler-service schemas there; `tenant_database_routes`, `tenant_service_state`; super-admin data from each service's `platform` schema to `<svc>_platform` in `mvm_platform`; drop per-service DBs and the `no_tenant`/`platform` schemas (each service's `tenant_schemas` moves to `<svc>_platform` until step 2 replaces it with `tenant_service_state`), the old `schema-per-tenant` setting (now `database-per-marketplace`) and the old-layout script | `\l` shows only `mvm_platform` and `mvm_t_*`; no tenant ever reaches a schema routing; marketplace creation and super-admin sign-in work |
+| 2 | **Command ledger + reconcile pull + provisioning view** (§7, §10.2) | stop a service during creation → marketplace waits, retry finishes, console shows it |
+| 3 | **Per-marketplace logins** (§6) | runtime login cannot read another schema/marketplace (test) |
+| 4 | **Service consolidation**: device→auth, transfer→inventory, communication→notification, accounting→finance (+ `ACCOUNTING` feature), coupons→promotion | all tests green; frontend unchanged |
+| 5 | Checkout saga with stock + coupon holds (§8.1) | lost-answer and COD-expiry tests |
+| 6 | Payments `AMBIGUOUS`, refund/payout idempotency (§8.2) | timeout/replay tests |
+| 7 | Connection caps (§9), context/gateway hardening (§11) | 503 not hang; forged headers refused |
+| 8 | Events DEAD + envelope; jobs single authority | dead-letter and duplicate-scheduler tests |
+| 9 | Plan versions, add-ons, subscriptions, platform billing (§10.5–6) | downgrade keeps obligations |
+| 10 | Backup/restore scripts and drill | one marketplace restored, others untouched |
 
-## Verification of each phase
-- `scripts/install-shared.sh`; `./mvnw -B verify` in every changed service (Testcontainers, Docker running); the new tests from section 16 for that phase.
-- Local stack: `docker compose -f infra/docker-compose.yml --env-file .env down -v && … up --build -d`; health check at `:8088`;
-  create a marketplace in the console → ACTIVE; frontend `npm run build && npm run lint`.
-- Phase 2 specifically: `<svc>.databasechangelog` exists in each `mvm_t_<id>` schema; `grep -ri flyway` (excluding `target/`) returns nothing;
-  restarting a service with 3 marketplaces does not migrate them inline (log shows the background roll-out).
+Each step is its own branch and commit, with its tests from this list. **Local data is wiped at steps 1, 3 and 4.**
 
+## 13. Decisions for you
+1. **Promotion as its own deployable** (recommended, as above) or as a module inside order-service with its own schema (no network hop, but then
+   coupon redemption and order saving use two logins and still need the hold pattern). Either way it gets its own schema.
+2. **Secrets:** encrypted in `mvm_platform` with a master key from the environment (recommended now), or an external vault (HashiCorp Vault / cloud KMS) from the start.
