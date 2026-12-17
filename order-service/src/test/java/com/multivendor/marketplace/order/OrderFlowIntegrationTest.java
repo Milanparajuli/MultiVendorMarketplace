@@ -779,9 +779,12 @@ class OrderFlowIntegrationTest {
         long used = quotas.used(Quota.ORDERS_PER_DAY);
         testTenant.limit(Quota.ORDERS_PER_DAY, used + 1);
         call(get("/api/v1/admin/orders/daily-limit"), adminToken, null).andExpect(jsonPath("$.data.remaining").value(1));
+        int notices = jdbc.sql("select count(*) from outbox_events where event_type = 'order.daily-limit'").query(Integer.class).single();
         call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "2500.00")).andExpect(status().isCreated());
         call(get("/api/v1/admin/orders/daily-limit"), adminToken, null)
                 .andExpect(jsonPath("$.data.used").value((int) used + 1)).andExpect(jsonPath("$.data.remaining").value(0));
+        // Using the last one tells the administrators.
+        org.assertj.core.api.Assertions.assertThat(jdbc.sql("select count(*) from outbox_events where event_type = 'order.daily-limit'").query(Integer.class).single()).isEqualTo(notices + 1);
         testTenant.reset();
     }
 
