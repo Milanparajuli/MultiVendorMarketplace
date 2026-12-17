@@ -60,7 +60,7 @@ public class ProductQueryService {
         // A rate set before the super-admin narrowed the marketplace's range is brought inside it.
         return mapper.findVariantSnapshots(ids, clock.instant()).stream().map(r -> new CatalogRows.VariantSnapshotRow(r.variantId(), r.productId(),
                 r.vendorId(), r.vendorName(), r.sku(), r.productTitle(), r.variantName(), r.price(), r.imageUrl(), r.categoryId(),
-                commissionBounds.clamp(r.commissionRateBps()), r.returnWindowDays(), r.sellable())).toList();
+                commissionBounds.clamp(r.commissionRateBps()), r.returnWindowDays(), r.sellable(), r.categoryPath())).toList();
     }
 
     public record PublicProduct(CatalogRows.PublicProductRow product, List<String> images,

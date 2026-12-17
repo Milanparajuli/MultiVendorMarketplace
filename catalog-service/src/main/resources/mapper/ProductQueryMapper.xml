@@ -174,7 +174,8 @@
                v.price, <include refid="firstImage"/> as image_url, p.category_id,
                coalesce(r.rate_bps, c.commission_rate_bps) as commission_rate_bps,
                c.return_window_days,
-               (p.status = 'ACTIVE' and v.active and coalesce(vs.status = 'ACTIVE', false)) as sellable
+               (p.status = 'ACTIVE' and v.active and coalesce(vs.status = 'ACTIVE', false)) as sellable,
+               c.path as category_path
         from items v
         join products p on p.id = v.product_id
         join categories c on c.id = p.category_id

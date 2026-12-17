@@ -49,7 +49,7 @@ public class SalesPostings {
         journal.post(Entry.auto(BsCalendar.nepalDate(deliveredAt), "order.vendor-order-delivered", vendorOrderId, vendorOrderNumber,
                 "Delivered " + vendorOrderNumber + " for " + vendorName, List.of(
                         Line.debit(CUSTOMER_ADVANCES, paid).party(CUSTOMER, customerOrderId, customerOrderNumber),
-                        Line.debit(PROMOTION_EXPENSE, discount).memo("Marketplace coupon share"),
+                        Line.debit(PROMOTION_EXPENSE, discount).memo("Discount paid by the marketplace"),
                         Line.credit(STORE_PAYABLES, goods.subtract(commission)).party(VENDOR, vendorId, vendorName),
                         Line.credit(COMMISSION_INCOME, commission))));
     }

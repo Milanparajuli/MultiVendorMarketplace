@@ -20,6 +20,6 @@ public interface CatalogClient {
     /** {@code sellable}: the product is approved and visible, the variant active and the vendor active. */
     record VariantSnapshot(UUID variantId, UUID productId, UUID vendorId, String vendorName, String sku, String productTitle,
                            String variantName, BigDecimal price, String imageUrl, UUID categoryId, int commissionRateBps,
-                           int returnWindowDays, boolean sellable) {
+                           int returnWindowDays, boolean sellable, String categoryPath) {
     }
 }

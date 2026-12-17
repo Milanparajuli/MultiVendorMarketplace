@@ -42,6 +42,6 @@ public final class CatalogRows {
      */
     public record VariantSnapshotRow(UUID variantId, UUID productId, UUID vendorId, String vendorName, String sku, String productTitle,
                                      String variantName, BigDecimal price, String imageUrl, UUID categoryId,
-                                     int commissionRateBps, int returnWindowDays, boolean sellable) {
+                                     int commissionRateBps, int returnWindowDays, boolean sellable, String categoryPath) {
     }
 }

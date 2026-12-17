@@ -136,7 +136,8 @@ public final class OrderDtos {
                         s == null ? null : s.productTitle(), s == null ? null : s.variantName(), s == null ? null : s.imageUrl(),
                         s == null ? null : s.price(), q.priceAtAdd(), q.quantity(), q.available(),
                         p == null ? null : p.lineTotal(), p == null ? null : p.discountShare(),
-                        p == null ? null : p.lineTotal().subtract(p.discountShare()), q.issue()));
+                        p == null ? null : p.lineTotal().subtract(p.discountShare()), q.issue(),
+                        s == null || !quote.unitSavings().containsKey(q.variantId()) ? null : s.price().subtract(quote.unitSavings().get(q.variantId()))));
                 items += q.quantity();
             }
             var d = quote.delivery();
@@ -163,7 +164,8 @@ public final class OrderDtos {
      */
     public record CartLineResponse(UUID variantId, UUID productId, String sku, String productTitle, String variantName,
                                    String imageUrl, BigDecimal unitPrice, BigDecimal priceAtAdd, int quantity, int available,
-                                   BigDecimal lineTotal, BigDecimal discountShare, BigDecimal netAmount, Pricing.Issue issue) {
+                                   BigDecimal lineTotal, BigDecimal discountShare, BigDecimal netAmount, Pricing.Issue issue,
+                                   BigDecimal offerPrice) {
     }
 
     // ---- orders -------------------------------------------------------------------------------------------
@@ -220,33 +222,38 @@ public final class OrderDtos {
             @Min(1) @Max(100) int perCustomerLimit,
             boolean active,
             Boolean firstOrderOnly,
-            Boolean automatic) {
+            Boolean automatic,
+            Boolean everyItem,
+            @Size(max = 50) List<@NotNull @Size(max = 200) @Pattern(regexp = "^[a-z0-9-]+(/[a-z0-9-]+)*$") String> categoryPaths) {
 
         public Coupon.Terms toTerms() {
             return new Coupon.Terms(blankToNull(description), discountType, discountValue, maxDiscount, minOrderValue, startsAt,
-                    endsAt, usageLimit, perCustomerLimit, active, Boolean.TRUE.equals(firstOrderOnly), Boolean.TRUE.equals(automatic));
+                    endsAt, usageLimit, perCustomerLimit, active, Boolean.TRUE.equals(firstOrderOnly), Boolean.TRUE.equals(automatic),
+                    Boolean.TRUE.equals(everyItem), categoryPaths == null ? List.of() : categoryPaths.stream().distinct().toList());
         }
     }
 
     public record CouponResponse(UUID id, String code, String description, DiscountType discountType, BigDecimal discountValue,
                                  BigDecimal maxDiscount, BigDecimal minOrderValue, Instant startsAt, Instant endsAt,
                                  Integer usageLimit, int perCustomerLimit, int usedCount, String fundedBy, boolean active,
-                                 boolean firstOrderOnly, boolean automatic) {
+                                 boolean firstOrderOnly, boolean automatic, boolean everyItem, List<String> categoryPaths) {
 
         public static CouponResponse from(Coupon c) {
             return new CouponResponse(c.getId(), c.getCode(), c.getDescription(), c.getDiscountType(), c.getDiscountValue(),
                     c.getMaxDiscount(), c.getMinOrderValue(), c.getStartsAt(), c.getEndsAt(), c.getUsageLimit(),
-                    c.getPerCustomerLimit(), c.getUsedCount(), c.getFundedBy(), c.isActive(), c.isFirstOrderOnly(), c.isAutomatic());
+                    c.getPerCustomerLimit(), c.getUsedCount(), c.getFundedBy(), c.isActive(), c.isFirstOrderOnly(), c.isAutomatic(),
+                    c.isEveryItem(), c.getCategoryPaths());
         }
     }
 
     /** An automatic offer as the storefront shows it: no code, no usage figures. */
     public record OfferResponse(String description, DiscountType discountType, BigDecimal discountValue, BigDecimal maxDiscount,
-                                BigDecimal minOrderValue, boolean firstOrderOnly, Instant endsAt) {
+                                BigDecimal minOrderValue, boolean firstOrderOnly, Instant endsAt, boolean everyItem,
+                                List<String> categoryPaths) {
 
         public static OfferResponse from(Coupon c) {
             return new OfferResponse(c.getDescription(), c.getDiscountType(), c.getDiscountValue(), c.getMaxDiscount(),
-                    c.getMinOrderValue(), c.isFirstOrderOnly(), c.getEndsAt());
+                    c.getMinOrderValue(), c.isFirstOrderOnly(), c.getEndsAt(), c.isEveryItem(), c.getCategoryPaths());
         }
     }
 

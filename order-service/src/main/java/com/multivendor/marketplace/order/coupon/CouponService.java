@@ -77,6 +77,9 @@ public class CouponService {
     public Applied bestAutomatic(UUID customerId, BigDecimal subtotal) {
         Applied best = null;
         for (Coupon coupon : coupons.findAutomatic(clock.instant())) {
+            if (coupon.isEveryItem()) {
+                continue;
+            }
             try {
                 verify(coupon, customerId, subtotal, null);
             } catch (BusinessException notThisOne) {
@@ -88,6 +91,18 @@ public class CouponService {
             }
         }
         return best;
+    }
+
+    /** Festival discounts running now. */
+    @Transactional(readOnly = true)
+    public List<Coupon> runningSales() {
+        return coupons.findAutomatic(clock.instant()).stream().filter(Coupon::isEveryItem).toList();
+    }
+
+    /** Whether this code names a festival discount, which applies by itself. */
+    @Transactional(readOnly = true)
+    public boolean isSale(String code) {
+        return coupons.findByCode(normalize(code)).map(Coupon::isEveryItem).orElse(false);
     }
 
     /** Automatic offers running now, for the storefront to advertise. */
@@ -102,7 +117,8 @@ public class CouponService {
         Coupon coupon = coupons.lockById(couponId).orElseThrow(() -> new BusinessException(OrderErrorCode.COUPON_NOT_FOUND));
         // After the lock, so of two first orders racing for the same coupon the second sees the first.
         verify(coupon, customerId, subtotal, orderId);
-        if (coupon.discountFor(subtotal).compareTo(discount) != 0) {
+        // A festival discount is worked out line by line; the order's expected total has already checked it.
+        if (!coupon.isEveryItem() && coupon.discountFor(subtotal).compareTo(discount) != 0) {
             throw new BusinessException(OrderErrorCode.PRICE_CHANGED);
         }
         coupon.redeemed();
@@ -118,11 +134,10 @@ public class CouponService {
     /** The whole order was cancelled: the customer may use the coupon again. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void release(UUID couponId, UUID orderId) {
-        int removed = jdbc.sql("delete from coupon_redemptions where coupon_id = :coupon and customer_order_id = :order")
-                .param("coupon", couponId).param("order", orderId).update();
-        if (removed > 0) {
-            coupons.lockById(couponId).ifPresent(Coupon::unredeemed);
-        }
+        // An order with several festival discounts has one redemption for each.
+        List<UUID> used = jdbc.sql("delete from coupon_redemptions where customer_order_id = :order returning coupon_id")
+                .param("order", orderId).query(UUID.class).list();
+        used.forEach(id -> coupons.lockById(id).ifPresent(Coupon::unredeemed));
     }
 
     /** @param placingOrderId the order being placed, which does not count as an earlier one; null when previewing */
@@ -130,6 +145,9 @@ public class CouponService {
         Instant now = clock.instant();
         if (!coupon.isUsableAt(now)) {
             throw new BusinessException(OrderErrorCode.COUPON_NOT_ACTIVE);
+        }
+        if (coupon.isEveryItem()) {
+            return;
         }
         if (subtotal.compareTo(coupon.getMinOrderValue()) < 0) {
             throw new BusinessException(OrderErrorCode.COUPON_MINIMUM_NOT_MET);
@@ -151,6 +169,13 @@ public class CouponService {
     }
 
     private static void validateTerms(Coupon.Terms t) {
+        if (t.everyItem() && (t.maxDiscount() != null || t.usageLimit() != null || t.firstOrderOnly()
+                || (t.minOrderValue() != null && t.minOrderValue().signum() > 0))) {
+            throw BusinessException.invalidField("everyItem", "Unlimited", "a festival discount has no minimum, cap or usage limit");
+        }
+        if (!t.everyItem() && !t.categoryPaths().isEmpty()) {
+            throw BusinessException.invalidField("categoryPaths", "SaleOnly", "only a festival discount can be limited to categories");
+        }
         if (!t.endsAt().isAfter(t.startsAt())) {
             throw BusinessException.invalidField("endsAt", "After", "must be after startsAt");
         }

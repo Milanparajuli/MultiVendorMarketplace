@@ -173,8 +173,8 @@ public class CheckoutService {
                     jdbc.sql("update vendor_orders set self_purchase = true where customer_order_id = :o and vendor_id in (:v)")
                             .param("o", order.getId()).param("v", ownStores).update();
                 }
-                if (quote.coupon() != null) {
-                    coupons.redeem(quote.coupon().couponId(), customerId, order.getId(), quote.subtotal(), quote.discount());
+                for (var applied : quote.redemptions()) {
+                    coupons.redeem(applied.couponId(), customerId, order.getId(), quote.subtotal(), applied.discount());
                 }
                 cart.removeOrdered(customerId, quote.priced().stream().map(OrderItem.Line::variantId).toList());
                 workflow.placed(order, customerId.toString());

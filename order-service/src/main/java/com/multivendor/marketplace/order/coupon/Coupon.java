@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.List;
 
 /** A marketplace-funded coupon (guide 2.2, 6.3, 6.5). */
 @Entity
@@ -62,6 +63,12 @@ public class Coupon extends BaseEntity {
     @Column(name = "automatic", nullable = false)
     private boolean automatic;
 
+    @Column(name = "every_item", nullable = false)
+    private boolean everyItem;
+
+    @Column(name = "category_paths", length = 4000)
+    private String categoryPaths;
+
     protected Coupon() {
     }
 
@@ -82,7 +89,32 @@ public class Coupon extends BaseEntity {
         this.perCustomerLimit = t.perCustomerLimit();
         this.active = t.active();
         this.firstOrderOnly = t.firstOrderOnly();
-        this.automatic = t.automatic();
+        this.automatic = t.automatic() || t.everyItem();
+        this.everyItem = t.everyItem();
+        this.categoryPaths = !t.everyItem() || t.categoryPaths().isEmpty() ? null : String.join(",", t.categoryPaths());
+    }
+
+    /** A festival discount: taken off each unit of the products it covers, without a code. */
+    public boolean isEveryItem() {
+        return everyItem;
+    }
+
+    /** The categories a festival discount is limited to; empty for every product. */
+    public List<String> getCategoryPaths() {
+        return categoryPaths == null ? List.of() : List.of(categoryPaths.split(","));
+    }
+
+    /** Whether a product in this category ("electronics/phones") gets the festival discount. */
+    public boolean covers(String categoryPath) {
+        return categoryPaths == null || (categoryPath != null
+                && getCategoryPaths().stream().anyMatch(p -> categoryPath.equals(p) || categoryPath.startsWith(p + "/")));
+    }
+
+    /** A festival discount on one unit: whole rupees, always leaving at least Rs 1 to pay. */
+    public BigDecimal unitDiscount(BigDecimal price) {
+        BigDecimal off = discountType == DiscountType.FIXED ? discountValue
+                : price.multiply(discountValue).divide(BigDecimal.valueOf(10_000), 0, RoundingMode.DOWN);
+        return off.min(price.setScale(0, RoundingMode.DOWN).subtract(BigDecimal.ONE)).max(BigDecimal.ZERO).setScale(2, RoundingMode.UNNECESSARY);
     }
 
     /** Only for a customer's first order (earlier cancelled orders do not count). */
@@ -177,6 +209,6 @@ public class Coupon extends BaseEntity {
 
     public record Terms(String description, DiscountType discountType, BigDecimal discountValue, BigDecimal maxDiscount,
                         BigDecimal minOrderValue, Instant startsAt, Instant endsAt, Integer usageLimit, int perCustomerLimit,
-                        boolean active, boolean firstOrderOnly, boolean automatic) {
+                        boolean active, boolean firstOrderOnly, boolean automatic, boolean everyItem, List<String> categoryPaths) {
     }
 }

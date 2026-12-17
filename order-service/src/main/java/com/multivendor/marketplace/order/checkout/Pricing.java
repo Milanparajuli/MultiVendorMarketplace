@@ -6,6 +6,7 @@ import com.multivendor.marketplace.order.client.CatalogClient;
 import com.multivendor.marketplace.order.client.CatalogClient.VariantSnapshot;
 import com.multivendor.marketplace.order.client.InventoryClient;
 import com.multivendor.marketplace.order.config.OrderProperties;
+import com.multivendor.marketplace.order.coupon.Coupon;
 import com.multivendor.marketplace.order.coupon.CouponService;
 import com.multivendor.marketplace.order.orders.DiscountSplit;
 import com.multivendor.marketplace.order.orders.OrderItem;
@@ -75,23 +76,62 @@ public class Pricing {
         List<QuoteLine> billable = lines.stream().filter(QuoteLine::billable).toList();
         BigDecimal subtotal = billable.stream().map(QuoteLine::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
 
-        CouponService.Applied coupon = null;
-        BigDecimal discount = BigDecimal.ZERO.setScale(2);
+        boolean offers = entitlements.has(com.multivendor.marketplace.shared.kernel.tenant.Feature.COUPONS);
         if (couponCode != null && !couponCode.isBlank()) {
             entitlements.require(com.multivendor.marketplace.shared.kernel.tenant.Feature.COUPONS);
         }
-        if (couponCode != null && !couponCode.isBlank() && subtotal.signum() > 0) {
+
+        // Festival discounts come off each unit, for guests too: each line takes the largest one that covers it.
+        List<Coupon> sales = offers && !billable.isEmpty() ? coupons.runningSales() : List.of();
+        List<BigDecimal> saleShares = new ArrayList<>();
+        Map<UUID, BigDecimal> unitSavings = new LinkedHashMap<>();
+        Map<Coupon, BigDecimal> bySale = new LinkedHashMap<>();
+        for (QuoteLine q : billable) {
+            BigDecimal price = q.snapshot().price();
+            Coupon best = sales.stream().filter(s -> s.covers(q.snapshot().categoryPath()))
+                    .max(java.util.Comparator.comparing(s -> s.unitDiscount(price))).orElse(null);
+            BigDecimal unit = best == null ? BigDecimal.ZERO : best.unitDiscount(price);
+            BigDecimal share = unit.multiply(BigDecimal.valueOf(q.quantity())).setScale(2);
+            saleShares.add(share);
+            if (unit.signum() > 0) {
+                unitSavings.put(q.variantId(), unit);
+                bySale.merge(best, share, BigDecimal::add);
+            }
+        }
+        BigDecimal saleTotal = saleShares.stream().reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
+
+        CouponService.Applied coupon = null;
+        if (couponCode != null && !couponCode.isBlank() && subtotal.signum() > 0 && !coupons.isSale(couponCode)) {
             coupon = coupons.check(couponCode, customerId, subtotal);
-            discount = coupon.discount();
-        } else if (customerId != null && subtotal.signum() > 0
-                && entitlements.has(com.multivendor.marketplace.shared.kernel.tenant.Feature.COUPONS)) {
+        } else if (customerId != null && subtotal.signum() > 0 && offers) {
             // No code typed: the best automatic offer this customer qualifies for, if any.
             coupon = coupons.bestAutomatic(customerId, subtotal);
-            discount = coupon == null ? discount : coupon.discount();
+        }
+
+        // One or the other, never both: an order coupon is used only when it saves more than the festival discounts.
+        List<CouponService.Applied> redemptions = new ArrayList<>();
+        BigDecimal discount = BigDecimal.ZERO.setScale(2);
+        List<BigDecimal> shares = null;
+        if (coupon != null && coupon.discount().compareTo(saleTotal) > 0) {
+            discount = coupon.discount();
+            redemptions.add(coupon);
+        } else if (saleTotal.signum() > 0) {
+            discount = saleTotal;
+            shares = saleShares;
+            bySale.forEach((sale, amount) -> redemptions.add(new CouponService.Applied(sale.getId(), sale.getCode(), amount, true)));
+            var largest = redemptions.stream().max(java.util.Comparator.comparing(CouponService.Applied::discount)).orElseThrow();
+            coupon = new CouponService.Applied(largest.couponId(), largest.code(), saleTotal, true);
+        } else {
+            coupon = null;
+        }
+        if (shares == null) {
+            unitSavings.clear();
         }
         List<OrderItem.Line> priced = new ArrayList<>();
         if (!billable.isEmpty()) {
-            List<BigDecimal> shares = DiscountSplit.split(discount, billable.stream().map(QuoteLine::lineTotal).toList());
+            if (shares == null) {
+                shares = DiscountSplit.split(discount, billable.stream().map(QuoteLine::lineTotal).toList());
+            }
             for (int i = 0; i < billable.size(); i++) {
                 QuoteLine q = billable.get(i);
                 VariantSnapshot s = q.snapshot();
@@ -103,7 +143,7 @@ public class Pricing {
         var deliveries = deliveryPricer.price(com.multivendor.marketplace.order.delivery.DeliveryPricer.goodsByVendor(priced), destination);
         BigDecimal delivery = priced.isEmpty() ? BigDecimal.ZERO.setScale(2) : deliveries.total();
         BigDecimal total = subtotal.subtract(discount).add(delivery);
-        return new Quote(lines, priced, subtotal, discount, delivery, total, coupon, deliveries);
+        return new Quote(lines, priced, subtotal, discount, delivery, total, coupon, deliveries, redemptions, unitSavings);
     }
 
     public enum Issue {
@@ -129,7 +169,8 @@ public class Pricing {
     /** @param priced the lines that can be ordered, with their discount shares */
     public record Quote(List<QuoteLine> lines, List<OrderItem.Line> priced, BigDecimal subtotal, BigDecimal discount,
                         BigDecimal deliveryCharge, BigDecimal total, CouponService.Applied coupon,
-                        com.multivendor.marketplace.order.delivery.DeliveryPricer.Delivery delivery) {
+                        com.multivendor.marketplace.order.delivery.DeliveryPricer.Delivery delivery,
+                        List<CouponService.Applied> redemptions, Map<UUID, BigDecimal> unitSavings) {
 
         public boolean blocked() {
             return lines.stream().anyMatch(l -> !l.billable());

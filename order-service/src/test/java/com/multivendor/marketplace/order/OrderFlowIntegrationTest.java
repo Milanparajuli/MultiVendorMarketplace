@@ -640,7 +640,7 @@ class OrderFlowIntegrationTest {
                 Map.of("quantity", 1));
         VariantSnapshot s = products.get(bowl);
         products.put(bowl, new VariantSnapshot(s.variantId(), s.productId(), s.vendorId(), s.vendorName(), s.sku(), s.productTitle(),
-                s.variantName(), new BigDecimal("4200.00"), s.imageUrl(), s.categoryId(), s.commissionRateBps(), s.returnWindowDays(), true));
+                s.variantName(), new BigDecimal("4200.00"), s.imageUrl(), s.categoryId(), s.commissionRateBps(), s.returnWindowDays(), true, s.categoryPath()));
         call(get("/api/v1/cart"), token, null).andExpect(jsonPath("$.data.stores[0].lines[0].issue").value("PRICE_CHANGED"))
                 .andExpect(jsonPath("$.data.stores[0].lines[0].priceAtAdd").value(4000.00));
         call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "4500.00"))
@@ -687,6 +687,45 @@ class OrderFlowIntegrationTest {
         call(post("/api/v1/cart/merge"), token, Map.of("items", java.util.List.of(Map.of("variantId", bowl, "quantity", 2))))
                 .andExpect(jsonPath("$.message").value("Your cart is saved to your account."))
                 .andExpect(jsonPath("$.data.itemCount").value(5));
+    }
+
+    @Test
+    void aFestivalDiscountTakesItsCategoriesDownAndTheMarketplacePaysForIt() throws Exception {
+        // Its own category, so the discount cannot touch other tests' products.
+        String category = "fest" + suffix().toLowerCase();
+        UUID phone = product(handicrafts, "Handicrafts", "Phone", "1999.00", 5);
+        VariantSnapshot s = products.get(phone);
+        products.put(phone, new VariantSnapshot(s.variantId(), s.productId(), s.vendorId(), s.vendorName(), s.sku(), s.productTitle(),
+                s.variantName(), s.price(), s.imageUrl(), s.categoryId(), s.commissionRateBps(), s.returnWindowDays(), true,
+                category + "/phones"));
+        String code = "DASHAIN" + suffix();
+        Map<String, Object> sale = couponBody(code, "PERCENT", "500", null);
+        sale.put("everyItem", true);
+        sale.put("categoryPaths", List.of(category));
+        UUID saleId = uuid(body(call(post("/api/v1/admin/coupons"), adminToken, sale).andExpect(status().isCreated())).get("data").get("id"));
+        try {
+            UUID customer = UUID.randomUUID();
+            String token = OrderTestSupport.userToken(customer, Role.CUSTOMER);
+            call(post("/api/v1/cart/items"), token, Map.of("variantId", phone, "quantity", 2));
+            call(post("/api/v1/cart/items"), token, Map.of("variantId", novel, "quantity", 1));
+            // 5% of 1,999 is 99 whole rupees a unit; the novel is in another category and keeps its price.
+            JsonNode preview = body(call(post("/api/v1/checkout/preview"), token, Map.of())
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.discount").value(198.00))
+                    .andExpect(jsonPath("$.data.couponAutomatic").value(true)));
+            assertThat(shares(preview)).containsExactlyInAnyOrder("198.00", "0.00");
+            // Typing the sale's own name adds nothing on top.
+            call(post("/api/v1/checkout/preview"), token, Map.of("couponCode", code))
+                    .andExpect(jsonPath("$.data.discount").value(198.00));
+            // A category that does not cover anything in the cart gives nothing.
+            sale.put("categoryPaths", List.of(category + "-other"));
+            call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/admin/coupons/" + saleId), adminToken, sale)
+                    .andExpect(status().isOk());
+            call(post("/api/v1/checkout/preview"), token, Map.of()).andExpect(jsonPath("$.data.discount").value(0.00));
+        } finally {
+            sale.put("active", false);
+            call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/admin/coupons/" + saleId), adminToken, sale);
+        }
     }
 
     @Test
@@ -898,7 +937,7 @@ class OrderFlowIntegrationTest {
     private UUID product(UUID vendor, String vendorName, String title, String price, int available) {
         UUID variant = UUID.randomUUID();
         products.put(variant, new VariantSnapshot(variant, UUID.randomUUID(), vendor, vendorName, "SKU-" + suffix(), title, "Standard",
-                new BigDecimal(price), "https://img.example/" + variant + ".jpg", UUID.randomUUID(), 1000, 7, true));
+                new BigDecimal(price), "https://img.example/" + variant + ".jpg", UUID.randomUUID(), 1000, 7, true, "home/kitchen"));
         stock.put(variant, available);
         return variant;
     }
