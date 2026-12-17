@@ -14,3 +14,5 @@ databaseChangeLog:
       file: db/changelog/tenant/005-mail-outbox.sql
   - include:
       file: db/changelog/tenant/006-mail-last-result.sql
+  - include:
+      file: db/changelog/tenant/007-low-stock-alerts.sql

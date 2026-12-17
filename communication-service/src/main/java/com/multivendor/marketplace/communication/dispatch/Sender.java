@@ -83,8 +83,9 @@ class Sender {
         String marketplace = marketplaces.name();
         var wording = templates.render(d.kind().name(), Map.of("name", user.fullName() == null ? "" : user.fullName(),
                 "marketplace", marketplace, "title", d.title(), "message", d.body()));
-        mail.send(EmailLayout.build(user.email(), user.fullName(), marketplace, wording.subject(), wording.paragraphs(), null,
-                d.kind().button(), d.link() == null ? null : marketplaces.url(d.link()), wording.footer()));
+        mail.send(EmailLayout.to(user.email(), marketplace).name(user.fullName())
+                .button(d.kind().button(), d.link() == null ? null : marketplaces.url(d.link()))
+                .build(wording.subject(), wording.paragraphs(), wording.footer()));
         return true;
     }
 

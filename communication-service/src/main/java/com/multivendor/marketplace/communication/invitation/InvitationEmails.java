@@ -35,8 +35,9 @@ public class InvitationEmails {
         String marketplace = marketplaces.name();
         var wording = templates.render("STORE_INVITATION", Map.of("marketplace", marketplace, "storeName", storeName,
                 "expiresOn", DATE.format(expiresAt)));
-        var message = EmailLayout.build(email, null, marketplace, wording.subject(), wording.paragraphs(), null,
-                "Accept the invitation", marketplaces.url("/join-store#" + token), wording.footer());
+        var message = EmailLayout.to(email, marketplace)
+                .button("Accept the invitation", marketplaces.url("/join-store#" + token))
+                .build(wording.subject(), wording.paragraphs(), wording.footer());
         outbox.add(message, expiresAt);
     }
 }

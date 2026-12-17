@@ -89,8 +89,8 @@ public class EmailAdminController {
     @PostMapping("/settings/test")
     public ApiResponse<Void> test(@Valid @RequestBody TestRequest b) {
         String marketplace = marketplaces.name();
-        outbox.add(EmailLayout.build(b.to(), null, marketplace, "Test email from " + marketplace,
-                List.of("Your mail settings work."), null, null, null, "Sent from the email settings page."),
+        outbox.add(EmailLayout.to(b.to(), marketplace).build("Test email from " + marketplace,
+                List.of("Your mail settings work."), "Sent from the email settings page."),
                 clock.instant().plus(Duration.ofMinutes(5)));
         return ApiResponse.ok("Test email queued.");
     }

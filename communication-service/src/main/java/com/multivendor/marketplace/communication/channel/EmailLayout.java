@@ -9,15 +9,43 @@ import org.springframework.web.util.HtmlUtils;
  */
 public final class EmailLayout {
 
-    private EmailLayout() {
+    private final String to;
+    private final String marketplace;
+    private String toName;
+    private String code;
+    private String buttonLabel;
+    private String buttonUrl;
+
+    private EmailLayout(String to, String marketplace) {
+        this.to = to;
+        this.marketplace = marketplace;
     }
 
-    /**
-     * @param code shown large on its own line (one-time codes), or null
-     * @param buttonUrl absolute https/http URL, or null
-     */
-    public static EmailMessage build(String to, String toName, String marketplace, String subject, List<String> paragraphs,
-                                     String code, String buttonLabel, String buttonUrl, String footer) {
+    /** Every email starts here; then set what it has and call {@link #build}. What is left out, or null, is not shown. */
+    public static EmailLayout to(String to, String marketplace) {
+        return new EmailLayout(to, marketplace);
+    }
+
+    /** Greets the recipient by name. */
+    public EmailLayout name(String toName) {
+        this.toName = toName;
+        return this;
+    }
+
+    /** Shown large on its own line (one-time codes). */
+    public EmailLayout code(String code) {
+        this.code = code;
+        return this;
+    }
+
+    /** @param url absolute https/http URL; without one there is no button */
+    public EmailLayout button(String label, String url) {
+        this.buttonLabel = label;
+        this.buttonUrl = url;
+        return this;
+    }
+
+    public EmailMessage build(String subject, List<String> paragraphs, String footer) {
         String greeting = toName == null || toName.isBlank() ? "Hello," : "Hello " + toName + ",";
         StringBuilder text = new StringBuilder(greeting).append("\n\n");
         StringBuilder html = new StringBuilder("""

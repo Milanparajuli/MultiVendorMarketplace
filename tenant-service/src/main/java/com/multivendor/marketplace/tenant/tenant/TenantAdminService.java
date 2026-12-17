@@ -283,7 +283,7 @@ public class TenantAdminService {
     public TenantDetails addDomain(UUID id, String host) {
         Tenant tenant = load(id);
         if (!directory.effective(tenant).has(Feature.CUSTOM_DOMAIN)) {
-            throw new BusinessException(TenantErrorCode.FEATURE_NOT_IN_PLAN);
+            throw com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements.notInPlan(Feature.CUSTOM_DOMAIN);
         }
         String token = HexFormat.of().formatHex(bytes(16));
         try {

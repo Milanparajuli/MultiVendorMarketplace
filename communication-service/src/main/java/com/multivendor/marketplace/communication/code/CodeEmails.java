@@ -15,6 +15,6 @@ final class CodeEmails {
                            String code, long minutes) {
         var wording = templates.render(purpose.name(), Map.of("name", name == null ? "" : name, "marketplace", marketplace,
                 "minutes", Long.toString(minutes)));
-        return EmailLayout.build(email, name, marketplace, wording.subject(), wording.paragraphs(), code, null, null, wording.footer());
+        return EmailLayout.to(email, marketplace).name(name).code(code).build(wording.subject(), wording.paragraphs(), wording.footer());
     }
 }

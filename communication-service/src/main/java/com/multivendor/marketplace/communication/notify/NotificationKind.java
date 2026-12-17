@@ -41,6 +41,8 @@ public enum NotificationKind {
     // marketplace staff (by role)
     PAYMENT_AWAITING_CHECK(true, "Check payments"),
     STORE_APPLICATION_RECEIVED(true, "Review application"),
+    /** Only when the marketplace asks for it (LowStockAlerts). */
+    LOW_STOCK_ADMIN(true, "Open stock report"),
     // everyone
     PASSWORD_CHANGED(true, "Review security"),
     /** An offer or announcement from the marketplace (campaigns; in the app only). */

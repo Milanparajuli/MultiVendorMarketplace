@@ -142,10 +142,17 @@ public class CommunicationEventHandlers {
     }
 
     @Bean
-    EventHandler lowStock(NotificationRequests requests, JsonMapper json) {
-        return handler("inventory.low-stock", "inventory-service", json, LowStock.class, (e, p) ->
-                requests.toStore(e.id(), NotificationKind.LOW_STOCK, p.vendorId(), "MANAGE_INVENTORY",
-                        Map.of("vendorId", p.vendorId(), "sku", p.sku(), "available", p.available())));
+    EventHandler lowStock(NotificationRequests requests, com.multivendor.marketplace.communication.notify.LowStockAlerts alerts, JsonMapper json) {
+        return handler("inventory.low-stock", "inventory-service", json, LowStock.class, (e, p) -> {
+            var choice = alerts.get();
+            Map<String, Object> params = Map.of("vendorId", p.vendorId(), "sku", p.sku(), "available", p.available());
+            if (choice.notifyStores()) {
+                requests.toStore(e.id(), NotificationKind.LOW_STOCK, p.vendorId(), "MANAGE_INVENTORY", params);
+            }
+            if (choice.emailAdmins()) {
+                requests.toRole(e.id(), NotificationKind.LOW_STOCK_ADMIN, "ADMIN", params);
+            }
+        });
     }
 
     @Bean

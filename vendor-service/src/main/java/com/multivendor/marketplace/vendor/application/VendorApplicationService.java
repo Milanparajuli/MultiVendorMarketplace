@@ -77,7 +77,7 @@ public class VendorApplicationService {
         UUID userId = CurrentUser.require().id();
         // Without MULTI_VENDOR the marketplace sells only through stores its own administrators open.
         if (!entitlements.has(com.multivendor.marketplace.shared.kernel.tenant.Feature.MULTI_VENDOR) && !CurrentUser.require().hasRole(com.multivendor.marketplace.shared.kernel.security.Role.ADMIN)) {
-            throw new BusinessException(com.multivendor.marketplace.shared.kernel.tenant.TenantErrorCode.FEATURE_NOT_IN_PLAN);
+            throw com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements.notInPlan(com.multivendor.marketplace.shared.kernel.tenant.Feature.MULTI_VENDOR);
         }
         if (!properties.agreementVersion().equals(agreementVersion)) {
             throw new BusinessException(VendorErrorCode.AGREEMENT_VERSION_OUTDATED,

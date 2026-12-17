@@ -97,8 +97,14 @@ public class TenantEntitlements {
     /** Fails with 403 FEATURE_NOT_IN_PLAN unless the current tenant's plan includes {@code feature}. */
     public void require(Feature feature) {
         if (!has(feature)) {
-            throw new BusinessException(TenantErrorCode.FEATURE_NOT_IN_PLAN);
+            throw notInPlan(feature);
         }
+    }
+
+    /** The 403 for a feature the plan leaves out, naming it. */
+    public static BusinessException notInPlan(Feature feature) {
+        return new BusinessException(TenantErrorCode.FEATURE_NOT_IN_PLAN, feature.label()
+                + " is not included in this marketplace's plan. Ask the platform administrator to add it.");
     }
 
     /** Forgets a tenant's snapshot older than {@code version}; the next use reloads it. */
