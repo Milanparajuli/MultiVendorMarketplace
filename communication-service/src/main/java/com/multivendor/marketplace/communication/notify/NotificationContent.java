@@ -79,8 +79,8 @@ public record NotificationContent(String title, String body, String link) {
                     "\"" + t(p, "title") + "\" was taken off sale by the marketplace: " + reason + ".", product);
             case LOW_STOCK -> new NotificationContent("Low stock: " + t(p, "sku"),
                     "Only " + t(p, "available") + " left. Restock it before it sells out.", storeHome + "/inventory");
-            case LOW_STOCK_ADMIN -> new NotificationContent("Low stock in a store: " + t(p, "sku"),
-                    "A store has only " + t(p, "available") + " of " + t(p, "sku") + " left. The stock report lists every low item.",
+            case LOW_STOCK_ADMIN -> new NotificationContent("Low stock at " + store + ": " + t(p, "sku"),
+                    store + " has only " + t(p, "available") + " of " + t(p, "sku") + " left. The stock report lists every low item.",
                     "/admin/reports?tab=stock");
             case STORE_APPROVED -> new NotificationContent("Your store is approved",
                     store + " is approved. Add products and start selling.", storeHome);

@@ -39,10 +39,10 @@ public enum NotificationKind {
     STORE_REINSTATED(true, "Open your store"),
     STORE_TERMINATED(true, "View store"),
     // marketplace staff (by role)
-    PAYMENT_AWAITING_CHECK(true, "Check payments"),
-    STORE_APPLICATION_RECEIVED(true, "Review application"),
-    /** Only when the marketplace asks for it (LowStockAlerts). */
-    LOW_STOCK_ADMIN(true, "Open stock report"),
+    PAYMENT_AWAITING_CHECK(true, "Check payments", true),
+    STORE_APPLICATION_RECEIVED(true, "Review application", true),
+    /** Off until the marketplace asks for it. */
+    LOW_STOCK_ADMIN(true, "Open stock report", false),
     // everyone
     PASSWORD_CHANGED(true, "Review security"),
     /** An offer or announcement from the marketplace (campaigns; in the app only). */
@@ -51,9 +51,27 @@ public enum NotificationKind {
     private final boolean email;
     private final String button;
 
+    private final Boolean staffDefault;
+
     NotificationKind(boolean email, String button) {
         this.email = email;
         this.button = button;
+        this.staffDefault = null;
+    }
+
+    /** A kind sent to marketplace staff, which the marketplace can switch off (AlertSettings). */
+    NotificationKind(boolean email, String button, boolean onByDefault) {
+        this.email = email;
+        this.button = button;
+        this.staffDefault = onByDefault;
+    }
+
+    public boolean staff() {
+        return staffDefault != null;
+    }
+
+    public boolean onByDefault() {
+        return Boolean.TRUE.equals(staffDefault);
     }
 
     /** The label of the email's button that opens the notification's link. */

@@ -3,6 +3,7 @@ package com.multivendor.marketplace.communication.dispatch;
 import com.multivendor.marketplace.communication.channel.PushGateway;
 import com.multivendor.marketplace.communication.client.AuthUsersClient;
 import com.multivendor.marketplace.communication.client.VendorMembersClient;
+import com.multivendor.marketplace.communication.notify.AlertSettings;
 import com.multivendor.marketplace.communication.notify.NotificationContent;
 import com.multivendor.marketplace.communication.notify.NotificationKind;
 import com.multivendor.marketplace.shared.kernel.client.InternalResponses;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Turns one request into a notification per recipient, with a delivery per channel. A store's recipients are asked
@@ -37,8 +39,11 @@ class Expander {
     private final JsonMapper json;
     private final Clock clock;
 
-    Expander(JdbcClient jdbc, TransactionTemplate tx, VendorMembersClient vendors, AuthUsersClient users, PushGateway push, WorkQueue queue,
+    private final AlertSettings alerts;
+
+    Expander(AlertSettings alerts, JdbcClient jdbc, TransactionTemplate tx, VendorMembersClient vendors, AuthUsersClient users, PushGateway push, WorkQueue queue,
              JsonMapper json, Clock clock) {
+        this.alerts = alerts;
         this.jdbc = jdbc;
         this.tx = tx;
         this.vendors = vendors;
@@ -59,10 +64,16 @@ class Expander {
         if (r == null || !"PENDING".equals(r.status())) {
             return;
         }
-        Set<UUID> recipients = r.userId() != null ? Set.of(r.userId())
+        AlertSettings.StaffAlert choice = r.kind().staff() ? alerts.staff(r.kind()) : null;
+        boolean emailed = r.kind().emailed() && (choice == null || choice.email());
+        Set<UUID> recipients = choice != null && !choice.enabled() ? Set.of()
+                : r.userId() != null ? Set.of(r.userId())
                 : r.role() != null ? new LinkedHashSet<>(InternalResponses.data(users.withRole(r.role())))
                 : storeMembers(r.vendorId(), r.permission());
         JsonNode params = json.readTree(r.params());
+        if (r.kind() == NotificationKind.LOW_STOCK_ADMIN && !recipients.isEmpty()) {
+            ((ObjectNode) params).put("store", storeName(UUID.fromString(params.get("vendorId").asString())));
+        }
         NotificationContent content = NotificationContent.of(r.kind(), params);
         tx.executeWithoutResult(status -> {
             Instant now = clock.instant();
@@ -77,7 +88,7 @@ class Expander {
                 if (added == 0) {
                     continue;
                 }
-                if (r.kind().emailed()) {
+                if (emailed) {
                     delivery(notification, "EMAIL", now);
                 }
                 if (push.enabled()) {
@@ -103,6 +114,17 @@ class Expander {
         } catch (BusinessException e) {
             if (e.getErrorCode().httpStatus().value() == 404) {
                 return Set.of();
+            }
+            throw e;
+        }
+    }
+
+    private String storeName(UUID vendorId) {
+        try {
+            return InternalResponses.data(vendors.vendor(vendorId)).displayName();
+        } catch (BusinessException e) {
+            if (e.getErrorCode().httpStatus().value() == 404) {
+                return "A store";
             }
             throw e;
         }
