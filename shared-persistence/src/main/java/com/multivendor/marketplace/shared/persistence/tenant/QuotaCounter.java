@@ -30,13 +30,13 @@ public class QuotaCounter {
         this.clock = clock;
     }
 
-    /** Takes one unit of {@code quota}, or fails with 422 QUOTA_EXCEEDED. */
+    /** Takes one unit of {@code quota}, or fails with 422 QUOTA_EXCEEDED. Returns how many are now used. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void claim(Quota quota) {
+    public long claim(Quota quota) {
         Long limit = entitlements.current().limit(quota);
         String period = period(quota);
         if (limit != null && limit <= 0) {
-            throw new BusinessException(TenantErrorCode.QUOTA_EXCEEDED);
+            throw new BusinessException(TenantErrorCode.QUOTA_EXCEEDED, quota.exceeded());
         }
         Optional<Long> used = jdbc.sql("""
                         insert into quota_usage (quota, period, used) values (:quota, :period, 1)
@@ -48,14 +48,15 @@ public class QuotaCounter {
                 .param("unlimited", limit == null).param("limit", limit == null ? 0 : limit)
                 .query(Long.class).optional();
         if (used.isEmpty()) {
-            throw new BusinessException(TenantErrorCode.QUOTA_EXCEEDED);
+            throw new BusinessException(TenantErrorCode.QUOTA_EXCEEDED, quota.exceeded());
         }
+        return used.get();
     }
 
-    /** Gives one unit back (the counted thing was removed). Monthly quotas are never given back. */
+    /** Gives one unit back (the counted thing was removed). Daily and monthly quotas are never given back. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void release(Quota quota) {
-        if (!quota.monthly()) {
+        if (quota.period() == Quota.Period.NONE) {
             jdbc.sql("update quota_usage set used = greatest(used - 1, 0) where quota = :quota and period = 'all'")
                     .param("quota", quota.name()).update();
         }
@@ -67,6 +68,10 @@ public class QuotaCounter {
     }
 
     private String period(Quota quota) {
-        return quota.monthly() ? YearMonth.now(clock.withZone(ZoneOffset.UTC)).toString() : "all";
+        return switch (quota.period()) {
+            case NONE -> "all";
+            case DAY -> java.time.LocalDate.now(clock.withZone(com.multivendor.marketplace.shared.kernel.time.NepalFiscalYear.NEPAL)).toString();
+            case MONTH -> YearMonth.now(clock.withZone(ZoneOffset.UTC)).toString();
+        };
     }
 }

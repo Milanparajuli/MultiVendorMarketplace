@@ -34,10 +34,20 @@ public class OrderEvents {
     /** For communication-service: every change of a store's part the customer or the store should hear about. */
     public static final String VENDOR_ORDER_STATUS_CHANGED = "order.vendor-order-status-changed";
 
+    /** For communication-service: the marketplace has used most or all of today's orders. */
+    public static final String DAILY_LIMIT = "order.daily-limit";
+
     private final OutboxPublisher outbox;
 
     public OrderEvents(OutboxPublisher outbox) {
         this.outbox = outbox;
+    }
+
+    public void dailyLimit(long used, long limit) {
+        outbox.publish(DAILY_LIMIT, UUID.randomUUID(), new DailyLimit(used, limit));
+    }
+
+    public record DailyLimit(long used, long limit) {
     }
 
     public void placed(CustomerOrder order) {

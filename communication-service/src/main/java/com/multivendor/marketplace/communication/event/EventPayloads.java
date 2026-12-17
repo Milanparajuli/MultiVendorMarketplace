@@ -47,6 +47,10 @@ final class EventPayloads {
     record CartAbandoned(UUID customerId, int items, java.math.BigDecimal subtotal, java.time.Instant cartChangedAt) {
     }
 
+    /** order.daily-limit */
+    record DailyLimit(long used, long limit) {
+    }
+
     /** inventory.low-stock */
     record LowStock(UUID variantId, UUID vendorId, String sku, int available, int threshold) {
     }

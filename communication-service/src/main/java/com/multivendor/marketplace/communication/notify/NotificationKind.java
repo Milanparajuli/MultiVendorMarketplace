@@ -41,6 +41,7 @@ public enum NotificationKind {
     // marketplace staff (by role)
     PAYMENT_AWAITING_CHECK(true, "Check payments", true),
     STORE_APPLICATION_RECEIVED(true, "Review application", true),
+    ORDER_LIMIT(true, "Open orders", true),
     /** Off until the marketplace asks for it. */
     LOW_STOCK_ADMIN(true, "Open stock report", false),
     // everyone

@@ -79,6 +79,10 @@ public record NotificationContent(String title, String body, String link) {
                     "\"" + t(p, "title") + "\" was taken off sale by the marketplace: " + reason + ".", product);
             case LOW_STOCK -> new NotificationContent("Low stock: " + t(p, "sku"),
                     "Only " + t(p, "available") + " left. Restock it before it sells out.", storeHome + "/inventory");
+            case ORDER_LIMIT -> new NotificationContent("Orders today: " + t(p, "used") + " of " + t(p, "limit"),
+                    t(p, "used").equals(t(p, "limit")) ? "Today's order limit is used up. Customers cannot order again until tomorrow."
+                            : "You are close to today's order limit. At the limit, new orders are refused until tomorrow.",
+                    "/admin/orders");
             case LOW_STOCK_ADMIN -> new NotificationContent("Low stock at " + store + ": " + t(p, "sku"),
                     store + " has only " + t(p, "available") + " of " + t(p, "sku") + " left. The stock report lists every low item.",
                     "/admin/reports?tab=stock");

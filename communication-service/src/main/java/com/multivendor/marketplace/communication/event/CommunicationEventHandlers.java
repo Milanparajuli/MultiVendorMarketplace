@@ -142,6 +142,12 @@ public class CommunicationEventHandlers {
     }
 
     @Bean
+    EventHandler dailyOrderLimit(NotificationRequests requests, JsonMapper json) {
+        return handler("order.daily-limit", "order-service", json, DailyLimit.class, (e, p) ->
+                requests.toRole(e.id(), NotificationKind.ORDER_LIMIT, "ADMIN", Map.of("used", p.used(), "limit", p.limit())));
+    }
+
+    @Bean
     EventHandler lowStock(NotificationRequests requests, com.multivendor.marketplace.communication.notify.AlertSettings alerts, JsonMapper json) {
         return handler("inventory.low-stock", "inventory-service", json, LowStock.class, (e, p) -> {
             Map<String, Object> params = Map.of("vendorId", p.vendorId(), "sku", p.sku(), "available", p.available());

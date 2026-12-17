@@ -769,6 +769,20 @@ class OrderFlowIntegrationTest {
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("QUOTA_EXCEEDED"));
         testTenant.limit(Quota.ORDERS_PER_MONTH, quotas.used(Quota.ORDERS_PER_MONTH) + 1);
         call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "2500.00")).andExpect(status().isCreated());
+
+        // The daily allowance: refused at the limit with a message for the shopper, and the admin sees what is left.
+        call(post("/api/v1/cart/items"), token, Map.of("variantId", novel, "quantity", 1)).andExpect(status().isOk());
+        testTenant.limit(Quota.ORDERS_PER_MONTH, null).limit(Quota.ORDERS_PER_DAY, quotas.used(Quota.ORDERS_PER_DAY));
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "2500.00"))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("QUOTA_EXCEEDED"))
+                .andExpect(jsonPath("$.message").value(Quota.ORDERS_PER_DAY.exceeded()));
+        long used = quotas.used(Quota.ORDERS_PER_DAY);
+        testTenant.limit(Quota.ORDERS_PER_DAY, used + 1);
+        call(get("/api/v1/admin/orders/daily-limit"), adminToken, null).andExpect(jsonPath("$.data.remaining").value(1));
+        call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "2500.00")).andExpect(status().isCreated());
+        call(get("/api/v1/admin/orders/daily-limit"), adminToken, null)
+                .andExpect(jsonPath("$.data.used").value((int) used + 1)).andExpect(jsonPath("$.data.remaining").value(0));
+        testTenant.reset();
     }
 
     @Autowired

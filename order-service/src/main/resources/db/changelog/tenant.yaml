@@ -22,3 +22,5 @@ databaseChangeLog:
       file: db/changelog/tenant/009-soft-delete-and-account-closure.sql
   - include:
       file: db/changelog/tenant/010-festival-discounts.sql
+  - include:
+      file: db/changelog/tenant/011-daily-quota-period.sql

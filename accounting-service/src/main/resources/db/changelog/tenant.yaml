@@ -8,3 +8,5 @@ databaseChangeLog:
       file: db/changelog/tenant/002-nepal-vouchers-and-office-expenses.sql
   - include:
       file: db/changelog/tenant/003-advertising-income.sql
+  - include:
+      file: db/changelog/tenant/004-invoice-template.sql

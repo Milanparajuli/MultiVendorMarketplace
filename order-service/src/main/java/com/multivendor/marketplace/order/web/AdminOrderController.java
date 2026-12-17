@@ -45,6 +45,14 @@ public class AdminOrderController {
     private final OrderService orders;
     private final OrderQueryService queries;
     private final com.multivendor.marketplace.order.report.PartItems partItems;
+    private final com.multivendor.marketplace.order.checkout.DailyOrderLimit dailyLimit;
+
+    /** Orders placed today (Nepal time) against the plan's daily limit. MODERATOR, FINANCE or ADMIN. */
+    @GetMapping("/daily-limit")
+    @PreAuthorize("hasAnyRole('MODERATOR', 'FINANCE', 'ADMIN')")
+    public ApiResponse<com.multivendor.marketplace.order.checkout.DailyOrderLimit.Today> dailyLimit() {
+        return ApiResponse.ok(dailyLimit.today(), "Today's orders.");
+    }
 
     /** All orders, filtered by status, payment status, order number, customer or placement time. MODERATOR, FINANCE or ADMIN. */
     @GetMapping

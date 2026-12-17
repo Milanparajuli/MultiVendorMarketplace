@@ -64,15 +64,18 @@ public class CheckoutService {
 
     private final com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements;
     private final com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
+    private final DailyOrderLimit dailyLimit;
 
     public CheckoutService(CartService cart, AddressService addresses, Pricing pricing, InventoryClient inventory, PaymentClient payments,
                            CustomerOrderRepository orders, org.springframework.jdbc.core.simple.JdbcClient jdbc,
                            com.multivendor.marketplace.shared.kernel.vendor.VendorAccess vendorAccess,
                            com.multivendor.marketplace.order.orders.OrderNumbers orderNumbers, CouponService coupons, OrderWorkflow workflow, OrderEvents events,
                            OrderProperties properties, Clock clock, PlatformTransactionManager transactionManager,
-                           com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements, com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas) {
+                           com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements, com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas,
+                           DailyOrderLimit dailyLimit) {
         this.entitlements = entitlements;
         this.quotas = quotas;
+        this.dailyLimit = dailyLimit;
         this.cart = cart;
         this.addresses = addresses;
         this.pricing = pricing;
@@ -168,6 +171,7 @@ public class CheckoutService {
                         now.plus(rules.duration(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_ACCEPTANCE_WINDOW)));
                 order.priceDeliveryByPart(quote.delivery().parts());
                 quotas.claim(com.multivendor.marketplace.shared.kernel.tenant.Quota.ORDERS_PER_MONTH);
+                dailyLimit.claim();
                 orders.saveAndFlush(order);
                 if (!ownStores.isEmpty()) {
                     jdbc.sql("update vendor_orders set self_purchase = true where customer_order_id = :o and vendor_id in (:v)")
