@@ -122,7 +122,7 @@ public class CheckoutService {
             throw new BusinessException(OrderErrorCode.PRODUCT_UNAVAILABLE);
         }
         if (quote.has(Pricing.Issue.INSUFFICIENT_STOCK)) {
-            throw new BusinessException(OrderErrorCode.INSUFFICIENT_STOCK);
+            throw outOfStock(quote);
         }
         if (quote.byVendor().size() > MAX_VENDORS) {
             throw new BusinessException(OrderErrorCode.TOO_MANY_VENDORS);
@@ -141,8 +141,17 @@ public class CheckoutService {
         Instant holdUntil = paymentDue == null ? null : paymentDue.plus(rules.duration(com.multivendor.marketplace.shared.kernel.tenant.Setting.ORDER_RESERVATION_GRACE));
         Map<UUID, Integer> quantities = new LinkedHashMap<>();
         quote.priced().forEach(l -> quantities.merge(l.variantId(), l.quantity(), Integer::sum));
-        InternalResponses.data(inventory.reserve(new InventoryClient.ReserveRequest(number, holdUntil,
-                quantities.entrySet().stream().map(e -> new InventoryClient.Line(e.getKey(), e.getValue())).toList())));
+        try {
+            InternalResponses.data(inventory.reserve(new InventoryClient.ReserveRequest(number, holdUntil,
+                    quantities.entrySet().stream().map(e -> new InventoryClient.Line(e.getKey(), e.getValue())).toList())));
+        } catch (BusinessException ex) {
+            if (!OrderErrorCode.INSUFFICIENT_STOCK.code().equals(ex.getErrorCode().code())) {
+                throw ex;
+            }
+            // Someone else took the units between the quote and the row lock: price again to name what ran out.
+            Pricing.Quote now2 = pricing.quote(customerId, lines, couponCode, address.location());
+            throw now2.has(Pricing.Issue.INSUFFICIENT_STOCK) ? outOfStock(now2) : ex;
+        }
 
         try {
             UUID orderId = tx.execute(status -> {
@@ -195,6 +204,16 @@ public class CheckoutService {
             }
         }
         return own;
+    }
+
+    /** Says which items ran out and what is left, so the customer knows what to change. */
+    private static BusinessException outOfStock(Pricing.Quote quote) {
+        String message = quote.lines().stream()
+                .filter(l -> l.issue() == Pricing.Issue.INSUFFICIENT_STOCK)
+                .map(l -> l.available() <= 0 ? l.snapshot().productTitle() + " is out of stock."
+                        : "Only " + l.available() + " of " + l.snapshot().productTitle() + " left. Please lower the quantity.")
+                .collect(java.util.stream.Collectors.joining(" "));
+        return new BusinessException(OrderErrorCode.INSUFFICIENT_STOCK, message, java.util.List.of());
     }
 
     private void abandon(String reference) {

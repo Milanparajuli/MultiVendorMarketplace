@@ -84,7 +84,7 @@ public class OrderReports {
         return jdbc.sql("""
                         select %1$s as key, %2$s as label, count(distinct v.id) as orders, sum(i.quantity) as units,
                                sum(i.line_total) as gross, sum(i.discount_share) as discount, sum(i.net_amount) as net,
-                               sum(round(i.net_amount * i.commission_rate_bps / 10000.0, 2)) as commission
+                               sum(round(i.line_total * i.commission_rate_bps / 10000.0, 2)) as commission
                         from order_items i join vendor_orders v on v.id = i.vendor_order_id
                         where v.created_at >= :from and v.created_at < :to and %3$s
                         group by 1 order by %4$s limit 200""".formatted(key, label, SOLD, order))

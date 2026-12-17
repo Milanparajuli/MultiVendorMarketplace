@@ -68,20 +68,23 @@ public final class OrderViews {
 
     /**
      * A vendor's part as the vendor sees it: no customer contact details (the marketplace's courier collects from
-     * the store). {@code readyToShip}: accepted and, for prepaid orders, fully paid.
+     * the store). {@code readyToShip}: accepted and, for prepaid orders, fully paid. {@code earningGoods} and
+     * {@code commission}: what the store is paid on, before marketplace coupons and less received returns.
      */
     public record SaleView(UUID id, String orderNumber, String customerOrderNumber, VendorOrderStatus status,
                            PaymentMethod paymentMethod, boolean readyToShip, BigDecimal goodsSubtotal, BigDecimal discountTotal,
                            BigDecimal netAmount, Instant placedAt, Instant acceptanceDueAt, Instant acceptedAt,
-                           Instant dispatchedAt, Instant deliveredAt, String cancelledBy, String cancelReason, List<ItemView> items) {
+                           Instant dispatchedAt, Instant deliveredAt, String cancelledBy, String cancelReason, List<ItemView> items,
+                           BigDecimal earningGoods, BigDecimal commission) {
 
-        static SaleView of(VendorOrder v) {
+        static SaleView of(VendorOrder v, com.multivendor.marketplace.order.query.OrderRows.Earnings earned) {
             CustomerOrder o = v.getCustomerOrder();
             return new SaleView(v.getId(), v.getOrderNumber(), o.getOrderNumber(), v.getStatus(), o.getPaymentMethod(),
                     v.getStatus() == VendorOrderStatus.ACCEPTED && o.readyToShip(), v.getGoodsSubtotal(), v.getDiscountTotal(),
                     v.netAmount(), o.getPlacedAt(), v.getAcceptanceDueAt(), v.getAcceptedAt(), v.getDispatchedAt(),
                     v.getDeliveredAt(), v.getCancelledBy(), v.getCancelReason(),
-                    v.getItems().stream().map(i -> ItemView.of(i, true)).toList());
+                    v.getItems().stream().map(i -> ItemView.of(i, true)).toList(),
+                    earned.goods(), earned.commission());
         }
     }
 

@@ -18,6 +18,9 @@ public interface OrderQueryMapper {
     List<OrderRows.SaleSummaryRow> vendorOrders(@Param("vendorId") UUID vendorId, @Param("status") String status,
                                                 @Param("page") QueryPage page);
 
+    /** What the store earns on one of its parts. */
+    OrderRows.Earnings earnings(@Param("vendorOrderId") UUID vendorOrderId);
+
     long countVendorOrders(@Param("vendorId") UUID vendorId, @Param("status") String status);
 
     List<OrderRows.AdminOrderRow> adminOrders(@Param("f") AdminFilter filter, @Param("page") QueryPage page);

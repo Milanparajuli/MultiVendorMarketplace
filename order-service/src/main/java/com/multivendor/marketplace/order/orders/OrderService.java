@@ -36,10 +36,13 @@ public class OrderService {
     private final OrderWorkflow workflow;
     private final VendorAccess access;
     private final JdbcClient jdbc;
+    private final com.multivendor.marketplace.order.query.OrderQueryMapper queryMapper;
     private final TransactionTemplate tx;
 
     public OrderService(CustomerOrderRepository orders, OrderWorkflow workflow, VendorAccess access, JdbcClient jdbc,
-                        PlatformTransactionManager transactionManager) {
+                        PlatformTransactionManager transactionManager,
+                        com.multivendor.marketplace.order.query.OrderQueryMapper queryMapper) {
+        this.queryMapper = queryMapper;
         this.orders = orders;
         this.workflow = workflow;
         this.access = access;
@@ -86,7 +89,7 @@ public class OrderService {
 
     public SaleView sale(UUID vendorId, UUID vendorOrderId) {
         access.require(vendorId, VIEW);
-        return inTx(() -> SaleView.of(vendorPart(vendorId, vendorOrderId)));
+        return inTx(() -> saleView(vendorPart(vendorId, vendorOrderId)));
     }
 
     public SaleView accept(UUID vendorId, UUID vendorOrderId) {
@@ -94,7 +97,7 @@ public class OrderService {
         return inTx(() -> {
             VendorOrder part = vendorPart(vendorId, vendorOrderId);
             workflow.accept(part, actor.toString());
-            return SaleView.of(part);
+            return saleView(part);
         });
     }
 
@@ -107,7 +110,7 @@ public class OrderService {
                 throw new BusinessException(OrderErrorCode.INVALID_ORDER_TRANSITION);
             }
             workflow.end(part.getCustomerOrder(), List.of(part), VendorOrderStatus.REJECTED, Party.VENDOR, reason, actor.toString());
-            return SaleView.of(part);
+            return saleView(part);
         });
     }
 
@@ -120,8 +123,12 @@ public class OrderService {
                 throw new BusinessException(OrderErrorCode.INVALID_ORDER_TRANSITION);
             }
             workflow.dispatch(part, actor.toString());
-            return SaleView.of(part);
+            return saleView(part);
         });
+    }
+
+    private SaleView saleView(VendorOrder part) {
+        return SaleView.of(part, queryMapper.earnings(part.getId()));
     }
 
     // ---- staff --------------------------------------------------------------------------------------------

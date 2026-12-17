@@ -18,6 +18,26 @@
         limit #{limit}
     </select>
 
+    <!-- What the store earns on one part (guide 10.3), as finance computes it: the price before the marketplace's
+         coupon, less commission on that price, both less received returns. -->
+    <sql id="itemEarnings">
+        from order_items i
+        cross join lateral (select coalesce(sum(r.quantity), 0) as units from return_requests r
+                            where r.vendor_order_id = i.vendor_order_id and r.variant_id = i.variant_id
+                              and r.status = 'RECEIVED') back
+    </sql>
+    <sql id="earningGoods">coalesce(sum(i.unit_price * (i.quantity - back.units)), 0)</sql>
+    <sql id="earningCommission">
+        coalesce(sum(round(i.line_total * i.commission_rate_bps / 10000.0, 2)
+            - round(round(i.line_total * i.commission_rate_bps / 10000.0, 2) * back.units / i.quantity, 2)), 0)
+    </sql>
+
+    <select id="earnings" resultType="com.multivendor.marketplace.order.query.OrderRows$Earnings">
+        select <include refid="earningGoods"/> as goods, <include refid="earningCommission"/> as commission
+        <include refid="itemEarnings"/>
+        where i.vendor_order_id = #{vendorOrderId}
+    </select>
+
     <sql id="vendorOrderWhere">
         where v.vendor_id = #{vendorId}
         <if test="status != null">and v.status = #{status}</if>
@@ -28,7 +48,10 @@
                (v.status = 'ACCEPTED' and (o.payment_method = 'CASH_ON_DELIVERY' or o.payment_status in ('PAID', 'OVERPAID'))) as ready_to_ship,
                v.goods_subtotal - v.discount_total - v.returned_amount as net_amount,
                (select coalesce(sum(i.quantity), 0) from order_items i where i.vendor_order_id = v.id) as item_count,
-               o.placed_at, v.acceptance_due_at
+               o.placed_at, v.acceptance_due_at,
+               (select <include refid="earningGoods"/> - <include refid="earningCommission"/>
+                <include refid="itemEarnings"/>
+                where i.vendor_order_id = v.id) as seller_amount
         from vendor_orders v join customer_orders o on o.id = v.customer_order_id
         <include refid="vendorOrderWhere"/>
         order by

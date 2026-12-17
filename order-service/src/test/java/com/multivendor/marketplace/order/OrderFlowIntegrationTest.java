@@ -269,8 +269,13 @@ class OrderFlowIntegrationTest {
         UUID bookPart = partOf(parts, books);
         call(get(sale(handicrafts, bowlPart)), vendorToken, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].commissionRateBps").value(1000))
+                // The marketplace pays for its coupon: the store is paid on 4,000, not on 3,800.
+                .andExpect(jsonPath("$.data.earningGoods").value(4000.00))
+                .andExpect(jsonPath("$.data.commission").value(400.00))
                 .andExpect(jsonPath("$.data.shippingAddress").doesNotExist());
         call(get(sale(tea, bowlPart)), vendorToken, null).andExpect(status().isNotFound());
+        call(get("/api/v1/sales/vendors/" + handicrafts + "/orders"), vendorToken, null)
+                .andExpect(jsonPath("$.data.content[?(@.id=='" + bowlPart + "')].sellerAmount").value(3600.00));
 
         // The tea house rejects: the total drops by its 3,000 less its 150 share.
         call(post(sale(tea, teaPart) + "/reject"), vendorToken, Map.of("reason", "The tea boxes were damaged."))
@@ -623,7 +628,8 @@ class OrderFlowIntegrationTest {
                 .andExpect(jsonPath("$.data.stores[0].lines[0].issue").value("INSUFFICIENT_STOCK"))
                 .andExpect(jsonPath("$.data.blocked").value(true));
         call(post("/api/v1/orders"), token, place(UUID.randomUUID(), address, null, "ESEWA", "44500.00"))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"));
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("Only 10 of ")));
 
         // The price went up after it was added: shown in the cart, and the old total is refused.
         call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/cart/items/" + bowl), token,

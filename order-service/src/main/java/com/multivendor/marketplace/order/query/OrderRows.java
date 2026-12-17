@@ -23,7 +23,11 @@ public final class OrderRows {
     /** A vendor order in the vendor's list. {@code readyToShip}: accepted and, if prepaid, fully paid. */
     public record SaleSummaryRow(UUID id, String orderNumber, String customerOrderNumber, String status, String paymentMethod,
                                  boolean readyToShip, BigDecimal netAmount, int itemCount, Instant placedAt,
-                                 Instant acceptanceDueAt) {
+                                 Instant acceptanceDueAt, BigDecimal sellerAmount) {
+    }
+
+    /** A store part's goods and commission as the store is paid: before marketplace coupons, less received returns. */
+    public record Earnings(BigDecimal goods, BigDecimal commission) {
     }
 
     /** A return request with the item it is for. {@code refundAmount}: the paid amount for these units. */
