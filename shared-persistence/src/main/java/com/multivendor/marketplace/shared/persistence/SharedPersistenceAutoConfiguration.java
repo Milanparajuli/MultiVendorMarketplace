@@ -156,7 +156,10 @@ public class SharedPersistenceAutoConfiguration {
      * marketplace's own database, in this service's schema there ({@link com.multivendor.marketplace.shared.persistence.tenant.MarketplaceDatabases});
      * the schema is created when the marketplace is announced, and kept at this version by
      * {@link com.multivendor.marketplace.shared.persistence.tenant.MarketplaceMigrations} and on first use.
-     * {@code mvm.tenancy.pool-size}: most connections one instance keeps to one marketplace's database (default 3).
+     * Limits per instance: {@code mvm.tenancy.pool-size} connections to one marketplace's database (default 3),
+     * {@code mvm.tenancy.max-connections} to all of them together (20), {@code mvm.tenancy.max-pools} open marketplace
+     * pools (50), {@code mvm.tenancy.connection-wait} before a 503 {@code MARKETPLACE_BUSY} (2s), and
+     * {@code mvm.tenancy.pool-unused-after} before an unused pool is closed (5m).
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(prefix = "mvm.tenancy", name = "database-per-marketplace", havingValue = "true")
@@ -173,9 +176,14 @@ public class SharedPersistenceAutoConfiguration {
                             throw new IllegalStateException("A database per marketplace needs the Hikari pool; got " + ds.getClass().getName());
                         }
                         String service = env.getRequiredProperty("spring.application.name");
-                        int poolSize = env.getProperty("mvm.tenancy.pool-size", Integer.class, 3);
+                        var settings = new com.multivendor.marketplace.shared.persistence.tenant.MarketplaceDatabases.Settings(
+                                env.getProperty("mvm.tenancy.pool-size", Integer.class, 3),
+                                env.getProperty("mvm.tenancy.max-connections", Integer.class, 20),
+                                env.getProperty("mvm.tenancy.max-pools", Integer.class, 50),
+                                env.getProperty("mvm.tenancy.connection-wait", java.time.Duration.class, java.time.Duration.ofSeconds(2)),
+                                env.getProperty("mvm.tenancy.pool-unused-after", java.time.Duration.class, java.time.Duration.ofMinutes(5)));
                         return new com.multivendor.marketplace.shared.persistence.tenant.TenantRoutingDataSource(
-                                new com.multivendor.marketplace.shared.persistence.tenant.MarketplaceDatabases(hikari, service, poolSize));
+                                new com.multivendor.marketplace.shared.persistence.tenant.MarketplaceDatabases(hikari, service, settings));
                     }
                     return bean;
                 }

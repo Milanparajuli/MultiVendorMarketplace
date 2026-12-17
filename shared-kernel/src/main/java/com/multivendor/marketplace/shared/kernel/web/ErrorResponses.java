@@ -24,8 +24,16 @@ public final class ErrorResponses {
     }
 
     public static ResponseEntity<ApiResponse<Void>> of(ErrorCode code, String message, List<ApiFieldError> errors) {
-        return ResponseEntity.status(code.httpStatus())
-                .cacheControl(CacheControl.noStore())
-                .body(ApiResponse.error(code.code(), ApiMessages.forError(code, message), errors));
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(code.httpStatus()).cacheControl(CacheControl.noStore());
+        String retryAfter = retryAfterSeconds(code);
+        if (retryAfter != null) {
+            response.header("Retry-After", retryAfter);
+        }
+        return response.body(ApiResponse.error(code.code(), ApiMessages.forError(code, message), errors));
+    }
+
+    /** How long a client should wait before retrying, for errors that are momentary; null for the others. */
+    static String retryAfterSeconds(ErrorCode code) {
+        return code == com.multivendor.marketplace.shared.kernel.tenant.TenantErrorCode.MARKETPLACE_BUSY ? "2" : null;
     }
 }

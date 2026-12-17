@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** Liquibase per marketplace schema: repeatable, history inside the schema, one run per schema at a time. */
 class SchemaMigratorTest {
 
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine");
     static PGSimpleDataSource dataSource;
 
     @BeforeAll

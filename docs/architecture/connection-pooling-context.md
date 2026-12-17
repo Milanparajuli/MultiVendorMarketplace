@@ -1,87 +1,102 @@
-# Connection pooling: current state, risk and proposed fix (context for review)
+# Connection pooling: how marketplace connections are bounded (context for review)
 
-Status 17 Dec 2026, branch `develop` (= `main` + marketplace logins). Everything under "Today" can be checked
-in the code and the running stack; "Proposed" is not built yet. Visual version: the "Connections under load" page.
+Status 17 Dec 2026, branch `feature/connection-budget` (built on `develop`). Earlier state and the risk it removed are
+at the end. Visual version: the "Connections under load" page.
 
-## Today
+## The problem it solves
 
-**Layout.** PostgreSQL 17, one cluster. `mvm_platform` (control plane: one schema per service) plus one database per
-marketplace, `mvm_t_<slug>`, owned by that marketplace's own login (one login per marketplace, shared by all
-services; root login `mvm_admin` creates them). Inside a marketplace database each service has its own schema.
-A PostgreSQL connection belongs to one database and one login, so **no connection can be shared between two
-marketplaces, at any layer.**
+One PostgreSQL database per marketplace (`mvm_t_<slug>`), one login per marketplace, one schema per service. A
+PostgreSQL connection belongs to one database and one login, so **no connection can be shared between two
+marketplaces, at any layer**. Before this change each of 11 services kept a pool per marketplace (up to 3 connections,
+30 s wait) with no total: about 20 busy marketplaces filled PostgreSQL's 197 usable slots, then every request needing
+a new connection waited 30 s, in every marketplace, and platform work (sign-in, events, jobs) stalled too.
 
-**Per service instance (14 services; 11 hold marketplace data):**
+## How it works now: four layers
 
-| Pool | Where | Size | Idle | Wait for a connection |
-|---|---|---|---|---|
-| Service's own pool (`mvm_platform`, own login) | `spring.datasource.hikari` in each `application.yaml` | max 10, min idle 2 (`MarketplaceDatabases.BASE_MIN_IDLE`) | Hikari default | 30 s (Hikari default, not set) |
-| One pool per marketplace, opened on first use | `shared-persistence/.../tenant/MarketplaceDatabases.java` (`open`) | max `mvm.tenancy.pool-size` = 3, min idle 0 | closes idle connections after 20 s (`IDLE`) | copies the own pool's timeout: 30 s |
+```
+request ─► ① gateway ─► ② service instance ─► ③ PgBouncer ─► ④ PostgreSQL 18
+           50 in flight    20 connections        ≤ 5 real per      20 slots reserved for platform logins;
+           per marketplace total, ≤ 3 per         marketplace,       per marketplace login: CONNECTION LIMIT,
+           → 429           marketplace; 2 s wait  transaction mode   statement / idle timeouts
+                           → 503 MARKETPLACE_BUSY  5 s wait → error
+migrations ───────────────────────────────────────────────────────► PostgreSQL directly (session advisory lock)
+own platform pools (mvm_platform) ────────────────────────────────► PostgreSQL directly (reserved slots)
+```
 
-- Pool objects per marketplace are kept in a map and **never removed** (only idle connections close). No limit on
-  the number of pools or on the total connections across them.
-- Requests run on **virtual threads** (`spring.threads.virtual.enabled: true`): nothing limits how many requests
-  ask for a connection at once.
-- Every borrow runs `set search_path to <service schema>, public` (`TenantRoutingDataSource.route`); a connection used
-  under another marketplace than the current one fails with SQLState `08TEN`.
-- `spring.jpa.open-in-view: false` everywhere: a connection is held for the transaction, not the whole request.
-- Work that visits every marketplace (outbox sweep, purges, jobs) closes its connections afterwards
-  (`TenantRoutingDataSource.visiting` → `MarketplaceDatabases.release`). Migrations use direct, unpooled connections.
-- Credentials: `RouteConnector` opens each physical connection with the marketplace's current route (from
-  tenant-service, password sealed with ML-KEM-1024, cached 10 min in `TenantServiceRoutes`). On `28P01` (password
-  changed) it fetches the route once, shared by all waiting threads, and signs in again inside Hikari's connection
-  set-up. Verified: 2 rotations under load, 2,904 requests, 0 failures.
+| Layer | What | Where | Default (config key) |
+|---|---|---|---|
+| ① Gateway | Requests of one marketplace in flight per gateway instance; beyond: 429 `TOO_MANY_REQUESTS`, `Retry-After: 1` | `gateway-service/.../MarketplaceConcurrencyFilter.java` (after `TenantResolutionFilter`) | 50 (`mvm.gateway.max-requests-per-marketplace`, env `GATEWAY_MAX_REQUESTS_PER_MARKETPLACE`) |
+| ② Service: budget | Open connections to all marketplace databases per instance. Full: close the idle connections of the least recently used other marketplace, wait up to 2 s, else 503 `MARKETPLACE_BUSY` with `Retry-After: 2` | `shared-persistence/.../tenant/ConnectionBudget.java`, `RouteConnector.java` | 20 (`mvm.tenancy.max-connections`) |
+| ② Service: per marketplace | Connections per marketplace per instance; wait before 503 | `MarketplaceDatabases.open` (Hikari) | 3 (`mvm.tenancy.pool-size`), 2 s (`mvm.tenancy.connection-wait`) |
+| ② Service: pools | Pools unused this long are closed; most pools kept (least recently used closed first, only when nothing is in use) | `MarketplaceDatabases.closeUnusedPools` (thread `marketplace-pools`) | 5 min (`mvm.tenancy.pool-unused-after`), 50 (`mvm.tenancy.max-pools`) |
+| ② Service: dead connections | Idle closed after 20 s; replaced after 10 min; held > 60 s logged with the caller's stack; JDBC `connectTimeout` 5 s, `socketTimeout` 120 s, `tcpKeepAlive` | `MarketplaceDatabases`, `RouteConnector` | constants |
+| ③ PgBouncer | Transaction mode; one pool per marketplace database + login, shared by all services and replicas: 3 real connections, 2 more after 1 s, never more than 5; clients wait ≤ 5 s; idle real connections closed after 60 s | `infra/pgbouncer/{Dockerfile,pgbouncer.ini,entrypoint.sh}`; k8s `BASE/pgbouncer/` | `default_pool_size=3`, `reserve_pool_size=2`, `max_db_connections=5`, `query_wait_timeout=5`, `server_idle_timeout=60` |
+| ④ PostgreSQL | `reserved_connections=20` for logins granted `pg_use_reserved_connections` (the services' platform logins, `mvm_admin`, `pgbouncer_auth`); `client_connection_check_interval=2000` (stops queries whose client left) | `infra/docker-compose.yml` command, `infra/postgres/init/01-create-platform-database.sh`; k8s `BASE/postgres/statefulset.yaml` | `max_connections=200` |
+| ④ Per marketplace login | `CONNECTION LIMIT 30`, `statement_timeout 30s`, `idle_in_transaction_session_timeout 30s`, `idle_session_timeout 15min`; set at creation and at every tenant-service start (existing marketplaces get changes) | `tenant-service/.../database/MarketplaceDatabaseService.applyLimits` | `mvm.tenant.database.{connection-limit,statement-timeout,idle-in-transaction-timeout,idle-session-timeout}` |
 
-**PostgreSQL:** `max_connections=200` (`infra/docker-compose.yml`, k8s `BASE/postgres/statefulset.yaml`),
-`superuser_reserved_connections=3`, `reserved_connections=0` → 197 usable. Measured: 51 client connections with
-one marketplace and the stack idle. No `statement_timeout`, `idle_in_transaction_session_timeout`,
-`idle_session_timeout` or `client_connection_check_interval` set. No PgBouncer.
+**Routes.** tenant-service hands each service the route (password sealed with ML-KEM-1024): `jdbcUrl` for requests is
+`jdbc:postgresql://pgbouncer:6432/<db>` when `mvm.tenant.database.pooler-url` (env `MVM_DB_POOLER_URL`) is set and the
+database is on this platform's server; `directJdbcUrl` always goes to PostgreSQL and is used by migrations
+(`MarketplaceDatabases.direct`). Marketplaces on another server (chosen at onboarding) connect directly.
+Migrations switch the statement and idle timeouts off for their own session (`SchemaMigrator.migrate`).
 
-## The risk
+**PgBouncer sign-in.** `auth_query` through login `pgbouncer_auth`, which may only call `pgbouncer.get_auth(name)` in
+database `postgres`. It returns the password hash of marketplace logins only: never a superuser, a login with
+CREATEDB/CREATEROLE, or names starting `mvm_`, `pg_`, `pgbouncer_`. New marketplaces and password changes need no
+PgBouncer change. Through PgBouncer a wrong password is SQLState `08P01` "SASL authentication failed" (not `28P01`);
+`MarketplaceDatabases.passwordRefused` treats both as "fetch the new password".
 
-Connections ≈ own pools (28 idle, up to 140) + Σ over services touched × up to 3 × marketplaces busy in the last
-20 s × replicas. Estimate (1 replica, a request touches ~3 services, ~2 connections each per busy marketplace):
-10 busy → ~88, 20 → ~148, 50 → ~328 (> 197).
+## Why PostgreSQL 18 (measured, not assumed)
 
-When the slots are full, PostgreSQL refuses new connections immediately (`53300 too many clients`). The hang is ours:
-Hikari retries in the background and the request waits up to 30 s; virtual threads keep accepting requests; own
-pools that need to grow are refused too, so super-admin sign-in, outbox relay, scheduler and onboarding stall.
-Every marketplace is affected, and one busy marketplace can cause it alone.
+Each service sets its own `search_path`; in transaction mode PgBouncer hands one real connection to many services in
+turn and must restore each one's `search_path`. It can only if PostgreSQL reports changes to it, which 18 does and 17
+does not. Spike (two "services", one shared real connection, 1,200 queries each way):
 
-Second case: a connection that is busy but will never be answered (a stuck or slow query, a transaction left open
-while calling another service, a caller that has gone away). Nothing frees it today except the query finishing.
+| | PostgreSQL 17 | PostgreSQL 18 |
+|---|---|---|
+| `SET search_path` once per connection | **600 of 1,200 read the other service's schema** | 0 wrong |
+| `currentSchema` at sign-in | **600 of 1,200 wrong** | 0 wrong |
 
-## Proposed fix (not built)
+Also verified on 18 through PgBouncer: JDBC server-side prepared statements (repeated 300 times); password rotation
+(old client keeps working, new client with new password works, old password refused, a new real connection for an
+old client works); root and superuser logins refused. tenant-service refuses to start with a pooler configured on a
+server older than 18 (`MarketplaceDatabaseService.checkPooler`).
 
-1. **Service** (`MarketplaceDatabases`): a budget per instance (20 connections across marketplaces, ≤ 3 per
-   marketplace); a request waits ≤ 2 s, then 503 with `Retry-After`. When the budget is full, close idle connections
-   of the least recently used marketplace (Hikari `softEvictConnections`) so the waiting one can open its own. Close
-   whole pools unused for a few minutes; at most 50 pools per instance. Marketplace pools: `connectionTimeout` 2 s,
-   `maxLifetime` 10 min, `leakDetectionThreshold` 10 s; JDBC `socketTimeout`, `tcpKeepAlive`.
-2. **Gateway:** at most 50 requests in flight per marketplace, 429 beyond.
-3. **PostgreSQL:** `reserved_connections` 20 + `pg_use_reserved_connections` granted to the services' platform logins
-   and `mvm_admin`; per marketplace login set at onboarding by tenant-service (`ALTER ROLE ... CONNECTION LIMIT 5`,
-   `SET statement_timeout`, `SET idle_in_transaction_session_timeout`); server-wide `client_connection_check_interval`
-   and `idle_session_timeout`.
-4. **PgBouncer, transaction mode** (after a spike): one pool per marketplace database+login, shared by all services
-   and replicas (`max_db_connections` 3, total 120, `query_wait_timeout` 5 s). Must be proven:
-   `track_extra_parameters = search_path` (PgBouncer 1.20+) or `SET LOCAL search_path` per transaction; prepared
-   statements (`max_prepared_statements`, 1.21+, or `prepareThreshold=0`); `auth_query` so new and rotated
-   passwords need no PgBouncer change; migrations (session advisory locks) bypass PgBouncer.
-5. **Load test** with 50 marketplaces, 100 → 500 concurrent, then one hot marketplace. Pass: connections never above
-   the budget; no 30 s waits; overload is a fast 429/503 in the hot marketplace only; quiet ones within 20% of normal;
-   platform sign-in, events and jobs keep working; repeat during a password rotation.
+**Upgrade note.** PostgreSQL 18 cannot open a 17 data folder. Local: `scripts/start.sh --reset` (wipes data).
+Kubernetes: dump and restore before switching an existing cluster.
 
-Further options: cache storefront reads (invalidated by existing events); a read replica for read-only storefront
-queries; spread marketplaces over several clusters (route is data: `tenant_database_routes.server_url`); size
-`max_connections` from RAM; audit HTTP calls made inside transactions (e.g. checkout → inventory).
+## Tests
 
-## Where to look
+- `shared-persistence`: `MarketplaceConnectionBudgetTest` (budget 3, 3 marketplaces, PostgreSQL 18): idle connections
+  of a quiet marketplace handed to a busy one in < 1 s; full budget → busy in < 4 s (wait 1 s), not 30 s; one
+  marketplace capped at its share while another still gets connections; unused pools closed and reopened.
+  `BusyAnswerTest`: JDBC and JPA paths answer 503 `MARKETPLACE_BUSY` + `Retry-After`; a database that is down stays
+  `SERVICE_UNAVAILABLE`. `MarketplacePasswordRotationTest`.
+- `gateway-service`: `MarketplaceConcurrencyFilterTest`.
+- `tenant-service`: `MarketplaceDatabaseIntegrationTest` checks the login's `CONNECTION LIMIT` and timeouts.
 
-- `shared-persistence/src/main/java/com/multivendor/marketplace/shared/persistence/tenant/`: `MarketplaceDatabases`,
-  `RouteConnector`, `TenantRoutingDataSource`, `TenantServiceRoutes`, `MarketplaceRegistry`
-- `shared-persistence/.../SharedPersistenceAutoConfiguration.java` (`DatabasePerMarketplaceConfiguration`)
-- `<service>/src/main/resources/application.yaml` (`spring.datasource.hikari`, `spring.threads.virtual`)
-- `infra/docker-compose.yml`, `infra/postgres/init/01-create-platform-database.sh`
-- Tests: `MarketplacePasswordRotationTest` (shared-persistence), `MarketplaceDatabaseIntegrationTest` (tenant-service)
-- Check live: `select usename, datname, state, count(*) from pg_stat_activity where backend_type = 'client backend' group by 1,2,3;`
+## Check it yourself (local stack)
+
+```sql
+-- PostgreSQL (localhost:5433, user postgres): who holds connections
+select usename, datname, state, count(*) from pg_stat_activity
+ where backend_type = 'client backend' group by 1, 2, 3 order by 4 desc;
+show reserved_connections;                                   -- 20
+select rolname, rolconnlimit, rolconfig from pg_roles where rolname like '%\_owner';
+```
+```sh
+# PgBouncer (password: PGBOUNCER_AUTH_PASSWORD in .env): pools per marketplace, waiting clients, real connections
+psql -h localhost -p 6432 -U pgbouncer_auth pgbouncer -c 'show pools' -c 'show stats'
+```
+
+## Before this change (for comparison)
+
+Per instance: a Hikari pool per marketplace (max 3, 30 s wait, never removed), no total, requests on virtual threads
+with no cap, services connecting straight to PostgreSQL 17 (`max_connections=200`, nothing reserved, no timeouts).
+Estimate at ~3 services and ~2 connections per busy marketplace: 20 busy → ~148, 50 → ~328 (> 197).
+
+## Not done (options for later)
+
+Cache storefront reads (invalidated by existing events); a read replica for read-only storefront queries; spread
+marketplaces over several clusters (route is data: `tenant_database_routes.server_url`); size `max_connections` from
+RAM; audit HTTP calls made inside transactions (e.g. checkout → inventory); a 50-marketplace load test in CI.

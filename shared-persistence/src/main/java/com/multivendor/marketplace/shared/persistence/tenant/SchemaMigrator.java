@@ -81,6 +81,11 @@ public class SchemaMigrator {
         requireSafe(schema);
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(true);
+            try (Statement st = connection.createStatement()) {
+                // The marketplace login's statement and idle timeouts are for requests; a migration may build a large index.
+                st.execute("set statement_timeout = 0");
+                st.execute("set idle_in_transaction_session_timeout = 0");
+            }
             if (!lock(connection, schema, lockWait)) {
                 return Optional.empty();
             }

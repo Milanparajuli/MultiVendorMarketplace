@@ -26,16 +26,22 @@ final class RouteConnector extends AbstractDataSource {
     private static final Logger log = LoggerFactory.getLogger(RouteConnector.class);
     static final Duration MIN_FETCH_GAP = Duration.ofSeconds(1);
 
+    /** Seconds before a connection that stopped answering (a dead network) is given up; above any statement timeout. */
+    static final int SOCKET_TIMEOUT_SECONDS = 120;
+    static final int CONNECT_TIMEOUT_SECONDS = 5;
+
     private final String tenantKey;
     private final Function<String, Optional<MarketplaceRoute>> fetch;
+    private final ConnectionBudget budget;
     private volatile MarketplaceRoute route;
     private volatile int loginTimeoutSeconds;
     private long lastFetchNanos;
 
-    RouteConnector(String tenantKey, MarketplaceRoute route, Function<String, Optional<MarketplaceRoute>> fetch) {
+    RouteConnector(String tenantKey, MarketplaceRoute route, Function<String, Optional<MarketplaceRoute>> fetch, ConnectionBudget budget) {
         this.tenantKey = tenantKey;
         this.route = route;
         this.fetch = fetch;
+        this.budget = budget;
         this.lastFetchNanos = System.nanoTime() - MIN_FETCH_GAP.toNanos();
     }
 
@@ -50,8 +56,23 @@ final class RouteConnector extends AbstractDataSource {
         }
     }
 
+    /** A new connection, within this instance's {@link ConnectionBudget}: its permit is given back when it closes. */
     @Override
     public Connection getConnection() throws SQLException {
+        budget.take(tenantKey);
+        boolean opened = false;
+        try {
+            Connection connection = budget.track(signIn());
+            opened = true;
+            return connection;
+        } finally {
+            if (!opened) {
+                budget.give();
+            }
+        }
+    }
+
+    private Connection signIn() throws SQLException {
         MarketplaceRoute tried = route;
         try {
             return open(tried);
@@ -94,6 +115,9 @@ final class RouteConnector extends AbstractDataSource {
         if (loginTimeoutSeconds > 0) {
             props.setProperty("loginTimeout", Integer.toString(loginTimeoutSeconds));
         }
+        props.setProperty("connectTimeout", Integer.toString(CONNECT_TIMEOUT_SECONDS));
+        props.setProperty("socketTimeout", Integer.toString(SOCKET_TIMEOUT_SECONDS));
+        props.setProperty("tcpKeepAlive", "true");
         return DriverManager.getConnection(r.jdbcUrl(), props);
     }
 

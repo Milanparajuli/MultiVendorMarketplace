@@ -28,6 +28,8 @@ service_login() {
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'usr', :'pwd')
  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'usr') \gexec
 GRANT CONNECT ON DATABASE mvm_platform TO :"usr";
+-- May use the reserved slots (reserved_connections): platform work keeps going when marketplaces fill the rest.
+GRANT pg_use_reserved_connections TO :"usr";
 SQL
   for schema in "$@"; do
     psql --dbname mvm_platform -v usr="$usr" -v sch="$schema" <<'SQL'
@@ -58,4 +60,24 @@ SELECT format('CREATE ROLE mvm_admin LOGIN PASSWORD %L CREATEDB CREATEROLE', :'p
 -- Nobody but the root login (and postgres) may open the maintenance database.
 REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
 GRANT CONNECT ON DATABASE postgres TO mvm_admin;
+GRANT pg_use_reserved_connections TO mvm_admin;
+SQL
+
+# PgBouncer's lookup login: it may call one function, which returns the password hash of a marketplace login only
+# (never a superuser, the root login, the services' logins or roles that cannot log in).
+psql --dbname postgres -v pwd="${PGBOUNCER_AUTH_PASSWORD:?PGBOUNCER_AUTH_PASSWORD is required}" <<'SQL'
+SELECT format('CREATE ROLE pgbouncer_auth LOGIN PASSWORD %L', :'pwd')
+ WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'pgbouncer_auth') \gexec
+GRANT CONNECT ON DATABASE postgres TO pgbouncer_auth;
+GRANT pg_use_reserved_connections TO pgbouncer_auth;
+CREATE SCHEMA IF NOT EXISTS pgbouncer;
+CREATE OR REPLACE FUNCTION pgbouncer.get_auth(p_usename text) RETURNS TABLE(usename name, passwd text)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT rolname, rolpassword::text FROM pg_authid
+   WHERE rolname = p_usename AND rolcanlogin AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb
+     AND rolname !~ '^(mvm|pg|pgbouncer)_'
+$$;
+REVOKE ALL ON FUNCTION pgbouncer.get_auth(text) FROM PUBLIC;
+GRANT USAGE ON SCHEMA pgbouncer TO pgbouncer_auth;
+GRANT EXECUTE ON FUNCTION pgbouncer.get_auth(text) TO pgbouncer_auth;
 SQL

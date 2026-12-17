@@ -66,6 +66,12 @@ class MarketplaceDatabaseIntegrationTest {
                 .isEqualTo(a.replace('-', '_') + "_db");
         assertThat(jdbc.sql("select rolsuper or rolcreatedb or rolcreaterole from pg_roles where rolname = :r")
                 .param("r", a.replace('-', '_') + "_db").query(Boolean.class).single()).isFalse();
+        // Its limits: sessions at once, and statement and idle timeouts (requests only; migrations switch them off).
+        assertThat(jdbc.sql("select rolconnlimit from pg_roles where rolname = :r").param("r", a.replace('-', '_') + "_db")
+                .query(Integer.class).single()).isEqualTo(30);
+        assertThat(jdbc.sql("select array_to_string(rolconfig, ',') from pg_roles where rolname = :r").param("r", a.replace('-', '_') + "_db")
+                .query(String.class).single())
+                .contains("statement_timeout=30s", "idle_in_transaction_session_timeout=30s", "idle_session_timeout=15min");
         // The console shows it, without any password.
         mvc.perform(withToken(get("/api/v1/platform/tenants/" + idA), superAdmin))
                 .andExpect(status().isOk())

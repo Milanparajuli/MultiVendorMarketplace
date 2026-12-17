@@ -67,6 +67,7 @@ foreach ($svc in "AUTH", "VENDOR", "CATALOG", "INVENTORY", "DEVICE", "ORDER", "P
     Ensure "${svc}_DB_PASSWORD" (RandomText 32)
 }
 Ensure MVM_ADMIN_DB_PASSWORD (RandomText 32)
+Ensure PGBOUNCER_AUTH_PASSWORD (RandomText 32)
 Ensure JWT_ISSUER "mvm-auth"
 Ensure JWT_PRIVATE_KEY_PATH ((Join-Path $root "secrets\jwt-signing.pem") -replace '\\', '/')
 foreach ($svc in "AUTH", "VENDOR", "CATALOG", "INVENTORY", "DEVICE", "ORDER", "PAYMENT", "SCHEDULER", "TENANT",

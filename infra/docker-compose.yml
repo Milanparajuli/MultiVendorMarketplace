@@ -30,10 +30,12 @@ x-common-env: &common-env
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
-    # Every service keeps a pool of up to 10 connections to mvm_platform (13 services) plus small pools per marketplace.
-    command: [ "postgres", "-c", "max_connections=200" ]
+    # Services keep up to 10 connections each to mvm_platform; marketplace requests come through pgbouncer (at most 5
+    # real connections per marketplace). 20 slots are kept for the platform logins (pg_use_reserved_connections), and a
+    # query whose client has gone away is stopped within 2 s.
+    command: [ "postgres", "-c", "max_connections=200", "-c", "reserved_connections=20", "-c", "client_connection_check_interval=2000" ]
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
@@ -51,10 +53,13 @@ services:
       FINANCE_DB_PASSWORD: ${FINANCE_DB_PASSWORD:?set in .env}
       ACCOUNTING_DB_PASSWORD: ${ACCOUNTING_DB_PASSWORD:?set in .env}
       MVM_ADMIN_DB_PASSWORD: ${MVM_ADMIN_DB_PASSWORD:?set in .env}
+      PGBOUNCER_AUTH_PASSWORD: ${PGBOUNCER_AUTH_PASSWORD:?set in .env}
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
-      - mvm-pgdata:/var/lib/postgresql/data
+      # The PostgreSQL 18 image keeps its data in 18/docker under this folder. A volume from PostgreSQL 17 cannot be
+      # used: start with scripts/start.sh --reset (or dump and restore).
+      - mvm-pgdata:/var/lib/postgresql
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
@@ -228,6 +233,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      pgbouncer:
+        condition: service_started
       auth-service:
         condition: service_started
     environment:
@@ -237,6 +244,8 @@ services:
       TENANT_SERVICE_CLIENT_SECRET: ${TENANT_SERVICE_CLIENT_SECRET}
       # The root database login: creates each marketplace's database (mvm_t_<slug>) and its own login.
       MVM_ADMIN_DB_URL: jdbc:postgresql://postgres:5432/postgres
+      # Marketplace requests go through PgBouncer; migrations go straight to PostgreSQL.
+      MVM_DB_POOLER_URL: jdbc:postgresql://pgbouncer:6432/
       MVM_ADMIN_DB_PASSWORD: ${MVM_ADMIN_DB_PASSWORD:?set in .env}
       # ML-KEM-1024 key pair sealing the marketplaces' database passwords; made on first start, kept in its own volume.
       TENANT_KEM_KEY_FILE: /var/lib/mvm/keys/tenant-kem.key
@@ -244,6 +253,20 @@ services:
       - mvm-tenant-keys:/var/lib/mvm/keys
 
   # Catches every email sent locally (nothing leaves the machine). Read them at http://localhost:8025.
+  # Connection pooler for marketplace databases. Published on localhost to look inside:
+  #   psql -h localhost -p 6432 -U pgbouncer_auth pgbouncer -c 'show pools'   (password: PGBOUNCER_AUTH_PASSWORD in .env)
+  pgbouncer:
+    <<: *service
+    build:
+      context: ./pgbouncer
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGBOUNCER_AUTH_PASSWORD: ${PGBOUNCER_AUTH_PASSWORD:?set in .env}
+    ports:
+      - "127.0.0.1:6432:6432"
+
   mailpit:
     image: axllent/mailpit:v1.27
     restart: unless-stopped

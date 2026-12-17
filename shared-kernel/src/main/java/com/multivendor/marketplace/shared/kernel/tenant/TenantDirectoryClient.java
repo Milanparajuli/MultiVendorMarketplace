@@ -49,10 +49,20 @@ public interface TenantDirectoryClient {
     }
 
     /** @param version goes up by one each time the password is changed */
-    record DatabaseRoute(String jdbcUrl, String database, String username, String sealedPassword, int version) {
+    /**
+     * {@code jdbcUrl} is for requests (through the connection pooler when there is one); {@code directJdbcUrl} goes
+     * straight to PostgreSQL, for migrations. Null {@code directJdbcUrl}: the same as {@code jdbcUrl}.
+     */
+    record DatabaseRoute(String jdbcUrl, String database, String username, String sealedPassword, int version, String directJdbcUrl) {
+
+        public DatabaseRoute(String jdbcUrl, String database, String username, String sealedPassword, int version) {
+            this(jdbcUrl, database, username, sealedPassword, version, null);
+        }
+
         @Override
         public String toString() {
-            return "DatabaseRoute[jdbcUrl=" + jdbcUrl + ", database=" + database + ", username=" + username + ", version=" + version + "]";
+            return "DatabaseRoute[jdbcUrl=" + jdbcUrl + ", directJdbcUrl=" + directJdbcUrl + ", database=" + database
+                    + ", username=" + username + ", version=" + version + "]";
         }
     }
 }

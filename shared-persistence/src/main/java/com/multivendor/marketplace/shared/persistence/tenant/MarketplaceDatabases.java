@@ -34,6 +34,12 @@ import java.util.regex.Pattern;
  * ({@link TenantRoutingDataSource#visiting}), and migrations use {@link #direct} connections, so neither leaves a
  * connection per marketplace behind. Connections grow with the
  * marketplaces in use, not with the marketplaces that exist.
+ *
+ * <p>Limits ({@link Settings}): at most {@code poolSize} connections per marketplace and {@code maxConnections} across
+ * all marketplaces per instance ({@link ConnectionBudget}; when it is full, idle connections of the least recently
+ * used marketplace are closed for the one waiting). A request waits at most {@code connectionWait} for a connection,
+ * then gets 503 {@code MARKETPLACE_BUSY} with {@code Retry-After}. Pools unused for {@code unusedAfter} are closed,
+ * and at most {@code maxPools} are kept (least recently used closed first).
  */
 public class MarketplaceDatabases implements AutoCloseable {
 
@@ -42,6 +48,10 @@ public class MarketplaceDatabases implements AutoCloseable {
     private static final Pattern ROLE = Pattern.compile("^[a-z_][a-z0-9_]{0,62}$");
     public static final String PREFIX = "mvm_t_";
     static final long IDLE = 20_000;
+    /** Connections are replaced after this long (below PgBouncer's and PostgreSQL's own limits). */
+    static final long MAX_LIFETIME = 10 * 60_000;
+    /** A connection held longer than this is logged with the stack of the code that took it. */
+    static final long LEAK_WARNING = 60_000;
     /** The service's own pool keeps this many idle connections: it holds only platform tables now. */
     static final int BASE_MIN_IDLE = 2;
 
@@ -49,9 +59,25 @@ public class MarketplaceDatabases implements AutoCloseable {
     private final String schema;
     private final String platformSchema;
     private final String consoleSchema;
-    private final int poolSize;
+    private final Settings settings;
+    private final ConnectionBudget budget;
     private final Map<String, Pool> pools = new ConcurrentHashMap<>();
+    private final java.util.concurrent.ScheduledExecutorService housekeeper;
     private volatile MarketplaceRoutes routes;
+
+    /**
+     * @param poolSize       most connections one instance keeps to one marketplace's database
+     * @param maxConnections most connections one instance keeps to all marketplace databases together
+     * @param maxPools       most marketplace pools one instance keeps open
+     * @param connectionWait longest a request waits for a connection before a 503
+     * @param unusedAfter    a pool unused this long is closed
+     */
+    public record Settings(int poolSize, int maxConnections, int maxPools, java.time.Duration connectionWait, java.time.Duration unusedAfter) {
+
+        public static Settings defaults(int poolSize) {
+            return new Settings(poolSize, 20, 50, java.time.Duration.ofSeconds(2), java.time.Duration.ofMinutes(5));
+        }
+    }
 
     /**
      * @param base     the service's own pool
@@ -59,6 +85,10 @@ public class MarketplaceDatabases implements AutoCloseable {
      * @param poolSize most connections one instance keeps to one marketplace's database
      */
     public MarketplaceDatabases(HikariDataSource base, String service, int poolSize) {
+        this(base, service, Settings.defaults(poolSize));
+    }
+
+    public MarketplaceDatabases(HikariDataSource base, String service, Settings settings) {
         this.base = base;
         if (base.getMinimumIdle() < 0 && base.getHikariPoolMXBean() == null) {   // not configured, pool not started
             base.setMinimumIdle(BASE_MIN_IDLE);
@@ -66,8 +96,26 @@ public class MarketplaceDatabases implements AutoCloseable {
         this.schema = schemaFor(service);
         this.platformSchema = platformSchemaFor(service);
         this.consoleSchema = consoleSchemaFor(service);
-        this.poolSize = poolSize;
+        this.settings = settings;
+        this.budget = new ConnectionBudget(settings.maxConnections(), settings.connectionWait(), this::reclaimIdleExcept);
         this.routes = new DerivedRoutes(base);
+        this.housekeeper = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform()
+                .name("marketplace-pools").daemon().factory());
+        long every = Math.max(1, Math.min(30, settings.unusedAfter().toSeconds() / 4));
+        this.housekeeper.scheduleWithFixedDelay(this::closeUnusedPools, every, every, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    public Settings settings() {
+        return settings;
+    }
+
+    /** Open marketplace pools, and connections open to marketplace databases, on this instance. */
+    public int openPools() {
+        return pools.size();
+    }
+
+    public int openConnections() {
+        return budget.open();
     }
 
     /** Where the marketplaces' databases are: tenant-service's routes in a running service ({@link DerivedRoutes} until set). */
@@ -141,9 +189,89 @@ public class MarketplaceDatabases implements AutoCloseable {
     /**
      * A connection to the marketplace's database. If PostgreSQL refuses the password (it was just changed), the pool's
      * {@link RouteConnector} fetches the route and signs in with the new one; connections already open are not affected.
+     * If none comes free within {@link Settings#connectionWait}, throws an {@link SQLException} caused by
+     * {@link MarketplaceBusyException} (503 for this request).
      */
     public Connection connect(String tenantKey) throws SQLException {
-        return pool(tenantKey).getConnection();
+        String key = TenantContext.normalize(tenantKey);
+        for (int attempt = 0; ; attempt++) {
+            Pool pool = pool(key, route(key));
+            pool.lastUsed = System.nanoTime();
+            try {
+                return pool.data.getConnection();
+            } catch (SQLException ex) {
+                if (pool.data.isClosed() && attempt == 0) {   // closed as unused at this very moment: open it again
+                    pools.remove(key, pool);
+                    continue;
+                }
+                throw busyOrAsIs(key, ex);
+            }
+        }
+    }
+
+    /**
+     * The pool's wait ran out: busy (this marketplace's share or the instance's budget in use), unless the database
+     * could not be reached at all, which stays a database failure.
+     */
+    private static SQLException busyOrAsIs(String key, SQLException ex) {
+        if (!(ex instanceof java.sql.SQLTransientConnectionException)) {
+            return ex;
+        }
+        for (Throwable t = ex.getCause(); t != null; t = t.getCause()) {
+            if (t instanceof MarketplaceBusyException) {
+                return ex;
+            }
+            if (t instanceof SQLException && !(t instanceof java.sql.SQLTransientConnectionException)) {
+                return ex;                                   // e.g. connection refused: the database is down
+            }
+        }
+        MarketplaceBusyException reason = new MarketplaceBusyException(key, "every connection of its share is in use");
+        reason.initCause(ex);
+        return new java.sql.SQLTransientConnectionException(ex.getMessage(), ex.getSQLState(), reason);
+    }
+
+    /** Closes idle connections of the least recently used marketplace other than {@code key}, so it can open one. */
+    private void reclaimIdleExcept(String key) {
+        pools.entrySet().stream()
+                .filter(e -> !e.getKey().equals(key))
+                .filter(e -> e.getValue().idle() > 0)
+                .min(java.util.Comparator.comparingInt((Map.Entry<String, Pool> e) -> e.getValue().active() > 0 ? 1 : 0)
+                        .thenComparingLong(e -> e.getValue().lastUsed))
+                .ifPresent(e -> {
+                    log.debug("Connection budget full: closing idle connections of marketplace {} for {}", e.getKey(), key);
+                    e.getValue().data.getHikariPoolMXBean().softEvictConnections();
+                });
+    }
+
+    /** Closes pools unused for {@link Settings#unusedAfter}, and the least recently used ones beyond {@link Settings#maxPools}. */
+    void closeUnusedPools() {
+        try {
+            long now = System.nanoTime();
+            long unused = settings.unusedAfter().toNanos();
+            pools.forEach((key, pool) -> {
+                if (pool.active() == 0 && now - pool.lastUsed > unused) {
+                    closePool(key, pool, "unused for " + settings.unusedAfter());
+                }
+            });
+            int extra = pools.size() - settings.maxPools();
+            if (extra > 0) {
+                pools.entrySet().stream()
+                        .filter(e -> e.getValue().active() == 0)
+                        .sorted(java.util.Comparator.comparingLong(e -> e.getValue().lastUsed))
+                        .limit(extra)
+                        .toList()
+                        .forEach(e -> closePool(e.getKey(), e.getValue(), "more than " + settings.maxPools() + " pools open"));
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Closing unused marketplace pools failed", ex);
+        }
+    }
+
+    private void closePool(String key, Pool pool, String why) {
+        if (pools.remove(key, pool)) {
+            log.debug("Closing the pool of marketplace {}: {}", key, why);
+            pool.data.close();
+        }
     }
 
     /** The password was changed: fetch the route now and give new connections the new password. */
@@ -157,10 +285,20 @@ public class MarketplaceDatabases implements AutoCloseable {
         });
     }
 
+    /**
+     * True when the sign-in was refused for its password: {@code 28P01} from PostgreSQL, or {@code 08P01} with
+     * "authentication failed" from PgBouncer, which checks the password itself.
+     */
     static boolean passwordRefused(Throwable ex) {
         for (Throwable t = ex; t != null; t = t.getCause()) {
-            if (t instanceof SQLException sql && "28P01".equals(sql.getSQLState())) {   // invalid_password
-                return true;
+            if (t instanceof SQLException sql) {
+                if ("28P01".equals(sql.getSQLState())) {
+                    return true;
+                }
+                if ("08P01".equals(sql.getSQLState()) && sql.getMessage() != null
+                        && sql.getMessage().toLowerCase(java.util.Locale.ROOT).contains("authentication failed")) {
+                    return true;
+                }
             }
         }
         return false;
@@ -168,14 +306,16 @@ public class MarketplaceDatabases implements AutoCloseable {
 
 
     private Pool open(String key, MarketplaceRoute route) {
-        RouteConnector connector = new RouteConnector(key, route, k -> routes.refresh(k));
+        RouteConnector connector = new RouteConnector(key, route, k -> routes.refresh(k), budget);
         HikariConfig config = new HikariConfig();
         config.setDataSource(connector);
         config.setPoolName(schema + "-" + route.database());
-        config.setMaximumPoolSize(poolSize);
+        config.setMaximumPoolSize(settings.poolSize());
         config.setMinimumIdle(0);
         config.setIdleTimeout(IDLE);
-        config.setConnectionTimeout(base.getConnectionTimeout());
+        config.setConnectionTimeout(settings.connectionWait().toMillis());
+        config.setMaxLifetime(MAX_LIFETIME);
+        config.setLeakDetectionThreshold(LEAK_WARNING);
         config.setInitializationFailTimeout(-1);   // a missing database fails the request, not the pool
         return new Pool(new HikariDataSource(config), connector);
     }
@@ -194,11 +334,29 @@ public class MarketplaceDatabases implements AutoCloseable {
      */
     public DataSource direct(String tenantKey) {
         MarketplaceRoute route = route(tenantKey);
-        return new org.springframework.jdbc.datasource.DriverManagerDataSource(route.jdbcUrl(), route.username(), route.password());
+        return new org.springframework.jdbc.datasource.DriverManagerDataSource(route.directJdbcUrl(), route.username(), route.password());
     }
 
-    /** A marketplace pool and what opens its connections. */
-    private record Pool(HikariDataSource data, RouteConnector connector) {
+    /** A marketplace pool, what opens its connections, and when it was last used ({@link System#nanoTime}). */
+    private static final class Pool {
+        final HikariDataSource data;
+        final RouteConnector connector;
+        volatile long lastUsed = System.nanoTime();
+
+        Pool(HikariDataSource data, RouteConnector connector) {
+            this.data = data;
+            this.connector = connector;
+        }
+
+        int active() {
+            var mx = data.getHikariPoolMXBean();
+            return mx == null ? 0 : mx.getActiveConnections();
+        }
+
+        int idle() {
+            var mx = data.getHikariPoolMXBean();
+            return mx == null ? 0 : mx.getIdleConnections();
+        }
     }
 
     static String urlFor(String baseUrl, String db) {
@@ -283,6 +441,7 @@ public class MarketplaceDatabases implements AutoCloseable {
 
     @Override
     public void close() {
+        housekeeper.shutdownNow();
         pools.values().forEach(p -> p.data.close());
         pools.clear();
     }

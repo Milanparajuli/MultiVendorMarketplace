@@ -59,11 +59,31 @@ public class MarketplaceDatabaseService {
     private final String platformServer;
     private final String platformAdmin;
     private final String platformAdminPassword;
+    private final String poolerUrl;
+    private final LoginLimits limits;
+
+    /**
+     * What each marketplace login may use on its server, set when it is created and again at every start (so a
+     * change reaches existing marketplaces): a backstop under the services' own connection budgets and PgBouncer.
+     *
+     * @param connectionLimit       most sessions at once (requests through PgBouncer, plus migrations, which connect directly)
+     * @param statementTimeout      a statement running longer is stopped (migrations switch it off for their session)
+     * @param idleInTransaction     a session that opened a transaction and went quiet this long is closed
+     * @param idleSession           a session idle this long is closed
+     */
+    public record LoginLimits(int connectionLimit, java.time.Duration statementTimeout, java.time.Duration idleInTransaction,
+                              java.time.Duration idleSession) {
+    }
 
     public MarketplaceDatabaseService(JdbcClient jdbc, KemKeyStore keys, OutboxPublisher outbox, AuditTrail audit, Clock clock,
                                       @Value("${mvm.tenant.database.admin-url}") String adminUrl,
                                       @Value("${mvm.tenant.database.admin-username}") String adminUsername,
-                                      @Value("${mvm.tenant.database.admin-password}") String adminPassword) {
+                                      @Value("${mvm.tenant.database.admin-password}") String adminPassword,
+                                      @Value("${mvm.tenant.database.pooler-url:}") String poolerUrl,
+                                      @Value("${mvm.tenant.database.connection-limit:30}") int connectionLimit,
+                                      @Value("${mvm.tenant.database.statement-timeout:30s}") java.time.Duration statementTimeout,
+                                      @Value("${mvm.tenant.database.idle-in-transaction-timeout:30s}") java.time.Duration idleInTransaction,
+                                      @Value("${mvm.tenant.database.idle-session-timeout:15m}") java.time.Duration idleSession) {
         this.jdbc = jdbc;
         this.keys = keys;
         this.outbox = outbox;
@@ -73,6 +93,41 @@ public class MarketplaceDatabaseService {
                 new IllegalStateException("mvm.tenant.database.admin-url must be a PostgreSQL JDBC URL"));
         this.platformAdmin = adminUsername;
         this.platformAdminPassword = adminPassword;
+        this.poolerUrl = blankToNull(poolerUrl);
+        if (this.poolerUrl != null && !this.poolerUrl.matches("^jdbc:postgresql://[^/?]+/$")) {
+            throw new IllegalStateException("mvm.tenant.database.pooler-url must look like jdbc:postgresql://pgbouncer:6432/");
+        }
+        this.limits = new LoginLimits(connectionLimit, statementTimeout, idleInTransaction, idleSession);
+    }
+
+    /**
+     * PgBouncer in transaction mode hands one server connection to many services in turn, and each service relies on
+     * its own {@code search_path}. PgBouncer can restore it only when PostgreSQL reports it, which PostgreSQL 18 does
+     * and 17 does not: on 17, a service would read another service's tables (measured: half the queries). So with a
+     * pooler configured, tenant-service refuses to start on an older server.
+     */
+    @jakarta.annotation.PostConstruct
+    void checkPooler() {
+        if (poolerUrl == null) {
+            return;
+        }
+        try (Connection c = DriverManager.getConnection(platformServer + "postgres", platformAdmin, platformAdminPassword);
+             Statement st = c.createStatement(); var rs = st.executeQuery("show server_version_num")) {
+            rs.next();
+            int version = Integer.parseInt(rs.getString(1));
+            if (version < 180000) {
+                throw new IllegalStateException("mvm.tenant.database.pooler-url is set but the database server runs PostgreSQL "
+                        + version / 10000 + ": PgBouncer in transaction mode needs PostgreSQL 18 or later (search_path reporting). "
+                        + "Upgrade the server, or leave pooler-url empty.");
+            }
+            log.info("Marketplace requests go through the pooler {} (PostgreSQL {})", poolerUrl, version / 10000);
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Could not check the database server's version: " + ex.getMessage(), ex);
+        }
+    }
+
+    public LoginLimits limits() {
+        return limits;
     }
 
     /** {@code my-shop} → {@code mvm_t_my_shop}. A slug cannot change, so neither can the name. */
@@ -151,6 +206,7 @@ public class MarketplaceDatabaseService {
                 st.execute("create role \"" + route.username() + "\" login password " + literal(password)
                         + " nosuperuser nocreatedb nocreaterole noreplication nobypassrls");
             }
+            applyLimits(st, route.username());
             if (!superuser) {
                 // The root login reaches every marketplace database through membership; repeating the grant is harmless.
                 st.execute("grant \"" + route.username() + "\" to current_user");
@@ -182,7 +238,23 @@ public class MarketplaceDatabaseService {
                 .param("now", Timestamp.from(clock.instant())).param("id", tenantId).update();
     }
 
-    /** For a service: the route, with the password sealed to the service's public key. */
+    private void applyLimits(Statement st, String login) throws SQLException {
+        st.execute("alter role \"" + login + "\" connection limit " + limits.connectionLimit());
+        st.execute("alter role \"" + login + "\" set statement_timeout = '" + pgDuration(limits.statementTimeout()) + "'");
+        st.execute("alter role \"" + login + "\" set idle_in_transaction_session_timeout = '" + pgDuration(limits.idleInTransaction()) + "'");
+        st.execute("alter role \"" + login + "\" set idle_session_timeout = '" + pgDuration(limits.idleSession()) + "'");
+    }
+
+    /** 30s, 15min, 1500ms: as PostgreSQL writes them (it keeps a role setting as given). */
+    static String pgDuration(java.time.Duration d) {
+        long ms = d.toMillis();
+        return ms % 60_000 == 0 ? ms / 60_000 + "min" : ms % 1000 == 0 ? ms / 1000 + "s" : ms + "ms";
+    }
+
+    /**
+     * For a service: the route, with the password sealed to the service's public key. Requests go through the pooler
+     * when one is configured and the database is on this platform's server; migrations always go straight to it.
+     */
     @Transactional(readOnly = true)
     public TenantDirectoryClient.DatabaseRoute routeFor(UUID tenantId, String servicePublicKey) {
         Route route = load(tenantId).orElseThrow(() -> new BusinessException(TenantErrorCode.TENANT_NOT_FOUND));
@@ -196,8 +268,10 @@ public class MarketplaceDatabaseService {
             throw new BusinessException(com.multivendor.marketplace.shared.kernel.error.CommonErrorCode.VALIDATION_FAILED);
         }
         String password = open(route.passwordSealed(), passwordContext(tenantId));
-        return new TenantDirectoryClient.DatabaseRoute(route.serverUrl() + route.database(), route.database(), route.username(),
-                PqcBox.seal(recipient, password, passwordContext(tenantId)), route.passwordVersion());
+        String direct = route.serverUrl() + route.database();
+        String requests = route.platformServer() && poolerUrl != null ? poolerUrl + route.database() : direct;
+        return new TenantDirectoryClient.DatabaseRoute(requests, route.database(), route.username(),
+                PqcBox.seal(recipient, password, passwordContext(tenantId)), route.passwordVersion(), direct);
     }
 
     @Transactional(readOnly = true)

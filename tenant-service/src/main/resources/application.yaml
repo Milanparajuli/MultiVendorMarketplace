@@ -75,6 +75,14 @@ mvm:
       admin-password: ${MVM_ADMIN_DB_PASSWORD}
       # tenant-service's ML-KEM-1024 key pair, which seals the database passwords; made on first start. Never in the database.
       key-file: ${TENANT_KEM_KEY_FILE}
+      # PgBouncer for marketplace requests on this platform's server (jdbc:postgresql://pgbouncer:6432/); empty: direct.
+      # Needs PostgreSQL 18+ (checked at start-up). Migrations always connect directly.
+      pooler-url: ${MVM_DB_POOLER_URL:}
+      # Set on every marketplace login when it is created and at every start (a backstop under the pooler and budgets).
+      connection-limit: ${MVM_DB_LOGIN_CONNECTION_LIMIT:30}
+      statement-timeout: ${MVM_DB_STATEMENT_TIMEOUT:30s}
+      idle-in-transaction-timeout: ${MVM_DB_IDLE_IN_TRANSACTION_TIMEOUT:30s}
+      idle-session-timeout: ${MVM_DB_IDLE_SESSION_TIMEOUT:15m}
   outbox:
     source: tenant-service
     subscribers:

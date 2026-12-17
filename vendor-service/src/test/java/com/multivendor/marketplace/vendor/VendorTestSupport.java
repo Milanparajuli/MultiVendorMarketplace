@@ -44,7 +44,7 @@ public class VendorTestSupport {
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgres() {
-        return new PostgreSQLContainer("postgres:17-alpine");
+        return new PostgreSQLContainer("postgres:18-alpine");
     }
 
     @Bean

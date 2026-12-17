@@ -114,17 +114,20 @@ created by `infra/postgres/init/01-create-platform-database.sh`); its own login 
 
 ## 4. Background work and connections
 
-Each instance keeps a small pool per marketplace (`mvm.tenancy.pool-size`, default 3), opened on first use. Idle
-connections close after 20 seconds, so a quiet marketplace holds none. Each service's own pool keeps 2 idle.
+Each instance keeps a small pool per marketplace (`mvm.tenancy.pool-size`, default 3), opened on first use, and at
+most `mvm.tenancy.max-connections` (20) marketplace connections in all; when that is full, idle connections of the
+least recently used marketplace are closed for the one waiting, and a request that still gets none answers 503
+`MARKETPLACE_BUSY` after 2 s. Idle connections close after 20 seconds and unused pools after 5 minutes, so a quiet
+marketplace holds none. Each service's own pool keeps 2 idle. Marketplace requests go through PgBouncer (transaction
+mode, PostgreSQL 18); migrations connect directly. Full picture: `connection-pooling-context.md`.
 
 Work that visits every marketplace closes the connections it opened when it ends
 (`TenantRoutingDataSource.visiting`): the outbox relay's sweep, inbox and outbox purges, and job runs. Migrations
 use direct connections. The outbox relay and the notification dispatcher act on a marketplace right after it
 commits an event, and sweep all marketplaces every 30 seconds for retries.
 
-So connections grow with the marketplaces *in use*, not with the marketplaces that exist. Postgres here allows
-200 connections. With many hundreds of busy marketplaces, put PgBouncer (session mode, because `search_path` is
-set per connection) in front of Postgres, or raise `max_connections`.
+So connections grow with the marketplaces *in use*, not with the marketplaces that exist, and never past the
+budgets. PostgreSQL allows 200 connections and keeps 20 of them for the platform logins.
 
 ## 5. Compared with stancl/tenancy (Laravel)
 
@@ -164,7 +167,8 @@ tenant's database, so each gets its own schema and login inside it.
 |---|---|
 | A marketplace stays PROVISIONING | a service has not reported ready: `GET /api/v1/platform/tenants/{id}` lists `pendingServices`; check that service's log |
 | `Marketplace <id> has no database yet` in a service log | tenant-service has not created it: check its log (CREATEDB right, Postgres reachable); it retries every minute |
-| `remaining connection slots are reserved` | too many connections: lower `mvm.tenancy.pool-size`, add PgBouncer, or raise `max_connections` |
+| `remaining connection slots are reserved` | marketplace connections filled the unreserved slots: check `show pools` in PgBouncer and `pg_stat_activity`; lower `max_db_connections` or `mvm.tenancy.max-connections`, or raise `max_connections` |
+| 503 `MARKETPLACE_BUSY` | that service instance had no connection free for the marketplace within 2 s: normal under a burst (clients retry); if constant, raise `mvm.tenancy.max-connections` / `pool-size` or add replicas |
 | `Connection of marketplace A used while marketplace B is current` | code switched marketplace inside a transaction: move the switch outside it |
 | `403 TENANT_MISMATCH` | a token from one marketplace used on another (for example, signed in on `himal` and calling `other`) |
 | `404 TENANT_NOT_FOUND` | the `X-Tenant` slug does not exist, or the host is not a verified domain |

@@ -43,7 +43,7 @@ public class TenantTestSupport {
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgres() {
-        return new PostgreSQLContainer("postgres:17-alpine").withInitScript("init-root-login.sql");
+        return new PostgreSQLContainer("postgres:18-alpine").withInitScript("init-root-login.sql");
     }
 
     /** The root login connects to the server's "postgres" database, like MVM_ADMIN_DB_URL in the stack. */

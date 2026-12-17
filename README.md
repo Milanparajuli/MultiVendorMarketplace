@@ -59,8 +59,12 @@ super-admin uses it, `<service>_console`. No other database exists. **How it wor
 - **Events and jobs** of a marketplace are recorded in its database (outbox, inbox and job state live with its
   data, so an event commits with the change). Work that visits every marketplace (outbox sweep, purges, job runs)
   closes its connections afterwards, so connections grow with the marketplaces in use, not with those that exist.
-  Each instance keeps at most `mvm.tenancy.pool-size` (3) connections per marketplace; put PgBouncer (session
-  mode) in front of Postgres before running many hundreds of marketplaces.
+- **Connections are bounded at four layers**, so a busy hour in many marketplaces cannot fill PostgreSQL: the
+  gateway lets 50 requests per marketplace in flight (then 429); each service instance keeps at most 20
+  marketplace connections (3 per marketplace), hands idle ones to the marketplace that needs one, and answers 503
+  `MARKETPLACE_BUSY` after 2 s instead of hanging; marketplace requests go through PgBouncer in transaction mode
+  (at most 5 real connections per marketplace, shared by all services); PostgreSQL 18 keeps 20 slots for platform
+  work and limits each marketplace login. Details and how to check: `docs/architecture/connection-pooling-context.md`.
 - **No upgrade path from older layouts** (a database per service, or a schema per marketplace): wipe local data
   with `docker compose -f infra/docker-compose.yml --env-file .env down -v`.
 
@@ -297,6 +301,8 @@ re-checkout once (`git rm -r --cached . && git reset --hard`, after committing y
 run it through the `.cmd` file, which starts PowerShell with `-ExecutionPolicy Bypass` for this script only.
 After moving the repository to another folder, start once with `-Reset` / `--reset`, or run the `down` command below
 first, so Docker recreates the containers from the new location.
+**PostgreSQL 18 (since 17 Dec 2026):** a data volume from PostgreSQL 17 cannot be opened. Start once with
+`--reset` / `-Reset` (wipes local data), or dump it first with `docker compose ... exec postgres pg_dumpall -U postgres`.
 
 ### Manual start with Docker (any system)
 

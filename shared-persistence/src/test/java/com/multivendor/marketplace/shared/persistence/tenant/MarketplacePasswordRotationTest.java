@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** A service keeps working while its marketplace's database password is changed (target-architecture.md section 6). */
 class MarketplacePasswordRotationTest {
 
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine");
     static final String KEY = UUID.randomUUID().toString();
     static HikariDataSource base;
     static String server;

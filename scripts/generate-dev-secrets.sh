@@ -52,6 +52,7 @@ ensure TRANSFER_DB_PASSWORD "$(random 32)"
 ensure FINANCE_DB_PASSWORD "$(random 32)"
 ensure ACCOUNTING_DB_PASSWORD "$(random 32)"
 ensure MVM_ADMIN_DB_PASSWORD "$(random 32)"
+ensure PGBOUNCER_AUTH_PASSWORD "$(random 32)"
 ensure JWT_ISSUER mvm-auth
 ensure JWT_PRIVATE_KEY_PATH "$(pwd)/secrets/jwt-signing.pem"
 ensure AUTH_SERVICE_CLIENT_SECRET "$(random 48)"

@@ -187,6 +187,8 @@ mvm:
     auth-rate-window: 1m
     tenant-url: ${TENANT_URL}
     tenant-cache-ttl: 60s
+    # Requests of one marketplace in flight at once per gateway instance; more get 429 "busy, retry".
+    max-requests-per-marketplace: ${GATEWAY_MAX_REQUESTS_PER_MARKETPLACE:50}
   # The gateway's own service identity, used only to look up marketplaces (scope tenant.read).
   internal-client:
     token-uri: ${AUTH_URL}/internal/v1/auth/service-token

@@ -53,6 +53,14 @@ public class GatewayConfig {
     }
 
     @Bean
+    FilterRegistrationBean<MarketplaceConcurrencyFilter> marketplaceConcurrencyFilter(GatewayProperties properties, ApiResponseWriter writer) {
+        FilterRegistrationBean<MarketplaceConcurrencyFilter> registration = new FilterRegistrationBean<>(
+                new MarketplaceConcurrencyFilter(properties.maxRequestsPerMarketplace(), writer));
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 6);   // after the marketplace is resolved
+        return registration;
+    }
+
+    @Bean
     FilterRegistrationBean<AuthRateLimitFilter> authRateLimitFilter(GatewayProperties properties, Clock clock, ApiResponseWriter writer) {
         FilterRegistrationBean<AuthRateLimitFilter> registration = new FilterRegistrationBean<>(
                 new AuthRateLimitFilter(properties.authRateLimit(), properties.authRateWindow(), clock, writer));

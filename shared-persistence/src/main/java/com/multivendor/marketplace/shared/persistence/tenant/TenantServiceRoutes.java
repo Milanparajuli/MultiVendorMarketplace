@@ -70,7 +70,8 @@ public class TenantServiceRoutes implements MarketplaceRoutes {
             return lastCopy(key, cached, ex);
         }
         String password = PqcBox.open(keys.getPrivate(), answer.sealedPassword(), "db-password:" + key);
-        MarketplaceRoute route = new MarketplaceRoute(answer.jdbcUrl(), answer.database(), answer.username(), password, answer.version());
+        MarketplaceRoute route = new MarketplaceRoute(answer.jdbcUrl(), answer.database(), answer.username(), password, answer.version(),
+                answer.directJdbcUrl());
         cache.put(key, new Cached(route, clock.instant()));
         return Optional.of(route);
     }
