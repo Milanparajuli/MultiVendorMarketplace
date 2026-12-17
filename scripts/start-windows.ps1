@@ -68,8 +68,6 @@ foreach ($svc in "AUTH", "VENDOR", "CATALOG", "INVENTORY", "DEVICE", "ORDER", "P
 }
 Ensure MVM_ADMIN_DB_PASSWORD (RandomText 32)
 Ensure PGBOUNCER_AUTH_PASSWORD (RandomText 32)
-Ensure JWT_ISSUER "mvm-auth"
-Ensure JWT_PRIVATE_KEY_PATH ((Join-Path $root "secrets\jwt-signing.pem") -replace '\\', '/')
 foreach ($svc in "AUTH", "VENDOR", "CATALOG", "INVENTORY", "DEVICE", "ORDER", "PAYMENT", "SCHEDULER", "TENANT",
                  "GATEWAY", "COMMUNICATION", "TRANSFER", "FINANCE", "ACCOUNTING") {
     Ensure "${svc}_SERVICE_CLIENT_SECRET" (RandomText 48)
@@ -78,12 +76,8 @@ Ensure COMMUNICATION_CODE_SECRET (RandomText 48)
 Ensure AUTH_DATA_KEY (RandomKey)
 Ensure VENDOR_DATA_KEY (RandomKey)
 Ensure PAYMENT_MASTER_KEY (RandomKey)
-Ensure PAYMENT_RETURN_ORIGINS "http://localhost:3000"
 Ensure BOOTSTRAP_ADMIN_EMAIL $SuperAdminEmail
 Ensure BOOTSTRAP_ADMIN_PASSWORD $SuperAdminPassword
-Ensure SUPPORT_EMAIL "acc@xyz.com"
-Ensure GATEWAY_ALLOWED_ORIGINS "http://localhost:3000"
-Ensure API_PUBLIC_URL "http://localhost:8088"
 if ($added.Count -gt 0) { Write-Host "Added to .env: $($added -join ' ')" } else { Write-Host ".env already complete; nothing changed" }
 
 # ---- JWT signing key (RSA 3072, PKCS#8 PEM) -------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 package com.multivendor.marketplace.auth.twofactor;
 
+import com.multivendor.marketplace.auth.client.CommunicationCodesClient;
 import com.multivendor.marketplace.auth.AuthErrorCode;
 import com.multivendor.marketplace.auth.token.RefreshTokens;
 import com.multivendor.marketplace.shared.kernel.error.BusinessException;
@@ -38,10 +39,13 @@ public class TwoStepSignIn {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /** How a code was accepted: from the app, or a recovery code (now used up). */
-    public enum Proof { APP_CODE, RECOVERY_CODE }
+    public enum Proof { APP_CODE, EMAIL_CODE, RECOVERY_CODE }
+
+    /** Where the code at sign-in comes from. */
+    public enum Method { APP, EMAIL }
 
     /** @param recoveryCodesLeft unused recovery codes; 0 when off */
-    public record Status(boolean enabled, Instant enabledAt, int recoveryCodesLeft) {
+    public record Status(boolean enabled, Instant enabledAt, int recoveryCodesLeft, Method method) {
     }
 
     /** What the app needs: the secret (to type in) and the otpauth link (for the QR code). */
@@ -52,8 +56,10 @@ public class TwoStepSignIn {
     private final FieldEncryptor encryptor;
     private final AuditTrail audit;
     private final Clock clock;
+    private final CommunicationCodesClient codes;
 
-    public TwoStepSignIn(JdbcClient jdbc, FieldEncryptor encryptor, AuditTrail audit, Clock clock) {
+    public TwoStepSignIn(JdbcClient jdbc, FieldEncryptor encryptor, AuditTrail audit, Clock clock, CommunicationCodesClient codes) {
+        this.codes = codes;
         this.jdbc = jdbc;
         this.encryptor = encryptor;
         this.audit = audit;
@@ -62,11 +68,15 @@ public class TwoStepSignIn {
 
     @Transactional(readOnly = true)
     public Status status(UUID userId) {
-        Optional<Instant> enabledAt = jdbc.sql("select enabled_at from user_two_factor where user_id = :u and enabled_at is not null")
-                .param("u", userId).query((rs, n) -> rs.getTimestamp(1).toInstant()).optional();
-        int left = enabledAt.isEmpty() ? 0 : jdbc.sql("select count(*) from two_factor_recovery_codes where user_id = :u and used_at is null")
+        var on = jdbc.sql("select enabled_at, method from user_two_factor where user_id = :u and enabled_at is not null")
+                .param("u", userId).query((rs, n) -> new Status(true, rs.getTimestamp(1).toInstant(), 0, Method.valueOf(rs.getString(2))))
+                .optional();
+        if (on.isEmpty()) {
+            return new Status(false, null, 0, null);
+        }
+        int left = jdbc.sql("select count(*) from two_factor_recovery_codes where user_id = :u and used_at is null")
                 .param("u", userId).query(Integer.class).single();
-        return new Status(enabledAt.isPresent(), enabledAt.orElse(null), left);
+        return new Status(true, on.get().enabledAt(), left, on.get().method());
     }
 
     public boolean isOn(UUID userId) {
@@ -86,9 +96,9 @@ public class TwoStepSignIn {
         String secret = Totp.newSecret();
         Timestamp now = Timestamp.from(clock.instant());
         jdbc.sql("""
-                        insert into user_two_factor (user_id, secret_encrypted, enabled_at, last_used_step, created_at, updated_at)
-                        values (:u, :s, null, 0, :now, :now)
-                        on conflict (user_id) do update set secret_encrypted = excluded.secret_encrypted, last_used_step = 0, updated_at = :now""")
+                        insert into user_two_factor (user_id, method, secret_encrypted, enabled_at, last_used_step, created_at, updated_at)
+                        values (:u, 'APP', :s, null, 0, :now, :now)
+                        on conflict (user_id) do update set method = 'APP', secret_encrypted = excluded.secret_encrypted, last_used_step = 0, updated_at = :now""")
                 .param("u", userId).param("s", encryptor.encrypt(secret, context(userId))).param("now", now).update();
         String issuer = label == null || label.isBlank() ? "Marketplace" : label.strip();
         String uri = "otpauth://totp/" + encode(issuer) + ":" + encode(account) + "?secret=" + secret + "&issuer=" + encode(issuer)
@@ -96,19 +106,39 @@ public class TwoStepSignIn {
         return new Setup(secret, uri);
     }
 
+    /** Starts two-step sign-in by email; turned on by {@link #enable} with an emailed code. */
+    @Transactional
+    public void startEmail(UUID userId) {
+        if (isOn(userId)) {
+            throw new BusinessException(AuthErrorCode.TWO_STEP_ALREADY_ON);
+        }
+        jdbc.sql("""
+                        insert into user_two_factor (user_id, method, secret_encrypted, enabled_at, last_used_step, created_at, updated_at)
+                        values (:u, 'EMAIL', null, null, 0, :now, :now)
+                        on conflict (user_id) do update set method = 'EMAIL', secret_encrypted = null, updated_at = :now""")
+                .param("u", userId).param("now", Timestamp.from(clock.instant())).update();
+    }
+
     /** Confirms the app works (a current code) and turns two-step sign-in on. Returns the recovery codes, shown once. */
     @Transactional
     public List<String> enable(UUID userId, String code) {
-        var pending = jdbc.sql("select secret_encrypted, enabled_at is not null as on_, last_used_step from user_two_factor where user_id = :u for update")
-                .param("u", userId).query((rs, n) -> new Object[]{rs.getString(1), rs.getBoolean(2), rs.getLong(3)}).optional()
+        var pending = jdbc.sql("select method, secret_encrypted, enabled_at is not null, last_used_step from user_two_factor where user_id = :u for update")
+                .param("u", userId).query((rs, n) -> new Object[]{rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getLong(4)}).optional()
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.TWO_STEP_NOT_SET_UP));
-        if ((boolean) pending[1]) {
+        if ((boolean) pending[2]) {
             throw new BusinessException(AuthErrorCode.TWO_STEP_ALREADY_ON);
         }
         Instant now = clock.instant();
-        long step = Totp.match(encryptor.decrypt((String) pending[0], context(userId)), code, now, (long) pending[2]);
-        if (step < 0) {
-            throw new BusinessException(AuthErrorCode.TWO_STEP_CODE_INVALID);
+        long step = 0;
+        if (Method.EMAIL.name().equals(pending[0])) {
+            if (!emailedCode(userId, code)) {
+                throw new BusinessException(AuthErrorCode.TWO_STEP_CODE_INVALID);
+            }
+        } else {
+            step = Totp.match(encryptor.decrypt((String) pending[1], context(userId)), code, now, (long) pending[3]);
+            if (step < 0) {
+                throw new BusinessException(AuthErrorCode.TWO_STEP_CODE_INVALID);
+            }
         }
         jdbc.sql("update user_two_factor set enabled_at = :now, last_used_step = :step, updated_at = :now where user_id = :u")
                 .param("now", Timestamp.from(now)).param("step", step).param("u", userId).update();
@@ -148,13 +178,16 @@ public class TwoStepSignIn {
     @Transactional(noRollbackFor = BusinessException.class)
     public Optional<Proof> verify(UUID userId, String code) {
         String given = code == null ? "" : code.strip().toLowerCase().replace(" ", "");
-        var row = jdbc.sql("select secret_encrypted, last_used_step from user_two_factor where user_id = :u and enabled_at is not null for update")
-                .param("u", userId).query((rs, n) -> new Object[]{rs.getString(1), rs.getLong(2)}).optional();
+        var row = jdbc.sql("select secret_encrypted, last_used_step, method from user_two_factor where user_id = :u and enabled_at is not null for update")
+                .param("u", userId).query((rs, n) -> new Object[]{rs.getString(1), rs.getLong(2), rs.getString(3)}).optional();
         if (row.isEmpty()) {
             return Optional.empty();
         }
         Instant now = clock.instant();
         if (given.matches("\\d{" + Totp.DIGITS + "}")) {
+            if (Method.EMAIL.name().equals(row.get()[2])) {
+                return emailedCode(userId, given) ? Optional.of(Proof.EMAIL_CODE) : Optional.empty();
+            }
             long step = Totp.match(encryptor.decrypt((String) row.get()[0], context(userId)), given, now, (long) row.get()[1]);
             if (step < 0) {
                 return Optional.empty();
@@ -200,6 +233,22 @@ public class TwoStepSignIn {
     public void closeChallenge(String token) {
         jdbc.sql("update two_factor_challenges set used_at = :now where token_hash = :h")
                 .param("now", Timestamp.from(clock.instant())).param("h", RefreshTokens.hash(token)).update();
+    }
+
+    /** communication-service checks and uses up the emailed code; a refusal there is a wrong code here. */
+    private boolean emailedCode(UUID userId, String code) {
+        if (!code.matches("\\d{6}")) {
+            return false;
+        }
+        try {
+            codes.verify(new CommunicationCodesClient.VerifyRequest("SIGN_IN", userId, code));
+            return true;
+        } catch (BusinessException e) {
+            if (e.getErrorCode().code().startsWith("CODE_")) {
+                return false;
+            }
+            throw e;
+        }
     }
 
     private List<String> newRecoveryCodes(UUID userId, Instant now) {

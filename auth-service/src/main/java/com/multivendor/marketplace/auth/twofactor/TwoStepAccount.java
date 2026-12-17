@@ -1,5 +1,7 @@
 package com.multivendor.marketplace.auth.twofactor;
 
+import com.multivendor.marketplace.auth.user.AccountCodes;
+import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import com.multivendor.marketplace.auth.AuthErrorCode;
 import com.multivendor.marketplace.auth.user.User;
 import com.multivendor.marketplace.auth.user.UserService;
@@ -22,7 +24,10 @@ public class TwoStepAccount {
     private final TwoStepSignIn twoStep;
     private final PasswordEncoder passwords;
 
-    public TwoStepAccount(UserService users, TwoStepSignIn twoStep, PasswordEncoder passwords) {
+    private final AccountCodes codes;
+
+    public TwoStepAccount(UserService users, TwoStepSignIn twoStep, PasswordEncoder passwords, AccountCodes codes) {
+        this.codes = codes;
         this.users = users;
         this.twoStep = twoStep;
         this.passwords = passwords;
@@ -36,6 +41,24 @@ public class TwoStepAccount {
     public TwoStepSignIn.Setup start(UUID userId, String password, String label) {
         User user = checked(userId, password);
         return twoStep.start(userId, user.getEmail(), label);
+    }
+
+    /** Emails the first code; {@link #enable} with it turns the email method on. Not for the super-admin. */
+    public void startEmail(UUID userId, String password) {
+        if (TenantContext.isPlatform()) {
+            throw new BusinessException(AuthErrorCode.TWO_STEP_EMAIL_UNAVAILABLE);
+        }
+        checked(userId, password);
+        twoStep.startEmail(userId);
+        codes.sendSignInCode(userId);
+    }
+
+    /** A code to confirm turning two-step sign-in off, or renewing recovery codes. */
+    public void emailCode(UUID userId) {
+        if (!twoStep.isOn(userId) || twoStep.status(userId).method() != TwoStepSignIn.Method.EMAIL) {
+            throw new BusinessException(AuthErrorCode.TWO_STEP_NOT_ON);
+        }
+        codes.sendSignInCode(userId);
     }
 
     @Transactional

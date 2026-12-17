@@ -30,6 +30,11 @@ public final class UserDtos {
             @Pattern(regexp = PHONE_PATTERN, message = "must be a valid phone number, e.g. +9779812345678") String phone) {
     }
 
+    /** @param url from POST /api/v1/files/profiles; null removes the photo */
+    public record AvatarRequest(
+            @Size(max = 300) @Pattern(regexp = "^/api/gw/files/[0-9a-f-]{36}/profiles/[0-9a-f-]{36}\\.(png|jpg|webp)$") String url) {
+    }
+
     public record ChangePasswordRequest(
             @NotBlank @Size(max = 128) String currentPassword,
             @StrongPassword String newPassword) {
@@ -73,16 +78,17 @@ public final class UserDtos {
             List<Role> roles,
             Instant lastLoginAt,
             Instant createdAt,
-            boolean emailVerified) {
+            boolean emailVerified,
+            String avatarUrl) {
 
         public static UserResponse from(User user) {
             return new UserResponse(user.getId(), user.getEmail(), user.getPhone(), user.getFullName(), user.getStatus(),
-                    user.getRoles().stream().sorted().toList(), user.getLastLoginAt(), user.getCreatedAt(), user.isEmailVerified());
+                    user.getRoles().stream().sorted().toList(), user.getLastLoginAt(), user.getCreatedAt(), user.isEmailVerified(), user.getAvatarUrl());
         }
 
         public static UserResponse from(UserRow row) {
             return new UserResponse(row.id(), row.email(), row.phone(), row.fullName(), row.status(),
-                    row.roles().stream().map(Role::valueOf).sorted().toList(), row.lastLoginAt(), row.createdAt(), row.emailVerifiedAt() != null);
+                    row.roles().stream().map(Role::valueOf).sorted().toList(), row.lastLoginAt(), row.createdAt(), row.emailVerifiedAt() != null, null);
         }
     }
 

@@ -50,6 +50,10 @@ spring:
               uri: ${TENANT_URL}
               predicates:
                 - Path=/api/v1/tenant,/api/v1/platform/**
+            - id: media
+              uri: ${CATALOG_URL}
+              predicates:
+                - Path=/api/v1/files/**
             - id: order
               uri: ${ORDER_URL}
               predicates:
@@ -61,7 +65,7 @@ spring:
             - id: communication
               uri: ${COMMUNICATION_URL}
               predicates:
-                - Path=/api/v1/notifications/**,/api/v1/campaigns/**,/api/v1/admin/campaigns/**
+                - Path=/api/v1/notifications/**,/api/v1/campaigns/**,/api/v1/admin/campaigns/**,/api/v1/admin/email/**
             - id: transfer
               uri: ${TRANSFER_URL}
               predicates:

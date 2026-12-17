@@ -36,6 +36,9 @@ public final class CatalogDtos {
     /** Like {@link #SAFE_TEXT} but allows line breaks, for descriptions. */
     public static final String SAFE_MULTILINE = "^[^<>\\x00-\\x09\\x0B\\x0C\\x0E-\\x1F\\x7F]*$";
     public static final String SKU = "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$";
+    /** A picture uploaded through /api/v1/files. */
+    public static final String MEDIA_PATH = "^/api/gw/files/[0-9a-f-]{36}/products/[0-9a-f-]{36}\\.(png|jpg|webp)$";
+    public static final String IMAGE_URL = "(" + "^https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[^\\s<>\"']{0,480}$" + ")|(" + MEDIA_PATH + ")";
     public static final String HTTPS_URL = "^https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?/[^\\s<>\"']{0,480}$";
 
     private CatalogDtos() {
@@ -73,7 +76,7 @@ public final class CatalogDtos {
             @NotNull UUID categoryId,
             @NotBlank @Size(min = 3, max = 150) @Pattern(regexp = SAFE_TEXT) String title,
             @NotBlank @Size(max = 5000) @Pattern(regexp = SAFE_MULTILINE) String description,
-            @NotNull @Size(max = 10) List<@NotBlank @Size(max = 500) @Pattern(regexp = HTTPS_URL) String> images,
+            @NotNull @Size(max = 10) List<@NotBlank @Size(max = 500) @Pattern(regexp = IMAGE_URL, message = "must be an uploaded picture or an https URL") String> images,
             @NotNull @Size(max = 30) List<@Valid @NotNull SpecificationDto> specifications,
             UUID brandId) {
 

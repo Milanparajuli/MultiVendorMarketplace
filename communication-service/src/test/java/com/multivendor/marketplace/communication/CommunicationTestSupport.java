@@ -55,6 +55,15 @@ public class CommunicationTestSupport {
         return decoder;
     }
 
+    /** The test marketplace's own mail server; without one nothing is queued. The mail gateway itself is mocked. */
+    static void mailServer(org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+        com.multivendor.marketplace.shared.kernel.tenant.TenantContext.run(com.multivendor.marketplace.shared.test.TestTenant.KEY,
+                () -> jdbc.sql("""
+                        insert into mail_settings (id, enabled, host, port, security, username, password_sealed, from_address, updated_at)
+                        values (1, true, 'smtp.shop.test', 587, 'STARTTLS', 'no-reply@shop.test', 'unused', 'no-reply@shop.test', now())
+                        on conflict (id) do nothing""").update());
+    }
+
     static String userToken(UUID userId, Role... roles) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder().issuer("mvm-auth").subject(userId.toString())

@@ -9,6 +9,7 @@ APP_URL: https://{slug}.shop.test
 MAIL_HOST: localhost
 MAIL_PORT: 1
 MAIL_FROM: no-reply@shop.test
+MAIL_KEM_KEY_FILE: target/test-keys/mail-kem.key
 COMMUNICATION_CODE_SECRET: test-code-secret-0123456789abcdefghijklmnop
 mvm:
   internal-client:

@@ -1,5 +1,6 @@
 package com.multivendor.marketplace.communication.dispatch;
 
+import com.multivendor.marketplace.communication.mail.MailOutbox;
 import com.multivendor.marketplace.communication.config.CommunicationProperties;
 import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import java.util.List;
@@ -23,17 +24,19 @@ public class Dispatcher {
     private final WorkQueue queue;
     private final Expander expander;
     private final Sender sender;
+    private final MailOutbox outbox;
     private final CommunicationProperties properties;
     static final java.time.Duration FULL_SWEEP = java.time.Duration.ofSeconds(30);
     private volatile java.time.Instant nextFullSweep = java.time.Instant.MIN;
     private final com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry marketplaces;
 
-    Dispatcher(WorkQueue queue, Expander expander, Sender sender, CommunicationProperties properties,
+    Dispatcher(WorkQueue queue, Expander expander, Sender sender, MailOutbox outbox, CommunicationProperties properties,
                com.multivendor.marketplace.shared.persistence.tenant.MarketplaceRegistry marketplaces) {
         this.marketplaces = marketplaces;
         this.queue = queue;
         this.expander = expander;
         this.sender = sender;
+        this.outbox = outbox;
         this.properties = properties;
     }
 
@@ -90,6 +93,7 @@ public class Dispatcher {
                 switch (item.task()) {
                     case EXPAND -> expander.expand(item.refId());
                     case SEND -> sender.send(item.refId());
+                    case MAIL -> outbox.send(item.refId());
                 }
                 queue.done(item);
             } catch (RuntimeException e) {
@@ -99,6 +103,7 @@ public class Dispatcher {
                     switch (item.task()) {
                         case EXPAND -> expander.giveUp(item.refId());
                         case SEND -> sender.giveUp(item.refId(), error);
+                        case MAIL -> outbox.discard(item.refId());
                     }
                     queue.done(item);
                 }

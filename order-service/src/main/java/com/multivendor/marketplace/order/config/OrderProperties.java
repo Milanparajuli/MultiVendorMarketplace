@@ -16,5 +16,6 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("mvm.order")
 public record OrderProperties(
         @NotBlank String catalogUrl,
-        @NotBlank String inventoryUrl) {
+        @NotBlank String inventoryUrl,
+        @NotBlank String paymentUrl) {
 }

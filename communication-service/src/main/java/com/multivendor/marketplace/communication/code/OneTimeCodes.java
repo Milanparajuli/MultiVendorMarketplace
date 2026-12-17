@@ -1,11 +1,10 @@
 package com.multivendor.marketplace.communication.code;
 
+import com.multivendor.marketplace.communication.mail.EmailTemplates;
+import com.multivendor.marketplace.communication.mail.MailOutbox;
 import com.multivendor.marketplace.communication.CommunicationErrorCode;
-import com.multivendor.marketplace.communication.channel.DeliveryException;
-import com.multivendor.marketplace.communication.channel.MailGateway;
 import com.multivendor.marketplace.communication.config.Marketplaces;
 import com.multivendor.marketplace.shared.kernel.error.BusinessException;
-import com.multivendor.marketplace.shared.kernel.error.CommonErrorCode;
 import com.multivendor.marketplace.shared.kernel.tenant.TenantContext;
 import com.multivendor.marketplace.shared.persistence.AuditTrail;
 import com.multivendor.marketplace.shared.persistence.UuidV7;
@@ -15,8 +14,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,28 +29,30 @@ public class OneTimeCodes {
     static final Duration COOLDOWN = Duration.ofSeconds(60);
     static final int MAX_PER_HOUR = 5;
     static final int MAX_ATTEMPTS = 5;
-    private static final Logger log = LoggerFactory.getLogger(OneTimeCodes.class);
 
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
     private final CodeHasher hasher;
-    private final MailGateway mail;
+    private final MailOutbox outbox;
     private final Marketplaces marketplaces;
     private final AuditTrail audit;
     private final Clock clock;
+    private final EmailTemplates templates;
 
-    public OneTimeCodes(JdbcClient jdbc, TransactionTemplate tx, CodeHasher hasher, MailGateway mail, Marketplaces marketplaces,
-                        AuditTrail audit, Clock clock) {
+    public OneTimeCodes(JdbcClient jdbc, TransactionTemplate tx, CodeHasher hasher, MailOutbox outbox, Marketplaces marketplaces,
+                        AuditTrail audit, Clock clock,
+                        EmailTemplates templates) {
+        this.templates = templates;
         this.jdbc = jdbc;
         this.tx = tx;
         this.hasher = hasher;
-        this.mail = mail;
+        this.outbox = outbox;
         this.marketplaces = marketplaces;
         this.audit = audit;
         this.clock = clock;
     }
 
-    /** Creates a code and emails it at once. If the email cannot be sent, the code is withdrawn and 503 is returned. */
+    /** Creates a code and queues its email; the answer does not wait for the mail server. */
     public Issued send(CodePurpose purpose, UUID userId, String email, String fullName) {
         String code = hasher.newCode();
         Instant now = clock.instant();
@@ -82,15 +81,9 @@ public class OneTimeCodes {
                     .param("id", id).param("purpose", purpose.name()).param("user", userId)
                     .param("hash", hasher.hash(TenantContext.current(), purpose, userId, code))
                     .param("expires", Timestamp.from(now.plus(VALID))).param("now", Timestamp.from(now)).update();
+            outbox.add(CodeEmails.of(templates, purpose, email, fullName, marketplaces.name(), code, VALID.toMinutes()), now.plus(VALID));
             audit.record("CODE_SENT", "USER", userId, Map.of("purpose", purpose.name()));
         });
-        try {
-            mail.send(CodeEmails.of(purpose, email, fullName, marketplaces.name(), code, VALID.toMinutes()));
-        } catch (DeliveryException e) {
-            log.warn("Could not email a {} code: {}", purpose, e.getMessage());
-            tx.executeWithoutResult(status -> jdbc.sql("delete from one_time_codes where id = :id").param("id", id).update());
-            throw new BusinessException(CommonErrorCode.SERVICE_UNAVAILABLE);
-        }
         return new Issued(now.plus(VALID), now.plus(COOLDOWN));
     }
 

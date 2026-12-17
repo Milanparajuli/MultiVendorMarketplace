@@ -82,12 +82,14 @@ mvm:
     platform-name: ${PLATFORM_NAME:Marketplace Platform}
     mail:
       from: ${MAIL_FROM}
+      # ML-KEM-1024 key pair sealing marketplaces' SMTP passwords; made on first start. Keep it outside the database.
+      key-file: ${MAIL_KEM_KEY_FILE}
     push:
       # Firebase service account JSON; empty = push notifications off.
       credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
       endpoint: https://fcm.googleapis.com
     dispatch:
-      every: 3s
+      every: 1s
       initial-delay: 10s
       batch: 50
 

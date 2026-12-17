@@ -337,6 +337,9 @@ public class ProductService {
             return;
         }
         for (int i = 0; i < images.size(); i++) {
+            if (images.get(i).startsWith("/api/gw/files/")) {
+                continue;
+            }
             String host = URI.create(images.get(i)).getHost();
             if (host == null || !properties.allowedImageHosts().contains(host.toLowerCase(Locale.ROOT))) {
                 throw BusinessException.invalidField("images[" + i + "]", "ImageHost", "must be uploaded to the marketplace's media storage");

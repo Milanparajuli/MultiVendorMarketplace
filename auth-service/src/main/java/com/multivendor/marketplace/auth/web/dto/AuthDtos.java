@@ -46,7 +46,7 @@ public final class AuthDtos {
     }
 
     /** /login when two-step sign-in is on: no session yet; send the code to /login/code within expiresIn seconds. */
-    public record CodeNeededResponse(boolean twoStepRequired, String challengeToken, long expiresIn) {
+    public record CodeNeededResponse(boolean twoStepRequired, String challengeToken, long expiresIn, String method) {
         @Override
         public String toString() {
             return "CodeNeededResponse[]";

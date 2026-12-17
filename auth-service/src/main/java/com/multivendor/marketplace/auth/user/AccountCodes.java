@@ -67,7 +67,7 @@ public class AccountCodes {
         try {
             send("PASSWORD_RESET", user.get());
         } catch (BusinessException e) {
-            if (!e.getErrorCode().code().startsWith("CODE_")) {
+            if (!e.getErrorCode().code().startsWith("CODE_") && !e.getErrorCode().code().equals("MAIL_NOT_CONFIGURED")) {
                 throw e;
             }
         }
@@ -99,6 +99,29 @@ public class AccountCodes {
             throw new BusinessException(AuthErrorCode.EMAIL_ALREADY_VERIFIED);
         }
         return send("EMAIL_VERIFICATION", user);
+    }
+
+    /** The code for two-step sign-in by email. One sent in the last minute still works, so that is not an error. */
+    public void sendSignInCode(UUID userId) {
+        User user = tx.execute(s -> users.findById(userId).orElseThrow(() -> new BusinessException(AuthErrorCode.USER_NOT_FOUND)));
+        try {
+            send("SIGN_IN", user);
+        } catch (BusinessException e) {
+            if (e.getErrorCode() != AuthErrorCode.CODE_RECENTLY_SENT) {
+                throw e;
+            }
+        }
+    }
+
+    /** At sign-in: a mail problem must not stop someone who has a recovery code. */
+    public boolean trySendSignInCode(UUID userId) {
+        try {
+            sendSignInCode(userId);
+            return true;
+        } catch (BusinessException e) {
+            log.warn("Could not send a sign-in code: {}", e.getMessage());
+            return false;
+        }
     }
 
     /** Right after registration: a failure here must not fail the registration; the user can ask again. */

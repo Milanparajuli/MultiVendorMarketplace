@@ -37,6 +37,7 @@ public final class VendorDtos {
     /** Multi-line text: control characters other than line breaks and tabs are rejected. */
     static final String MULTILINE = "^[^\\p{Cntrl}]*(?:[\\r\\n\\t]+[^\\p{Cntrl}]*)*$";
     static final String CATEGORY = "^[A-Z0-9_]{2,60}$";
+    static final String LOGO_URL = "(^https://[^\\s]{4,490}$)|(^/api/gw/files/[0-9a-f-]{36}/stores/[0-9a-f-]{36}\\.(png|jpg|webp)$)";
     static final String HTTPS_URL = "^https://[^\\s]{4,490}$";
 
     private VendorDtos() {
@@ -70,7 +71,7 @@ public final class VendorDtos {
 
     public record StoreProfileRequest(
             @NotBlank @Size(max = 150) @Pattern(regexp = TEXT) String displayName,
-            @Pattern(regexp = HTTPS_URL, message = "must be an https URL") String logoUrl,
+            @Pattern(regexp = LOGO_URL, message = "must be an uploaded picture or an https URL") String logoUrl,
             @Size(max = 4000) @Pattern(regexp = MULTILINE) String description,
             @Size(max = 4000) @Pattern(regexp = MULTILINE) String returnPolicy,
             @Email @Size(max = 254) String supportEmail,

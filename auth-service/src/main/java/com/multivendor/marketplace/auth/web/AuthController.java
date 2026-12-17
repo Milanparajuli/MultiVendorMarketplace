@@ -2,6 +2,7 @@ package com.multivendor.marketplace.auth.web;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import org.springframework.web.bind.annotation.ResponseStatus;
+import com.multivendor.marketplace.auth.twofactor.TwoStepSignIn;
 import com.multivendor.marketplace.shared.kernel.api.ApiResponse;
 import com.multivendor.marketplace.auth.authentication.AuthService;
 import com.multivendor.marketplace.auth.authentication.AuthTokens;
@@ -55,9 +56,17 @@ public class AuthController {
     public ResponseEntity<? extends ApiResponse<?>> login(@Valid @RequestBody LoginRequest body, HttpServletRequest request) {
         return switch (authService.login(body.email(), body.password(), ClientInfo.from(request))) {
             case AuthTokens tokens -> tokenResponse(HttpStatus.OK, tokens, "Signed in.");
-            case SignInResult.CodeNeeded needed -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(
-                    new CodeNeededResponse(true, needed.challengeToken(), needed.expiresIn()), "Enter the code from your authenticator app."));
+            case SignInResult.CodeNeeded needed -> codeNeeded(needed);
         };
+    }
+
+    private ResponseEntity<ApiResponse<CodeNeededResponse>> codeNeeded(SignInResult.CodeNeeded needed) {
+        boolean byEmail = needed.method() == TwoStepSignIn.Method.EMAIL;
+        boolean sent = byEmail && accountCodes.trySendSignInCode(needed.userId());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(
+                new CodeNeededResponse(true, needed.challengeToken(), needed.expiresIn(), needed.method().name()),
+                !byEmail ? "Enter the code from your authenticator app."
+                        : sent ? "We emailed you a sign-in code." : "The code could not be emailed. Use a recovery code."));
     }
 
     /** The second step of sign-in: the challenge from /login and a 6-digit code from the app, or a recovery code. Public. */

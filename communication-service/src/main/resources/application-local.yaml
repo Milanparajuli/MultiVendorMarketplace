@@ -12,6 +12,7 @@ APP_URL: http://{slug}.localhost:3000
 MAIL_HOST: localhost
 MAIL_PORT: 1025
 MAIL_FROM: no-reply@marketplace.local
+MAIL_KEM_KEY_FILE: ${user.home}/.mvm/mail-kem.key
 
 management:
   endpoint:

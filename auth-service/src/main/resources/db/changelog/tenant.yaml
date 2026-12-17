@@ -10,3 +10,5 @@ databaseChangeLog:
       file: db/changelog/tenant/003-account-deletion.sql
   - include:
       file: db/changelog/tenant/004-two-step-sign-in.sql
+  - include:
+      file: db/changelog/tenant/005-email-two-step-and-avatar.sql

@@ -42,6 +42,20 @@ public class TwoStepController {
         return noStore(account.start(CurrentUser.require().id(), body.password(), body.label()), "Add this to your authenticator app.");
     }
 
+    /** Emails a code; send it to /enable to turn two-step sign-in by email on. */
+    @PostMapping("/email")
+    public ApiResponse<Void> startEmail(@Valid @RequestBody PasswordRequest body) {
+        account.startEmail(CurrentUser.require().id(), body.password());
+        return ApiResponse.ok("We emailed you a code.");
+    }
+
+    /** Email method only: a new code, to turn it off or to renew recovery codes. */
+    @PostMapping("/email-code")
+    public ApiResponse<Void> emailCode() {
+        account.emailCode(CurrentUser.require().id());
+        return ApiResponse.ok("We emailed you a code.");
+    }
+
     /** Turns it on with a code from the app. The answer holds ten recovery codes, shown only this once. */
     @PostMapping("/enable")
     public ResponseEntity<ApiResponse<RecoveryCodes>> enable(@Valid @RequestBody CodeRequest body) {
@@ -71,6 +85,13 @@ public class TwoStepController {
         @Override
         public String toString() {
             return "StartRequest[***]";
+        }
+    }
+
+    public record PasswordRequest(@NotBlank @Size(max = 128) String password) {
+        @Override
+        public String toString() {
+            return "PasswordRequest[***]";
         }
     }
 

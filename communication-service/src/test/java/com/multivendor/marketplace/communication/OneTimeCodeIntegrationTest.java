@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.multivendor.marketplace.communication.dispatch.Dispatcher;
 import com.multivendor.marketplace.communication.channel.DeliveryException;
 import com.multivendor.marketplace.communication.channel.EmailMessage;
 import com.multivendor.marketplace.communication.channel.MailGateway;
@@ -50,13 +51,22 @@ class OneTimeCodeIntegrationTest {
     JsonMapper json;
     @MockitoBean
     MailGateway mail;
+    @Autowired
+    Dispatcher dispatcher;
 
     UUID user;
 
     @BeforeEach
     void newUser() {
         user = UUID.randomUUID();
+        jdbc.sql("delete from work_items").update();
+        jdbc.sql("delete from mail_outbox").update();
         reset(mail);
+    }
+
+    @org.junit.jupiter.api.BeforeEach
+    void mailServer() {
+        CommunicationTestSupport.mailServer(jdbc);
     }
 
     @Test
@@ -99,12 +109,19 @@ class OneTimeCodeIntegrationTest {
     }
 
     @Test
-    void whenTheEmailFailsNoCodeIsLeftAndTheUserMayAskAgain() throws Exception {
+    void theRequestDoesNotWaitForTheMailServer() throws Exception {
         doThrow(new DeliveryException("down")).when(mail).send(any());
-        send("PASSWORD_RESET").andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
-        assertThat(jdbc.sql("select count(*) from one_time_codes where user_id = :u").param("u", user).query(Long.class).single()).isZero();
-        reset(mail);
         send("PASSWORD_RESET").andExpect(status().isOk());
+        verify(mail, org.mockito.Mockito.never()).send(any());
+        dispatcher.runOnce();
+        // Kept for a retry, and only in sealed form.
+        String waiting = jdbc.sql("select sealed from mail_outbox").query(String.class).single();
+        assertThat(waiting).doesNotContain("sita@shop.test");
+        reset(mail);
+        jdbc.sql("update work_items set next_attempt_at = now()").update();
+        dispatcher.runOnce();
+        lastCode();
+        assertThat(jdbc.sql("select count(*) from mail_outbox").query(Long.class).single()).isZero();
     }
 
     @Test
@@ -132,6 +149,7 @@ class OneTimeCodeIntegrationTest {
     }
 
     private String lastCode() {
+        dispatcher.runOnce();
         ArgumentCaptor<EmailMessage> sent = ArgumentCaptor.forClass(EmailMessage.class);
         verify(mail, org.mockito.Mockito.atLeastOnce()).send(sent.capture());
         EmailMessage message = sent.getValue();

@@ -1,5 +1,7 @@
 package com.multivendor.marketplace.communication.dispatch;
 
+import com.multivendor.marketplace.communication.mail.EmailTemplates;
+import com.multivendor.marketplace.communication.mail.MailSettings;
 import com.multivendor.marketplace.communication.channel.DeliveryException;
 import com.multivendor.marketplace.communication.channel.EmailLayout;
 import com.multivendor.marketplace.communication.channel.MailGateway;
@@ -37,9 +39,13 @@ class Sender {
     private final PushGateway push;
     private final Marketplaces marketplaces;
     private final Clock clock;
+    private final EmailTemplates templates;
+    private final MailSettings settings;
 
     Sender(JdbcClient jdbc, AuthUsersClient users, DevicePushClient devices, MailGateway mail, PushGateway push,
-           Marketplaces marketplaces, Clock clock) {
+           Marketplaces marketplaces, Clock clock, EmailTemplates templates, MailSettings settings) {
+        this.settings = settings;
+        this.templates = templates;
         this.jdbc = jdbc;
         this.users = users;
         this.devices = devices;
@@ -71,13 +77,14 @@ class Sender {
 
     private boolean email(Delivery d) {
         AuthUsersClient.UserContact user = contact(d.userId());
-        if (user == null || !user.active()) {
+        if (user == null || !user.active() || !settings.configured()) {
             return false;
         }
         String marketplace = marketplaces.name();
-        mail.send(EmailLayout.build(user.email(), user.fullName(), marketplace, d.title(), List.of(d.body()), null, d.kind().button(),
-                d.link() == null ? null : marketplaces.url(d.link()),
-                "You received this email because you have an account at " + marketplace + "."));
+        var wording = templates.render(d.kind().name(), Map.of("name", user.fullName() == null ? "" : user.fullName(),
+                "marketplace", marketplace, "title", d.title(), "message", d.body()));
+        mail.send(EmailLayout.build(user.email(), user.fullName(), marketplace, wording.subject(), wording.paragraphs(), null,
+                d.kind().button(), d.link() == null ? null : marketplaces.url(d.link()), wording.footer()));
         return true;
     }
 

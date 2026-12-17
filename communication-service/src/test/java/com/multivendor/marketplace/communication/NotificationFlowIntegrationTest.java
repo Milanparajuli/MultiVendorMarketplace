@@ -95,6 +95,11 @@ class NotificationFlowIntegrationTest {
                 new VendorMembersClient.Member(vendor, owner), new VendorMembersClient.Member(vendor, staff)), "ok"));
     }
 
+    @org.junit.jupiter.api.BeforeEach
+    void mailServer() {
+        CommunicationTestSupport.mailServer(jdbc);
+    }
+
     @Test
     void aPlacedOrderTellsTheCustomerAndTheStoreTeam() throws Exception {
         UUID orderId = UUID.randomUUID();

@@ -7,6 +7,7 @@ import com.multivendor.marketplace.shared.kernel.vendor.VendorAccess;
 import com.multivendor.marketplace.order.client.CatalogClient;
 import com.multivendor.marketplace.order.client.CatalogClient.VariantSnapshot;
 import com.multivendor.marketplace.order.client.InventoryClient;
+import com.multivendor.marketplace.order.client.PaymentClient;
 import com.multivendor.marketplace.order.orders.OrderDeadlines;
 import com.multivendor.marketplace.order.orders.OrderService;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,6 +78,8 @@ class OrderFlowIntegrationTest {
     @MockitoBean
     InventoryClient inventory;
     @MockitoBean
+    PaymentClient payments;
+    @MockitoBean
     VendorAccess access;
 
     final Map<UUID, VariantSnapshot> products = new ConcurrentHashMap<>();
@@ -115,6 +118,7 @@ class OrderFlowIntegrationTest {
             Collection<UUID> ids = inv.getArgument(0);
             return ApiResponse.ok(ids.stream().map(id -> new InventoryClient.Availability(id, stock.getOrDefault(id, 0))).toList(), "ok");
         });
+        given(payments.methods()).willReturn(ApiResponse.ok(List.of("ESEWA", "KHALTI", "BANK_TRANSFER", "QR"), "ok"));
         given(inventory.reserve(any())).willAnswer(inv -> {
             InventoryClient.ReserveRequest request = inv.getArgument(0);
             synchronized (reserved) {

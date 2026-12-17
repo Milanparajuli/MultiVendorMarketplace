@@ -53,8 +53,6 @@ ensure FINANCE_DB_PASSWORD "$(random 32)"
 ensure ACCOUNTING_DB_PASSWORD "$(random 32)"
 ensure MVM_ADMIN_DB_PASSWORD "$(random 32)"
 ensure PGBOUNCER_AUTH_PASSWORD "$(random 32)"
-ensure JWT_ISSUER mvm-auth
-ensure JWT_PRIVATE_KEY_PATH "$(pwd)/secrets/jwt-signing.pem"
 ensure AUTH_SERVICE_CLIENT_SECRET "$(random 48)"
 ensure VENDOR_SERVICE_CLIENT_SECRET "$(random 48)"
 ensure CATALOG_SERVICE_CLIENT_SECRET "$(random 48)"
@@ -73,13 +71,9 @@ ensure ACCOUNTING_SERVICE_CLIENT_SECRET "$(random 48)"
 ensure AUTH_DATA_KEY "$(openssl rand -base64 32)"
 ensure VENDOR_DATA_KEY "$(openssl rand -base64 32)"
 ensure PAYMENT_MASTER_KEY "$(openssl rand -base64 32)"
-ensure PAYMENT_RETURN_ORIGINS http://localhost:3000
 # scripts/start.sh passes fixed values; otherwise a random password.
 ensure BOOTSTRAP_ADMIN_EMAIL "${BOOTSTRAP_ADMIN_EMAIL:-admin@himalbazaar.local}"
 ensure BOOTSTRAP_ADMIN_PASSWORD "${BOOTSTRAP_ADMIN_PASSWORD:-Admin-$(random 16)1}"
-ensure SUPPORT_EMAIL acc@xyz.com
-ensure GATEWAY_ALLOWED_ORIGINS http://localhost:3000
-ensure API_PUBLIC_URL http://localhost:8088
 
 if ((${#added[@]})); then
   echo "Added to .env: ${added[*]}"

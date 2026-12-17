@@ -58,6 +58,14 @@ public class UserService {
         return user;
     }
 
+    @Transactional
+    public User changeAvatar(UUID userId, String url) {
+        User user = get(userId);
+        user.changeAvatar(url);
+        audit.record("PROFILE_PHOTO_CHANGED", "USER", userId, Map.of());
+        return user;
+    }
+
     /** Changes the password and signs the user out everywhere else. */
     @Transactional
     public void changePassword(UUID userId, String currentPassword, String newPassword) {

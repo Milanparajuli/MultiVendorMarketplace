@@ -43,12 +43,15 @@ mybatis:
   mapper-locations: classpath:mapper/*.xml
 
 mvm:
+  uploads:
+    dir: ${UPLOADS_DIR:../uploads}
   tenancy:
     enabled: true
     database-per-marketplace: true
     tenant-url: ${TENANT_URL}
   http:
     max-request-size: 1MB   # bulk product imports (CSV up to 900 KB)
+    max-upload-size: 2MB    # pictures (/api/v1/files)
   support:
     contact-email: ${SUPPORT_EMAIL}
   security:

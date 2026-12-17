@@ -121,7 +121,8 @@ public class AuthService {
         // cleared yet, so wrong codes keep counting towards the lockout.
         if (twoStep.isOn(user.getId())) {
             audit.recordAs(user.getId().toString(), "LOGIN_CODE_REQUESTED", "USER", user.getId(), Map.of("ip", String.valueOf(client.ipAddress())));
-            return new SignInResult.CodeNeeded(twoStep.challenge(user.getId()), TwoStepSignIn.CHALLENGE_TTL.toSeconds());
+            return new SignInResult.CodeNeeded(twoStep.challenge(user.getId()), TwoStepSignIn.CHALLENGE_TTL.toSeconds(),
+                    twoStep.status(user.getId()).method(), user.getId());
         }
         user.recordSuccessfulLogin(now);
         audit.recordAs(user.getId().toString(), "LOGIN_SUCCEEDED", "USER", user.getId(), Map.of("ip", String.valueOf(client.ipAddress())));
@@ -157,7 +158,7 @@ public class AuthService {
         user.recordSuccessfulLogin(now);
         audit.recordAs(user.getId().toString(), "LOGIN_SUCCEEDED", "USER", user.getId(),
                 Map.of("ip", String.valueOf(client.ipAddress()), "secondStep", proof.get().name()));
-        return startSession(user, client, now, proof.get() == TwoStepSignIn.Proof.APP_CODE ? "TWO_STEP" : "RECOVERY_CODE");
+        return startSession(user, client, now, proof.get() == TwoStepSignIn.Proof.RECOVERY_CODE ? "RECOVERY_CODE" : "TWO_STEP");
     }
 
     @Transactional(noRollbackFor = BusinessException.class)

@@ -20,7 +20,7 @@ public class SecurityConfig {
                 // Discovery: recommendations, questions, sponsored slots; recording views and sponsored clicks.
                 .requestMatchers(HttpMethod.GET, "/api/v1/products/*/similar", "/api/v1/products/*/bought-together",
                         "/api/v1/products/*/questions", "/api/v1/catalog/recommendations/*", "/api/v1/catalog/cards",
-                        "/api/v1/catalog/sponsored").permitAll()
+                        "/api/v1/catalog/sponsored", "/api/v1/files/*/*/*").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/products/*/views", "/api/v1/catalog/sponsored/*/click").permitAll());
     }
 }

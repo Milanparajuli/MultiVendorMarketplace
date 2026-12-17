@@ -51,6 +51,7 @@ public class CommunicationCleanup implements TenantJob {
     public JobResult run(JobRun run) {
         Instant now = clock.instant();
         int total = purge("one_time_codes", now.minus(KEEP_CODES), run);
+        total += purge("mail_outbox", now.minus(KEEP_CODES), run);
         total += purge("notification_requests", now.minus(KEEP_NOTIFICATIONS), run);
         return JobResult.done(total, total >= run.maxItems());
     }
@@ -59,7 +60,7 @@ public class CommunicationCleanup implements TenantJob {
         int total = 0;
         int n;
         do {
-            // table is one of two constants above, never input.
+            // table is one of the constants above, never input.
             n = jdbc.sql("delete from " + table + " where ctid in (select ctid from " + table + " where created_at < :t limit :n)")
                     .param("t", Timestamp.from(before)).param("n", BATCH).update();
             total += n;

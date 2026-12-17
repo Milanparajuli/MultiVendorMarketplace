@@ -28,7 +28,8 @@ public enum AuthErrorCode implements ErrorCode {
     TWO_STEP_ALREADY_ON(HttpStatus.CONFLICT, "Two-step sign-in is already on."),
     TWO_STEP_NOT_ON(HttpStatus.CONFLICT, "Two-step sign-in is not on."),
     TWO_STEP_NOT_SET_UP(HttpStatus.CONFLICT, "Start setting up two-step sign-in first."),
-    TWO_STEP_CODE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "That code is not right. Enter the current code from your authenticator app, or a recovery code."),
+    TWO_STEP_CODE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "That code is not right. Enter the current code from your authenticator app or email, or a recovery code."),
+    TWO_STEP_EMAIL_UNAVAILABLE(HttpStatus.CONFLICT, "Email codes are not available for this account. Use an authenticator app."),
     TWO_STEP_SIGN_IN_EXPIRED(HttpStatus.UNAUTHORIZED, "This sign-in has expired. Enter your email and password again.");
 
     private final HttpStatus httpStatus;

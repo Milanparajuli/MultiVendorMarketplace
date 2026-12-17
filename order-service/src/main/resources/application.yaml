@@ -66,6 +66,7 @@ mvm:
     # The order rules (guide 2.2) are each marketplace's settings in tenant-service (Setting.ORDER_*).
     catalog-url: ${CATALOG_URL}
     inventory-url: ${INVENTORY_URL}
+    payment-url: ${PAYMENT_URL}
   outbox:
     source: order-service
     subscribers:

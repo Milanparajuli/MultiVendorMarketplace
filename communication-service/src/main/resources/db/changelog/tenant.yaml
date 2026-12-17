@@ -8,3 +8,9 @@ databaseChangeLog:
       file: db/changelog/tenant/002-staff-notifications-and-campaigns.sql
   - include:
       file: db/changelog/tenant/003-work-queue-per-marketplace.sql
+  - include:
+      file: db/changelog/tenant/004-mail-settings-and-templates.sql
+  - include:
+      file: db/changelog/tenant/005-mail-outbox.sql
+  - include:
+      file: db/changelog/tenant/006-mail-last-result.sql

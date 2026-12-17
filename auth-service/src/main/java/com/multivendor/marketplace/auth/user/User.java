@@ -59,6 +59,14 @@ public class User extends BaseEntity {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /** A path under the marketplace's media endpoint, or null. */
+    @Column(name = "avatar_url", length = 300)
+    private String avatarUrl;
+
+    public void changeAvatar(String url) {
+        this.avatarUrl = url;
+    }
+
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
 
@@ -153,6 +161,7 @@ public class User extends BaseEntity {
         this.status = UserStatus.DELETED;
         this.deletedAt = now;
         this.emailVerifiedAt = null;
+        this.avatarUrl = null;
     }
 
     public boolean isDeleted() {

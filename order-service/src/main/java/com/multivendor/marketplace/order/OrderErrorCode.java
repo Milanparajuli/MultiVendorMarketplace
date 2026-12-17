@@ -12,6 +12,7 @@ public enum OrderErrorCode implements ErrorCode {
     CART_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "This item is not in your cart."),
     PRODUCT_UNAVAILABLE(HttpStatus.UNPROCESSABLE_CONTENT, "Some items are no longer available. Please remove them from your cart."),
     INSUFFICIENT_STOCK(HttpStatus.CONFLICT, "Some items do not have enough stock. Please reduce the quantity."),
+    PAYMENT_METHOD_UNAVAILABLE(HttpStatus.UNPROCESSABLE_CONTENT, "This payment method is not available right now. Please choose another."),
     TOO_MANY_VENDORS(HttpStatus.UNPROCESSABLE_CONTENT, "One order can include items from up to 20 stores."),
     PRICE_CHANGED(HttpStatus.CONFLICT, "Prices or your total have changed. Please review your order before placing it."),
     COUPON_NOT_FOUND(HttpStatus.NOT_FOUND, "This coupon code does not exist."),

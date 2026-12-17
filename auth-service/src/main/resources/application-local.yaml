@@ -3,6 +3,7 @@
 # variable with the same name still wins. Secrets are never defaulted: export them from .env.
 AUTH_DB_URL: jdbc:postgresql://localhost:5433/mvm_platform
 JWT_ISSUER: mvm-auth
+JWT_PRIVATE_KEY_PATH: ../secrets/jwt-signing.pem
 SUPPORT_EMAIL: acc@xyz.com
 AUTH_URL: http://localhost:8081
 TENANT_URL: http://localhost:8089

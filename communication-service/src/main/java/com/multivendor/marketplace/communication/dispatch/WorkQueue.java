@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class WorkQueue {
 
-    public enum Task { EXPAND, SEND }
+    public enum Task { EXPAND, SEND, MAIL }
 
     /** After a failure: 30 s, 2 min, 10 min, 1 h, 6 h; then the work is given up. */
     static final List<Duration> BACKOFF = List.of(Duration.ofSeconds(30), Duration.ofMinutes(2), Duration.ofMinutes(10),

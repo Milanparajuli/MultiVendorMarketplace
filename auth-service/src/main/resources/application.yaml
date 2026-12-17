@@ -90,7 +90,7 @@ mvm:
         scopes: [ internal, auth.sessions.revoke, tenant.read, tenant.provisioning ]
       order-service:
         secret: ${ORDER_SERVICE_CLIENT_SECRET}
-        scopes: [ internal, vendor.read, catalog.read, inventory.reserve, inventory.read, events.deliver, tenant.read, tenant.provisioning ]
+        scopes: [ internal, vendor.read, catalog.read, inventory.reserve, inventory.read, payment.read, events.deliver, tenant.read, tenant.provisioning ]
       # eSewa and Khalti: reads what an order owes and tells order-service what was paid.
       payment-service:
         secret: ${PAYMENT_SERVICE_CLIENT_SECRET}

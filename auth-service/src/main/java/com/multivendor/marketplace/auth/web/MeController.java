@@ -37,6 +37,13 @@ public class MeController {
         return ApiResponse.ok(UserResponse.from(user), "Profile updated.");
     }
 
+    /** Sets or removes the profile photo (upload it first, see /api/v1/files). */
+    @org.springframework.web.bind.annotation.PutMapping("/avatar")
+    public ApiResponse<UserResponse> avatar(@Valid @RequestBody com.multivendor.marketplace.auth.web.dto.UserDtos.AvatarRequest body) {
+        var user = userService.changeAvatar(CurrentUser.require().id(), body.url());
+        return ApiResponse.ok(UserResponse.from(user), "Photo updated.");
+    }
+
     /**
      * Close this account for good (customers only). Needs the password. Refused while an order, return or refund is
      * under way, or while the account works for a store or the marketplace. Orders and invoices are kept without the

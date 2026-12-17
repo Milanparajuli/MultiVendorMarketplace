@@ -2,23 +2,19 @@ package com.multivendor.marketplace.communication.code;
 
 import com.multivendor.marketplace.communication.channel.EmailLayout;
 import com.multivendor.marketplace.communication.channel.EmailMessage;
-import java.util.List;
+import com.multivendor.marketplace.communication.mail.EmailTemplates;
+import java.util.Map;
 
-/** The wording of code emails. */
+/** Code emails; their wording is the marketplace's template for the purpose. */
 final class CodeEmails {
 
     private CodeEmails() {
     }
 
-    static EmailMessage of(CodePurpose purpose, String email, String name, String marketplace, String code, long minutes) {
-        return switch (purpose) {
-            case EMAIL_VERIFICATION -> EmailLayout.build(email, name, marketplace, "Your verification code for " + marketplace,
-                    List.of("Use this code to confirm your email address:"), code, null, null,
-                    "The code expires in " + minutes + " minutes. If you did not create an account, you can ignore this email.");
-            case PASSWORD_RESET -> EmailLayout.build(email, name, marketplace, "Reset your " + marketplace + " password",
-                    List.of("Use this code to reset your password:"), code, null, null,
-                    "The code expires in " + minutes + " minutes. If you did not ask to reset your password, ignore this email: "
-                            + "your password stays the same.");
-        };
+    static EmailMessage of(EmailTemplates templates, CodePurpose purpose, String email, String name, String marketplace,
+                           String code, long minutes) {
+        var wording = templates.render(purpose.name(), Map.of("name", name == null ? "" : name, "marketplace", marketplace,
+                "minutes", Long.toString(minutes)));
+        return EmailLayout.build(email, name, marketplace, wording.subject(), wording.paragraphs(), code, null, null, wording.footer());
     }
 }

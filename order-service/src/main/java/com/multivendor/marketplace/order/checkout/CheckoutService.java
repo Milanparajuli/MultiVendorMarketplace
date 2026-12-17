@@ -8,6 +8,7 @@ import com.multivendor.marketplace.order.address.Address;
 import com.multivendor.marketplace.order.address.AddressService;
 import com.multivendor.marketplace.order.cart.CartService;
 import com.multivendor.marketplace.order.client.InventoryClient;
+import com.multivendor.marketplace.order.client.PaymentClient;
 import com.multivendor.marketplace.order.config.OrderProperties;
 import com.multivendor.marketplace.order.coupon.CouponService;
 import com.multivendor.marketplace.order.event.OrderEvents;
@@ -49,6 +50,7 @@ public class CheckoutService {
     private final AddressService addresses;
     private final Pricing pricing;
     private final InventoryClient inventory;
+    private final PaymentClient payments;
     private final CustomerOrderRepository orders;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
     private final com.multivendor.marketplace.shared.kernel.vendor.VendorAccess vendorAccess;
@@ -63,7 +65,7 @@ public class CheckoutService {
     private final com.multivendor.marketplace.shared.kernel.tenant.TenantEntitlements entitlements;
     private final com.multivendor.marketplace.shared.persistence.tenant.QuotaCounter quotas;
 
-    public CheckoutService(CartService cart, AddressService addresses, Pricing pricing, InventoryClient inventory,
+    public CheckoutService(CartService cart, AddressService addresses, Pricing pricing, InventoryClient inventory, PaymentClient payments,
                            CustomerOrderRepository orders, org.springframework.jdbc.core.simple.JdbcClient jdbc,
                            com.multivendor.marketplace.shared.kernel.vendor.VendorAccess vendorAccess,
                            com.multivendor.marketplace.order.orders.OrderNumbers orderNumbers, CouponService coupons, OrderWorkflow workflow, OrderEvents events,
@@ -75,6 +77,7 @@ public class CheckoutService {
         this.addresses = addresses;
         this.pricing = pricing;
         this.inventory = inventory;
+        this.payments = payments;
         this.orders = orders;
         this.jdbc = jdbc;
         this.vendorAccess = vendorAccess;
@@ -106,6 +109,10 @@ public class CheckoutService {
         }
         // The marketplace's plan decides which payment methods it offers.
         entitlements.require(method.feature());
+        // Prepaid methods must also be set up, or the customer would have an order with no way to pay it.
+        if (method.prepaid() && !InternalResponses.data(payments.methods()).contains(method.name())) {
+            throw new BusinessException(OrderErrorCode.PAYMENT_METHOD_UNAVAILABLE);
+        }
         Address address = addresses.own(addressId, customerId);
         List<CartService.CartLine> lines = cart.lines(customerId);
         if (lines.isEmpty()) {

@@ -13,6 +13,10 @@ public enum CommunicationErrorCode implements ErrorCode {
     CODE_SEND_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "Too many codes were requested. Please try again in an hour."),
     CODE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "The code is wrong or has expired."),
     CODE_ATTEMPTS_EXCEEDED(HttpStatus.UNPROCESSABLE_CONTENT, "Too many wrong codes. Please request a new code."),
+    MAIL_SERVER_NOT_ALLOWED(HttpStatus.UNPROCESSABLE_CONTENT, "Use a public mail server on port 25, 465, 587 or 2525."),
+    MAIL_PASSWORD_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "Enter the password for this mail server and username."),
+    MAIL_NOT_CONFIGURED(HttpStatus.UNPROCESSABLE_CONTENT, "Email is not set up for this marketplace yet. An administrator has to add the mail server."),
+    EMAIL_TEMPLATE_NOT_FOUND(HttpStatus.NOT_FOUND, "Email template not found."),
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Notification not found."),
     CAMPAIGN_NOT_FOUND(HttpStatus.NOT_FOUND, "Campaign not found."),
     CAMPAIGN_DATES_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "A campaign must end after it starts, and run at most 90 days.");

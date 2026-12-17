@@ -123,6 +123,9 @@ services:
     build:
       context: ..
       dockerfile: catalog-service/Dockerfile
+    # Uploaded pictures (profile photos, store logos, product images) live in uploads/ in the project.
+    volumes:
+      - ../uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -134,6 +137,7 @@ services:
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD}
       CATALOG_SERVICE_CLIENT_SECRET: ${CATALOG_SERVICE_CLIENT_SECRET}
       CATALOG_ALLOWED_IMAGE_HOSTS: ${CATALOG_ALLOWED_IMAGE_HOSTS:-}
+      UPLOADS_DIR: /app/uploads
 
   inventory-service:
     <<: *service
@@ -314,6 +318,8 @@ services:
     build:
       context: ..
       dockerfile: communication-service/Dockerfile
+    volumes:
+      - mvm-mail-keys:/var/lib/mvm/keys
     depends_on:
       postgres:
         condition: service_healthy
@@ -337,6 +343,8 @@ services:
       MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
       MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
       MAIL_FROM: ${MAIL_FROM:-no-reply@marketplace.local}
+      # ML-KEM-1024 key pair sealing marketplaces' SMTP passwords; made on first start, kept in its own volume.
+      MAIL_KEM_KEY_FILE: /var/lib/mvm/keys/mail-kem.key
       # Path inside the container to a Firebase service-account JSON; empty turns push off.
       FIREBASE_CREDENTIALS_FILE: ${FIREBASE_CREDENTIALS_FILE:-}
 
@@ -428,3 +436,4 @@ volumes:
   mvm-pgdata:
   mvm-pgadmin:
   mvm-tenant-keys:
+  mvm-mail-keys:
