@@ -11,6 +11,7 @@
         where s.vendor_id = #{vendorId}
         <if test="pattern != null">and lower(s.sku) like lower(#{pattern}) escape '\'</if>
         <if test="lowStockOnly">and s.physical - s.reserved &lt;= s.low_stock_threshold</if>
+        <if test="damagedOnly">and s.damaged &gt; 0</if>
     </sql>
 
     <select id="searchItems" resultType="com.multivendor.marketplace.inventory.query.InventoryRows$StockItemRow">

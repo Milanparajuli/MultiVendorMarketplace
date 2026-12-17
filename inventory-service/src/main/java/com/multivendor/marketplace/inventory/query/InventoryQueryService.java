@@ -22,9 +22,9 @@ public class InventoryQueryService {
     private final InventoryQueryMapper mapper;
 
     @Transactional(readOnly = true)
-    public PageResponse<InventoryRows.StockItemRow> items(UUID vendorId, String pattern, boolean lowStockOnly, QueryPage page) {
-        return page.toResponse(mapper.searchItems(vendorId, pattern, lowStockOnly, page),
-                mapper.countItems(vendorId, pattern, lowStockOnly), row -> row);
+    public PageResponse<InventoryRows.StockItemRow> items(UUID vendorId, String pattern, boolean lowStockOnly, boolean damagedOnly, QueryPage page) {
+        return page.toResponse(mapper.searchItems(vendorId, pattern, lowStockOnly, damagedOnly, page),
+                mapper.countItems(vendorId, pattern, lowStockOnly, damagedOnly), row -> row);
     }
 
     @Transactional(readOnly = true)

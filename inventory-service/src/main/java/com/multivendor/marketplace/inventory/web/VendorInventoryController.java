@@ -47,17 +47,18 @@ public class VendorInventoryController {
     private final VendorAccess access;
     private final com.multivendor.marketplace.inventory.warehouse.WarehouseService warehouses;
 
-    /** The vendor's stock: physical, reserved, available and damaged per variant. Filter by SKU or low stock. Paged. Needs MANAGE_INVENTORY. */
+    /** The vendor's stock: physical, reserved, available and damaged per variant. Filter by SKU, low stock or damaged goods. Paged. Needs MANAGE_INVENTORY. */
     @GetMapping
     public ApiResponse<PageResponse<StockItemRow>> list(@PathVariable UUID vendorId,
                                                         @RequestParam(required = false) @Size(max = 64) String q,
                                                         @RequestParam(defaultValue = "false") boolean lowStock,
+                                                        @RequestParam(defaultValue = "false") boolean damaged,
                                                         @RequestParam(defaultValue = "0") int page,
                                                         @RequestParam(defaultValue = "20") int size,
                                                         @RequestParam(required = false) String sort) {
         access.require(vendorId, StockService.VIEW);
         var pageable = Pages.request(page, size, sort, SORTABLE, Sort.by(Sort.Direction.ASC, "sku"));
-        return ApiResponse.ok(queries.items(vendorId, SqlLike.contains(q), lowStock, QueryPage.of(pageable)), "Stock loaded.");
+        return ApiResponse.ok(queries.items(vendorId, SqlLike.contains(q), lowStock, damaged, QueryPage.of(pageable)), "Stock loaded.");
     }
 
     /** Stock numbers for one variant. Needs MANAGE_INVENTORY. */

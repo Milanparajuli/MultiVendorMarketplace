@@ -14,9 +14,9 @@ import java.util.UUID;
 public interface InventoryQueryMapper {
 
     List<InventoryRows.StockItemRow> searchItems(@Param("vendorId") UUID vendorId, @Param("pattern") String pattern,
-                                                 @Param("lowStockOnly") boolean lowStockOnly, @Param("page") QueryPage page);
+                                                 @Param("lowStockOnly") boolean lowStockOnly, @Param("damagedOnly") boolean damagedOnly, @Param("page") QueryPage page);
 
-    long countItems(@Param("vendorId") UUID vendorId, @Param("pattern") String pattern, @Param("lowStockOnly") boolean lowStockOnly);
+    long countItems(@Param("vendorId") UUID vendorId, @Param("pattern") String pattern, @Param("lowStockOnly") boolean lowStockOnly, @Param("damagedOnly") boolean damagedOnly);
 
     InventoryRows.StockItemRow findItem(@Param("vendorId") UUID vendorId, @Param("variantId") UUID variantId);
 

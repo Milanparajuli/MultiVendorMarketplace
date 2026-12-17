@@ -10,6 +10,10 @@ public enum MovementType {
     COUNT,
     /** Units found damaged on the shelf; moved out of sellable stock. */
     DAMAGE,
+    /** Damaged units thrown away or sent back to the supplier: off the damaged list for good. */
+    DAMAGE_DISPOSED,
+    /** Damaged units repaired or found fine: sellable again. */
+    DAMAGE_REPAIRED,
     /** Units held for an order. */
     RESERVE,
     /** A hold was released: order cancelled before dispatch. */
@@ -30,6 +34,6 @@ public enum MovementType {
     TRANSFER_IN;
 
     public boolean requiresReason() {
-        return this == ADJUSTMENT || this == COUNT || this == DAMAGE;
+        return this == ADJUSTMENT || this == COUNT || this == DAMAGE || this == DAMAGE_DISPOSED || this == DAMAGE_REPAIRED;
     }
 }

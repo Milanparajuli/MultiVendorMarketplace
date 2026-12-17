@@ -397,6 +397,13 @@ class InventoryFlowIntegrationTest {
                 .andExpect(jsonPath("$.code").value("BELOW_RESERVED"));
         move(scarf, "DAMAGE", 1, "Water damage").andExpect(jsonPath("$.data.physical").value(3))
                 .andExpect(jsonPath("$.data.damaged").value(2)).andExpect(jsonPath("$.data.available").value(0));
+        // Damaged goods are cleared separately: repaired ones can be sold again, discarded ones are gone.
+        move(scarf, "DAMAGE_REPAIRED", 3, "Dried").andExpect(status().isBadRequest());
+        move(scarf, "DAMAGE_REPAIRED", 1, "Dried").andExpect(jsonPath("$.data.physical").value(4)).andExpect(jsonPath("$.data.damaged").value(1));
+        move(scarf, "DAMAGE", 1, "Torn").andExpect(jsonPath("$.data.damaged").value(2));
+        call(get(items() + "?damaged=true"), ownerToken, null).andExpect(jsonPath("$.data.content[0].damaged").value(2));
+        move(scarf, "DAMAGE_DISPOSED", 2, "Binned").andExpect(jsonPath("$.data.physical").value(3)).andExpect(jsonPath("$.data.damaged").value(0));
+        call(get(items() + "?damaged=true"), ownerToken, null).andExpect(jsonPath("$.data.content", org.hamcrest.Matchers.hasSize(0)));
 
         // Low-stock list.
         call(get(items() + "?lowStock=true"), ownerToken, null).andExpect(jsonPath("$.data.content[0].sku").value("EW-SCARF-2"));

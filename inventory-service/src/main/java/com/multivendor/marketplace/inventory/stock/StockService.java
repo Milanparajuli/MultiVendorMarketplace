@@ -70,13 +70,25 @@ public class StockService {
                     yield ledger.record(before, quantity - counted, 0, 0, type, cleanReason, null, by, warehouseId);
                 }
                 case DAMAGE -> ledger.record(before, -positive(quantity), 0, positive(quantity), type, cleanReason, null, by, warehouseId);
+                case DAMAGE_DISPOSED -> ledger.record(before, 0, 0, -damagedUnits(before, quantity), type, cleanReason, null, by, warehouseId);
+                case DAMAGE_REPAIRED -> {
+                    int units = damagedUnits(before, quantity);
+                    yield ledger.record(before, units, 0, -units, type, cleanReason, null, by, warehouseId);
+                }
                 default -> throw BusinessException.invalidField("type", "VendorMovement",
-                        "must be one of RESTOCK, ADJUSTMENT, COUNT, DAMAGE");
+                        "must be one of RESTOCK, ADJUSTMENT, COUNT, DAMAGE, DAMAGE_DISPOSED, DAMAGE_REPAIRED");
             };
             audit.record("STOCK_" + type.name(), "STOCK_ITEM", variantId, Map.of("quantity", quantity,
                     "physicalAfter", after.physical(), "reason", cleanReason == null ? "" : cleanReason));
             return after;
         });
+    }
+
+    private static int damagedUnits(StockLevels item, int quantity) {
+        if (quantity > item.damaged()) {
+            throw BusinessException.invalidField("quantity", "Max", "only " + item.damaged() + " units are damaged");
+        }
+        return positive(quantity);
     }
 
     /** Moves units between two of the store's open warehouses; what can be sold does not change. */

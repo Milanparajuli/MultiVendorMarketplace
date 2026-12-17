@@ -79,6 +79,9 @@ public class WarehouseStock {
             change(warehouseId, variantId, physicalDelta, damagedDelta);
             return warehouseId;
         }
+        if (damagedDelta < 0) {
+            return clearDamaged(variantId, -damagedDelta, physicalDelta > 0);
+        }
         UUID main = defaultWarehouse(vendorId);
         if (physicalDelta >= 0) {
             change(main, variantId, physicalDelta, damagedDelta);
@@ -108,6 +111,30 @@ public class WarehouseStock {
             throw new IllegalStateException("Warehouses of " + variantId + " hold fewer units than its total");
         }
         return warehousesUsed == 1 ? first : null;
+    }
+
+    /** Takes damaged units from the warehouses that hold them; repaired ones go back on the same shelf. */
+    private UUID clearDamaged(UUID variantId, int units, boolean repaired) {
+        List<Holding> holdings = jdbc.sql("""
+                        select warehouse_id, damaged from warehouse_stock where variant_id = :v and damaged > 0
+                        order by damaged desc, warehouse_id
+                        """)
+                .param("v", variantId).query((rs, n) -> new Holding(rs.getObject(1, UUID.class), rs.getInt(2))).list();
+        int left = units;
+        int used = 0;
+        for (Holding h : holdings) {
+            if (left == 0) {
+                break;
+            }
+            int take = Math.min(left, h.physical());
+            change(h.warehouseId(), variantId, repaired ? take : 0, -take);
+            used++;
+            left -= take;
+        }
+        if (left > 0) {
+            throw new IllegalStateException("Warehouses of " + variantId + " hold fewer damaged units than its total");
+        }
+        return used == 1 ? holdings.getFirst().warehouseId() : null;
     }
 
     /** Moves units between two of the store's warehouses. */
