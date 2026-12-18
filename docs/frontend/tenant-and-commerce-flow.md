@@ -29,7 +29,7 @@ must say which marketplace it is for:
 | Who | How the gateway knows the marketplace |
 |---|---|
 | Super-admin console | Header `X-Tenant: platform` |
-| A marketplace's storefront or admin | Header `X-Tenant: <slug>`, e.g. `X-Tenant: himalbazaar` (the Next.js server knows its marketplace) |
+| A marketplace's storefront or admin | Header `X-Tenant: <marketplace id>`. The Next.js server takes the slug from the address and asks `GET /api/v1/tenant/by-slug/{slug}` for the id |
 | A marketplace on its own domain | Nothing extra: the gateway recognises a **verified** custom domain from the `Host` |
 
 The gateway turns this into the internal `X-Tenant-Id`. Anything the client sends as `X-Tenant-Id` is
@@ -262,7 +262,7 @@ The storefront, the marketplace admin and the vendor dashboard all start with:
 
 ```http
 GET /api/v1/tenant
-X-Tenant: himalbazaar
+X-Tenant: <marketplace id>
 ```
 
 ```json
@@ -280,12 +280,12 @@ X-Tenant: himalbazaar
   - 409 `TENANT_NOT_READY`: "being set up", retry shortly;
   - 403 `TENANT_SUSPENDED`: a "temporarily unavailable" page;
   - 403 `TENANT_READ_ONLY`: browsing works, hide or disable buttons that change anything;
-  - 404 `TENANT_NOT_FOUND`: unknown slug or domain.
+  - 404 `TENANT_NOT_FOUND`: unknown id, slug or domain.
 - This endpoint needs no sign-in. Cache it for a minute or so.
 
 ---
 
-## 4. Marketplace administrator (`X-Tenant: <slug>`, role `ADMIN`)
+## 4. Marketplace administrator (`X-Tenant: <marketplace id>`, role `ADMIN`)
 
 The first admin signs in with the email and password from section 2.4, at their own marketplace.
 
@@ -567,7 +567,7 @@ sequenceDiagram
     GW-->>SA: PROVISIONING → ACTIVE (poll GET /platform/tenants/{id})
     SA->>GW: PUT features / limits / settings overrides (optional)
 
-    AD->>GW: login (X-Tenant: slug)
+    AD->>GW: login (X-Tenant: id)
     AD->>GW: payment providers + bank/QR instructions, categories, coupons, staff
 
     V->>GW: register, POST /vendors (application)

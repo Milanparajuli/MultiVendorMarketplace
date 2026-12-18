@@ -74,7 +74,8 @@ curl -s localhost:8088/api/v1/platform/plans -H 'X-Tenant: platform' -H "Authori
 # then POST /api/v1/platform/tenants with slug, planCode, profile and admin (see docs/frontend/api-reference.md)
 ```
 
-Every marketplace request carries `X-Tenant: <slug>` (the frontend adds it from the address). Once you have signed
+Every marketplace request carries `X-Tenant: <marketplace id>` (the frontend looks the id up from the slug in the
+address: `GET /api/v1/tenant/by-slug/<slug>`). Once you have signed
 in, remove `BOOTSTRAP_ADMIN_*` from `.env`.
 
 ## 3. Day-to-day commands

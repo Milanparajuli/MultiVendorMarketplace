@@ -102,9 +102,9 @@ public final class ApiDocsConfiguration {
     /** The marketplace header the gateway reads; documented on every public operation. */
     private static io.swagger.v3.oas.models.parameters.Parameter tenantHeader() {
         return new io.swagger.v3.oas.models.parameters.HeaderParameter().name("X-Tenant").required(false)
-                .description("The marketplace's slug (e.g. `himalbazaar`), or `platform` for the super-admin console. Not needed on a "
+                .description("The marketplace's id (from `GET /api/v1/tenant/by-slug/{slug}`), or `platform` for the super-admin console. Not needed on a "
                         + "marketplace's own verified domain. The gateway turns it into `X-Tenant-Id`; a client-sent `X-Tenant-Id` is ignored.")
-                .schema(new Schema<String>().type("string").pattern("^[a-z0-9-]{1,40}$")).example("himalbazaar");
+                .schema(new Schema<String>().type("string")).example("0193a000-0000-7000-8000-000000000001");
     }
 
     private static void document(Operation operation, String path, PathItem.HttpMethod method, boolean secured,
@@ -228,7 +228,7 @@ public final class ApiDocsConfiguration {
                 ## Marketplaces (tenants)
 
                 Every marketplace has its own users, stores, products and orders; nothing is shared between them. Send the
-                marketplace's slug in `X-Tenant` (or call from its own domain). Tokens are issued for one marketplace and are
+                marketplace's id in `X-Tenant` (or call from its own domain). Tokens are issued for one marketplace and are
                 refused in any other (403 `TENANT_MISMATCH`). The super-admin uses `X-Tenant: platform`.
 
                 What a marketplace may use depends on its plan: an endpoint that names a **Plan feature** answers 403

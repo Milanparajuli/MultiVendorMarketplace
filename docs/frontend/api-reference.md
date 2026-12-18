@@ -7,7 +7,7 @@ Read first: [the integration basics in the server README](../../README.md#fronte
 (headers, tokens, responses, errors) and [the flow guide](tenant-and-commerce-flow.md) (which call comes
 when). This file is the exact contract of each call. Swagger shows the same live at http://localhost:8088/docs.
 
-**Every request** goes to the gateway and carries `X-Tenant: <marketplace slug>` (or `platform` for the
+**Every request** goes to the gateway and carries `X-Tenant: <marketplace id>` (or `platform` for the
 super-admin), unless the frontend runs on the marketplace's own verified domain. **Signed in** means
 `Authorization: Bearer <accessToken>`. Every response is the envelope
 `{ status, code, message, data, errors, timestamp, traceId }`; the *Response* part below describes `data`.

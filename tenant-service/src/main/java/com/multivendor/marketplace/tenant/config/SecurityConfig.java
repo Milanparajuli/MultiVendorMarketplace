@@ -17,6 +17,6 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ApiSecurity apiSecurity) throws Exception {
         return apiSecurity.build(http, registry -> registry
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/tenant").permitAll());
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/tenant", "/api/v1/tenant/by-slug/*").permitAll());
     }
 }

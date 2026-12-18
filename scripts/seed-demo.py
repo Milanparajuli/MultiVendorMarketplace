@@ -214,24 +214,25 @@ def main():
         time.sleep(1)
     else:
         sys.exit("The marketplace did not become ACTIVE in 90 s; check tenant-service.")
+    tid = tenant["id"]  # X-Tenant takes the id; the slug is only for web addresses
     print(f"marketplace {slug} on plan {plan}")
-    admin = call("POST", "/api/v1/auth/login", slug, body={"email": f"admin@{slug}.test", "password": pw})["data"]["accessToken"]
+    admin = call("POST", "/api/v1/auth/login", tid, body={"email": f"admin@{slug}.test", "password": pw})["data"]["accessToken"]
 
     # Categories, two levels.
     cat = {}
     for root, (rate, window, children) in CATEGORIES.items():
-        rid = call("POST", "/api/v1/admin/catalog/categories", slug, admin,
+        rid = call("POST", "/api/v1/admin/catalog/categories", tid, admin,
                    {"name": root, "commissionRateBps": rate, "returnWindowDays": window})["data"]["id"]
         cat[root] = rid
         for child in children:
-            cat[child] = call("POST", "/api/v1/admin/catalog/categories", slug, admin,
+            cat[child] = call("POST", "/api/v1/admin/catalog/categories", tid, admin,
                               {"parentId": rid, "name": child, "commissionRateBps": rate, "returnWindowDays": window})["data"]["id"]
     print(f"{len(cat)} categories")
 
     brand = {}
     for name, featured in BRANDS:
         key = name.lower().replace(" ", "-")
-        brand[name] = call("POST", "/api/v1/admin/catalog/brands", slug, admin,
+        brand[name] = call("POST", "/api/v1/admin/catalog/brands", tid, admin,
                            {"name": name, "featured": featured, "logoUrl": f"https://picsum.photos/seed/brand-{key}/240/240"})["data"]["id"]
     print(f"{len(brand)} brands")
 
@@ -239,17 +240,17 @@ def main():
     for n, (store, code, items) in enumerate(STORES, start=1):
         email = f"store{n}@{slug}.test"
         phone = f"+97798020000{n:02d}"
-        reg = call("POST", "/api/v1/auth/register", slug, body={"email": email, "phone": phone, "fullName": f"{store} Owner", "password": pw})["data"]
+        reg = call("POST", "/api/v1/auth/register", tid, body={"email": email, "phone": phone, "fullName": f"{store} Owner", "password": pw})["data"]
         owner = reg["accessToken"]
-        vendor = call("POST", "/api/v1/vendors", slug, owner, {"application": {
+        vendor = call("POST", "/api/v1/vendors", tid, owner, {"application": {
             "businessName": store, "ownerName": f"{store} Owner", "contactEmail": email, "contactPhone": phone,
             "businessAddress": "New Road, Kathmandu", "pickupAddress": "New Road, Kathmandu", "registrationNumber": f"REG-{n:04d}",
             "taxNumber": f"60{n:07d}", "categories": [code]}, "agreementVersion": "2026-11", "acceptAgreement": True})["data"]["id"]
-        acct = call("POST", f"/api/v1/vendors/{vendor}/payout-accounts", slug, owner, {"method": "BANK_TRANSFER", "accountName": store,
+        acct = call("POST", f"/api/v1/vendors/{vendor}/payout-accounts", tid, owner, {"method": "BANK_TRANSFER", "accountName": store,
                                                                                        "accountNumber": f"01000{n:05d}", "bankName": "Demo Bank"})["data"]["id"]
-        call("POST", f"/api/v1/admin/vendors/{vendor}/payout-accounts/{acct}/verify", slug, admin)
-        call("POST", f"/api/v1/admin/vendors/{vendor}/review", slug, admin, {"decision": "APPROVE", "reason": "Demo store"})
-        owner = call("POST", "/api/v1/auth/refresh", slug, body={"refreshToken": reg["refreshToken"]})["data"]["accessToken"]
+        call("POST", f"/api/v1/admin/vendors/{vendor}/payout-accounts/{acct}/verify", tid, admin)
+        call("POST", f"/api/v1/admin/vendors/{vendor}/review", tid, admin, {"decision": "APPROVE", "reason": "Demo store"})
+        owner = call("POST", "/api/v1/auth/refresh", tid, body={"refreshToken": reg["refreshToken"]})["data"]["accessToken"]
 
         skus = 0
         for title, category, brand_name, description, specs, sale in items:
@@ -262,62 +263,62 @@ def main():
             else:
                 body = {"content": content, "variants": [{"sku": s, "name": v, "price": p} for s, v, p in sale]}
                 skus += len(sale)
-            pid = call("POST", f"/api/v1/catalog/vendors/{vendor}/products", slug, owner, body)["data"]["id"]
-            call("POST", f"/api/v1/catalog/vendors/{vendor}/products/{pid}/submit", slug, owner)
-            call("POST", f"/api/v1/admin/catalog/products/{pid}/approve", slug, admin)
+            pid = call("POST", f"/api/v1/catalog/vendors/{vendor}/products", tid, owner, body)["data"]["id"]
+            call("POST", f"/api/v1/catalog/vendors/{vendor}/products/{pid}/submit", tid, owner)
+            call("POST", f"/api/v1/admin/catalog/products/{pid}/approve", tid, admin)
             products_total += 1
 
         # Stock: inventory learns of each SKU from catalog's events; wait for all of them, then restock.
         items_path = f"/api/v1/inventory/vendors/{vendor}/items"
         for _ in range(60):
-            stock = call("GET", items_path + "?page=0&size=100", slug, owner)["data"]["content"]
+            stock = call("GET", items_path + "?page=0&size=100", tid, owner)["data"]["content"]
             if len(stock) >= skus:
                 break
             time.sleep(1)
         # Two warehouses: the main one every store has, and a depot in another city.
         wh_path = f"/api/v1/inventory/vendors/{vendor}/warehouses"
-        whs = call("GET", wh_path, slug, owner)["data"]
+        whs = call("GET", wh_path, tid, owner)["data"]
         main_wh = next((w for w in whs if w.get("main")), whs[0])["id"]
         name, code, city = SECOND_WAREHOUSE[n - 1]
-        depot = call("POST", wh_path, slug, owner, {"name": name, "code": code, "province": "Gandaki" if city == "Pokhara" else "Koshi" if city == "Biratnagar" else "Lumbini",
+        depot = call("POST", wh_path, tid, owner, {"name": name, "code": code, "province": "Gandaki" if city == "Pokhara" else "Koshi" if city == "Biratnagar" else "Lumbini",
                                                     "district": city, "city": city, "area": "Main road", "phone": f"+97761{n:06d}"})["data"]["id"]
         for i, item in enumerate(stock):
             qty = 3 if i % 7 == 3 else rnd.randint(12, 60)   # a few low-stock lines for the reports
-            call("POST", f"{items_path}/{item['variantId']}/movements", slug, owner,
+            call("POST", f"{items_path}/{item['variantId']}/movements", tid, owner,
                  {"type": "RESTOCK", "quantity": qty, "warehouseId": main_wh, "reason": "Opening stock"})
             if i % 2 == 0:
-                call("POST", f"{items_path}/{item['variantId']}/movements", slug, owner,
+                call("POST", f"{items_path}/{item['variantId']}/movements", tid, owner,
                      {"type": "RESTOCK", "quantity": rnd.randint(5, 20), "warehouseId": depot, "reason": "Opening stock"})
         # One transfer from the main warehouse to the depot, received; and one still on its way.
         tr_path = f"/api/v1/transfers/vendors/{vendor}"
         movable = [it for it in stock if it.get("physical", 0) >= 0][:3]
         for received in (True, False):
             lines = [{"variantId": it["variantId"], "quantity": 2} for it in (movable[:2] if received else movable[2:3] or movable[:1])]
-            t = call("POST", tr_path, slug, owner, {"requestId": str(uuid.uuid4()), "transfer": {
+            t = call("POST", tr_path, tid, owner, {"requestId": str(uuid.uuid4()), "transfer": {
                 "fromWarehouseId": main_wh, "toWarehouseId": depot, "note": "Stock for the depot", "lines": lines}})["data"]
-            call("POST", f"{tr_path}/{t['id']}/dispatch", slug, owner)
+            call("POST", f"{tr_path}/{t['id']}/dispatch", tid, owner)
             if received:
-                call("POST", f"{tr_path}/{t['id']}/receive", slug, owner,
+                call("POST", f"{tr_path}/{t['id']}/receive", tid, owner,
                      {"lines": [{"variantId": l["variantId"], "received": 2, "damaged": 0} for l in lines], "note": "All arrived"})
         print(f"store {store}: {len(items)} products, {len(stock)} SKUs, 2 warehouses, 2 transfers (owner {email})")
 
     # A customer ready to check out.
-    cust = call("POST", "/api/v1/auth/register", slug, body={"email": f"customer@{slug}.test", "phone": "+9779803000001",
+    cust = call("POST", "/api/v1/auth/register", tid, body={"email": f"customer@{slug}.test", "phone": "+9779803000001",
                                                                "fullName": "Sita Sharma", "password": pw})["data"]["accessToken"]
-    call("POST", "/api/v1/addresses", slug, cust, {"label": "Home", "recipientName": "Sita Sharma", "phone": "+9779803000001",
+    call("POST", "/api/v1/addresses", tid, cust, {"label": "Home", "recipientName": "Sita Sharma", "phone": "+9779803000001",
                                                    "province": "Bagmati", "district": "Kathmandu", "city": "Kathmandu",
                                                    "area": "Baneshwor-10", "landmark": "Near the big gate", "makeDefault": True})
 
     now = datetime.now(timezone.utc)
-    call("POST", "/api/v1/admin/coupons", slug, admin, {"code": "DASHAIN10", "description": "10% off, up to Rs 1,500",
+    call("POST", "/api/v1/admin/coupons", tid, admin, {"code": "DASHAIN10", "description": "10% off, up to Rs 1,500",
                                                         "discountType": "PERCENT", "discountValue": "1000", "maxDiscount": "1500",
                                                         "minOrderValue": "2000", "startsAt": iso(now - timedelta(minutes=1)),
                                                         "endsAt": iso(now + timedelta(days=30)), "perCustomerLimit": 3, "active": True})
-    call("POST", "/api/v1/admin/campaigns", slug, admin, {
+    call("POST", "/api/v1/admin/campaigns", tid, admin, {
         "title": "Dashain Mega Sale", "body": "Up to 10% off everything, up to Rs 1,500 per order.", "link": "/products",
         "imageUrl": "https://picsum.photos/seed/dashain-sale/1600/600", "couponCode": "DASHAIN10", "audience": "CUSTOMERS",
         "showOnStorefront": True, "endsAt": iso(now + timedelta(days=30))})
-    call("POST", "/api/v1/admin/campaigns", slug, admin, {
+    call("POST", "/api/v1/admin/campaigns", tid, admin, {
         "title": "Free trekking checklist", "body": "Buy any trekking gear this month and get our Annapurna checklist.",
         "link": "/products", "imageUrl": "https://picsum.photos/seed/trek-offer/1600/600", "audience": "EVERYONE",
         "showOnStorefront": True, "endsAt": iso(now + timedelta(days=14))})

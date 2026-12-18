@@ -24,7 +24,9 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -32,19 +34,19 @@ import java.util.regex.Pattern;
  * client sends in that header ever reaches them.
  *
  * <ol>
- *   <li>{@code X-Tenant: <slug>} from the client (the Next.js server knows its marketplace), or
- *       {@code X-Tenant: platform} for the super-admin console;</li>
+ *   <li>{@code X-Tenant: <marketplace id>} from the client, or {@code X-Tenant: platform} for the super-admin
+ *       console. Slugs are for web addresses only; {@code GET /api/v1/tenant/by-slug/{slug}} gives the id;</li>
  *   <li>otherwise the request's host name, when a marketplace has verified it as its own domain;</li>
  *   <li>otherwise no marketplace: services answer that one is needed, except for public platform pages.</li>
  * </ol>
- * An unknown slug is refused with 404. Answers are cached for a short time, unknown ones for less; if
+ * An unknown id, or anything that is not an id, is refused with 404. Answers are cached for a short time, unknown ones for less; if
  * tenant-service cannot be reached, a cached answer is used even when it has expired.
  */
 public class TenantResolutionFilter extends OncePerRequestFilter {
 
     public static final String CLIENT_HEADER = "X-Tenant";
     private static final Logger log = LoggerFactory.getLogger(TenantResolutionFilter.class);
-    private static final Pattern SLUG = Pattern.compile("^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$");
+    private static final Pattern ID = Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
     private static final Pattern HOST = Pattern.compile("^[a-z0-9.-]{1,253}$");
     private static final int MAX_CACHED = 10_000;
 
@@ -74,20 +76,24 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String slug = trimToNull(request.getHeader(CLIENT_HEADER));
+        String requested = trimToNull(request.getHeader(CLIENT_HEADER));
         String tenantId;
         try {
-            if (slug != null) {
-                slug = slug.toLowerCase(Locale.ROOT);
-                if (TenantContext.PLATFORM.equals(slug)) {
+            if (requested != null) {
+                String id = requested.toLowerCase(Locale.ROOT);
+                if (TenantContext.PLATFORM.equals(id)) {
                     tenantId = TenantContext.PLATFORM;
-                } else if (!SLUG.matcher(slug).matches() || (tenantId = lookup("slug:" + slug, slug, null)) == null) {
+                } else if (!ID.matcher(id).matches()
+                        || (tenantId = lookup("id:" + id, () -> directory.entitlements(UUID.fromString(id)).data().tenantId())) == null) {
                     writer.writeError(response, TenantErrorCode.TENANT_NOT_FOUND, TenantErrorCode.TENANT_NOT_FOUND.defaultMessage());
                     return;
                 }
             } else {
                 String host = request.getServerName() == null ? "" : request.getServerName().toLowerCase(Locale.ROOT);
-                tenantId = HOST.matcher(host).matches() && host.contains(".") ? lookup("host:" + host, null, host) : null;
+                tenantId = HOST.matcher(host).matches() && host.contains(".") ? lookup("host:" + host, () -> {
+                    ResolvedTenant tenant = directory.resolve(null, host).data();
+                    return tenant == null ? null : tenant.tenantId();
+                }) : null;
             }
         } catch (DirectoryUnavailable ex) {
             writer.writeError(response, CommonErrorCode.SERVICE_UNAVAILABLE, CommonErrorCode.SERVICE_UNAVAILABLE.defaultMessage());
@@ -96,17 +102,18 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         chain.doFilter(new TenantRequest(request, tenantId), response);
     }
 
-    /** @return the tenant id, or null when no marketplace has that slug or host */
-    private String lookup(String key, String slug, String host) {
+    /** @return the tenant id, or null when no marketplace has that id or host */
+    private String lookup(String key, Supplier<UUID> ask) {
         long now = clock.millis();
         Cached cached = cache.get(key);
         if (cached != null && cached.expiresAt() > now) {
             return cached.tenantId();
         }
         try {
-            ResolvedTenant tenant = directory.resolve(slug, host).data();
-            remember(key, new Cached(tenant == null ? null : tenant.tenantId().toString(), now + ttlMillis));
-            return tenant == null ? null : tenant.tenantId().toString();
+            UUID found = ask.get();
+            String tenantId = found == null ? null : found.toString();
+            remember(key, new Cached(tenantId, now + ttlMillis));
+            return tenantId;
         } catch (BusinessException ex) {
             if (ex.getErrorCode() == TenantErrorCode.TENANT_NOT_FOUND || "TENANT_NOT_FOUND".equals(ex.getErrorCode().code())) {
                 remember(key, new Cached(null, now + negativeTtlMillis));

@@ -93,7 +93,8 @@ def ensure_marketplaces(env, count):
             time.sleep(1)
         else:
             raise SystemExit(f"Marketplace {tid} did not become ACTIVE in 180 s")
-    return slugs
+    # X-Tenant takes the id, not the slug.
+    return [call("GET", f"/api/v1/tenant/by-slug/{s}", "platform")[1]["data"]["id"] for s in slugs]
 
 
 class Sampler(threading.Thread):
@@ -184,9 +185,9 @@ if __name__ == "__main__":
     args = ap.parse_args()
     ENV = read_env(args.env_file)
     print(f"Marketplaces: ensuring {args.marketplaces}")
-    slugs = ensure_marketplaces(ENV, args.marketplaces)
-    for slug in slugs:                       # warm up: each service opens its pool once
-        call("GET", PATHS[0], slug)
-    phase("spread", args.seconds, args.concurrency, lambda rnd: rnd.choice(slugs))
+    ids = ensure_marketplaces(ENV, args.marketplaces)
+    for tenant_id in ids:                    # warm up: each service opens its pool once
+        call("GET", PATHS[0], tenant_id)
+    phase("spread", args.seconds, args.concurrency, lambda rnd: rnd.choice(ids))
     time.sleep(60)                           # a fresh sign-in window between phases
-    phase("hot", args.seconds, args.concurrency, lambda rnd: slugs[0], quiet=slugs[1:])
+    phase("hot", args.seconds, args.concurrency, lambda rnd: ids[0], quiet=ids[1:])

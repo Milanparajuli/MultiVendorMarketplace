@@ -263,7 +263,7 @@ def render(gateway):
     w("(headers, tokens, responses, errors) and [the flow guide](tenant-and-commerce-flow.md) (which call comes")
     w("when). This file is the exact contract of each call. Swagger shows the same live at http://localhost:8088/docs.")
     w("")
-    w("**Every request** goes to the gateway and carries `X-Tenant: <marketplace slug>` (or `platform` for the")
+    w("**Every request** goes to the gateway and carries `X-Tenant: <marketplace id>` (or `platform` for the")
     w("super-admin), unless the frontend runs on the marketplace's own verified domain. **Signed in** means")
     w("`Authorization: Bearer <accessToken>`. Every response is the envelope")
     w("`{ status, code, message, data, errors, timestamp, traceId }`; the *Response* part below describes `data`.")

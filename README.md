@@ -10,7 +10,7 @@ and version. Nothing builds them together.
 
 | Project            | Port | Owns                                                             | Schema in `mvm_platform` |
 |--------------------|------|------------------------------------------------------------------|----------------|
-| `gateway-service`   | 8088 | The only public entry point: routing, marketplace resolution (`X-Tenant` slug or host → `X-Tenant-Id`), CORS, auth rate limit, Swagger UI at `/docs` | — |
+| `gateway-service`   | 8088 | The only public entry point: routing, marketplace resolution (`X-Tenant` id or host → `X-Tenant-Id`), CORS, auth rate limit, Swagger UI at `/docs` | — |
 | `auth-service`      | 8081 | Users, roles, sign-in, refresh tokens (per device), JWT signing, service tokens | `auth_platform`, `auth_console` |
 | `vendor-service`    | 8082 | Vendor applications, review, store profiles, staff, payout accounts | `vendor_platform` |
 | `catalog-service`   | 8083 | Categories, products, variants, moderation, public product search | `catalog_platform` |
@@ -74,8 +74,8 @@ super-admin uses it, `<service>_console`. No other database exists. **How it wor
   A service added to the platform later (or one that missed the event) sets up the marketplaces it lacks by
   itself, shortly after start-up and every 15 minutes (`mvm.tenancy.catch-up-every`); until then its jobs for
   them are skipped.
-- **Clients** send the marketplace slug in `X-Tenant` (or call from its verified domain). The gateway resolves
-  it and sets `X-Tenant-Id`; anything a client puts in `X-Tenant-Id` is dropped. `GET /api/v1/tenant` returns
+- **Clients** send the marketplace **id** in `X-Tenant` (or call from its verified domain). The slug is only for
+  web addresses; `GET /api/v1/tenant/by-slug/{slug}` (public) gives its id. The gateway checks the id and sets `X-Tenant-Id`; anything a client puts in `X-Tenant-Id` is dropped. `GET /api/v1/tenant` returns
   the marketplace's name and status for the frontend.
 - **Tokens** carry the marketplace (`tid`) and are refused in any other (403 `TENANT_MISMATCH`).
 - **Plans** decide features and limits; the super-admin can override either per marketplace, optionally
@@ -150,7 +150,7 @@ out: send `Content-Type: application/json` with a body. Browsers may call it dir
 
 | Header | When | Value |
 |---|---|---|
-| `X-Tenant` | **Every request**, unless the site runs on the marketplace's own verified domain | The marketplace slug (`himalbazaar`), or `platform` for the super-admin console. Unknown slug: 404 `TENANT_NOT_FOUND` |
+| `X-Tenant` | **Every request**, unless the site runs on the marketplace's own verified domain | The marketplace id, or `platform` for the super-admin console. A slug or unknown id: 404 `TENANT_NOT_FOUND` |
 | `Authorization` | Every endpoint that is not public (see "Who" in the reference) | `Bearer <accessToken>` |
 | `Content-Type` | Requests with a body | `application/json` |
 | `Idempotency-Key` | **Required** on `POST /api/v1/payments`, `POST /api/v1/payments/manual`, `POST /api/v1/admin/payments/manual`, `POST /api/v1/admin/payments/refunds` | A new random UUID per user action; the **same** value when retrying that action (see below) |
@@ -174,10 +174,10 @@ headers are dropped, not rejected.
 ### Signing in and staying signed in
 
 ```http
-POST /api/v1/auth/login            X-Tenant: himalbazaar     { "email": "...", "password": "..." }
-POST /api/v1/auth/register         X-Tenant: himalbazaar     { "email", "phone", "fullName", "password" }
-POST /api/v1/auth/refresh          X-Tenant: himalbazaar     { "refreshToken": "..." }
-POST /api/v1/auth/logout           X-Tenant: himalbazaar     { "refreshToken": "..." }
+POST /api/v1/auth/login            X-Tenant: <marketplace id>     { "email": "...", "password": "..." }
+POST /api/v1/auth/register         X-Tenant: <marketplace id>     { "email", "phone", "fullName", "password" }
+POST /api/v1/auth/refresh          X-Tenant: <marketplace id>     { "refreshToken": "..." }
+POST /api/v1/auth/logout           X-Tenant: <marketplace id>     { "refreshToken": "..." }
 ```
 
 * Login, register and refresh return `data`: `accessToken` (JWT, `expiresIn` seconds: 15 minutes),

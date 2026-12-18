@@ -51,10 +51,10 @@ Browser  himal.example.com/products
    │
    ▼
 Next.js server   resolveSite(host) → { marketplace, slug: "himal" }
-   │             every API call: X-Tenant: himal          (custom domain: X-Forwarded-Host instead)
+   │             every API call: X-Tenant: <marketplace id> (custom domain: X-Forwarded-Host instead)
    ▼
 Gateway          TenantResolutionFilter: slug or verified domain → marketplace id (cached)
-   │             sets X-Tenant-Id: <id>; any X-Tenant-Id the client sent is dropped; unknown slug → 404
+   │             sets X-Tenant-Id: <id>; any X-Tenant-Id the client sent is dropped; unknown id → 404
    ▼
 Service          TenantFilter (shared-kernel):
    │               - user token: its tid must equal X-Tenant-Id, else 403 TENANT_MISMATCH
@@ -135,7 +135,7 @@ stancl/tenancy also gives each tenant its own database. The steps match:
 
 | stancl/tenancy | Here |
 |---|---|
-| `InitializeTenancyBySubdomain` / `ByDomain` / `ByRequestData` | Next.js sends `X-Tenant: <subdomain>`; custom domains by host; the gateway resolves the id |
+| `InitializeTenancyBySubdomain` / `ByDomain` / `ByRequestData` | Next.js sends `X-Tenant: <id of the subdomain's marketplace>`; custom domains by host; the gateway resolves the id |
 | `tenancy()->initialize($tenant)` | `TenantFilter`: token must match, status checked, `TenantContext` set |
 | `DatabaseTenancyBootstrapper` switches the connection | `TenantRoutingDataSource`: the marketplace's database, the service's schema in it |
 | central connection for central models | `mvm_platform`: the service's platform and console schemas, and `tenant_control` |
@@ -171,7 +171,7 @@ tenant's database, so each gets its own schema and login inside it.
 | 503 `MARKETPLACE_BUSY` | that service instance had no connection free for the marketplace within 2 s: normal under a burst (clients retry); if constant, raise `mvm.tenancy.max-connections` / `pool-size` or add replicas |
 | `Connection of marketplace A used while marketplace B is current` | code switched marketplace inside a transaction: move the switch outside it |
 | `403 TENANT_MISMATCH` | a token from one marketplace used on another (for example, signed in on `himal` and calling `other`) |
-| `404 TENANT_NOT_FOUND` | the `X-Tenant` slug does not exist, or the host is not a verified domain |
+| `404 TENANT_NOT_FOUND` | the `X-Tenant` id does not exist, or the host is not a verified domain |
 
 Code: `shared-persistence/.../tenant/` (`MarketplaceDatabases`, `TenantRoutingDataSource`, `MarketplaceRegistry`,
 `TenantCatchUp`), `shared-kernel/.../tenant/TenantFilter`, `gateway-service/.../TenantResolutionFilter`,

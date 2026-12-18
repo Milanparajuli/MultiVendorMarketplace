@@ -155,19 +155,19 @@ class GatewayIntegrationTest {
         send(HttpRequest.newBuilder(uri("/api/v1/users/me")).header("X-Tenant-Id", HIMAL).GET());
         assertThat(LAST_TENANT.get()).isNull();
 
-        // The marketplace slug is resolved, then served from the cache.
+        // The marketplace id is checked, then served from the cache.
         int before = LOOKUPS.get();
         for (int i = 0; i < 3; i++) {
-            send(HttpRequest.newBuilder(uri("/api/v1/users/me")).header("X-Tenant", "HimalBazaar")
+            send(HttpRequest.newBuilder(uri("/api/v1/users/me")).header("X-Tenant", HIMAL.toUpperCase())
                     .header("X-Tenant-Id", "0193a000-0000-7000-8000-0000000000ff").GET());
             assertThat(LAST_TENANT.get()).isEqualTo(HIMAL);
         }
         assertThat(LOOKUPS.get() - before).isEqualTo(1);
 
-        // The platform console needs no lookup; unknown or malformed slugs are refused before any service.
+        // The platform console needs no lookup; unknown ids, slugs and junk are refused before any service.
         send(HttpRequest.newBuilder(uri("/api/v1/users/me")).header("X-Tenant", "platform").GET());
         assertThat(LAST_TENANT.get()).isEqualTo("platform");
-        for (String slug : new String[]{"nobody-here", "../etc", "a b"}) {
+        for (String slug : new String[]{"0193a000-0000-7000-8000-00000000dead", "himalbazaar", "../etc", "a b"}) {
             HttpResponse<String> unknown = send(HttpRequest.newBuilder(uri("/api/v1/users/me")).header("X-Tenant", slug).GET());
             assertThat(unknown.statusCode()).as(slug).isEqualTo(404);
             assertEnvelope(unknown.body(), "TENANT_NOT_FOUND");
@@ -219,6 +219,18 @@ class GatewayIntegrationTest {
                     exchange.getResponseBody().write(body);
                     exchange.close();
                 }
+            });
+            server.createContext("/internal/v1/tenants/" + HIMAL + "/entitlements", exchange -> {
+                LOOKUPS.incrementAndGet();
+                reply(exchange, 200, "{\"tenantId\":\"" + HIMAL + "\",\"slug\":\"himalbazaar\",\"name\":\"HimalBazaar\",\"status\":\"ACTIVE\",\"version\":1,\"features\":[],\"limits\":{},\"settings\":{}}");
+            });
+            server.createContext("/internal/v1/tenants/0193a000-0000-7000-8000-00000000dead/entitlements", exchange -> {
+                byte[] body = "{\"status\":false,\"code\":\"TENANT_NOT_FOUND\",\"message\":\"x\",\"data\":null,\"errors\":null,\"timestamp\":null,\"traceId\":null}"
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(404, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
             });
             server.createContext("/", exchange -> {
                 LAST_TENANT.set(exchange.getRequestHeaders().getFirst("X-Tenant-Id"));

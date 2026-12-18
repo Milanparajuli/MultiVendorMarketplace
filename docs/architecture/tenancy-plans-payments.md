@@ -74,7 +74,7 @@ get its own database by changing that entry, without code changes.
 
    | stancl/tenancy | Here |
    |---|---|
-   | Identification middleware (subdomain, domain, request data) | Next.js sends `X-Tenant: <subdomain>`; custom domains by host; the gateway resolves the id and overwrites `X-Tenant-Id` |
+   | Identification middleware (subdomain, domain, request data) | Next.js sends `X-Tenant: <id of the subdomain's marketplace>`; custom domains by host; the gateway resolves the id and overwrites `X-Tenant-Id` |
    | `tenancy()->initialize()` | `TenantFilter`: token's marketplace must match, status checked, `TenantContext` set |
    | `DatabaseTenancyBootstrapper` | `TenantRoutingDataSource`: the marketplace's own database, the service's schema in it |
    | `TenantCreated` → CreateDatabase, MigrateDatabase, Seed | tenant-service creates the database → `tenant.created` → each service migrates and seeds its schema, reports ready |

@@ -94,6 +94,12 @@ class TenantFlowIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.data.pendingServices.length()").value(0));
 
+        // A web address carries the slug; anyone may turn it into the id that every other call sends.
+        mvc.perform(get("/api/v1/tenant/by-slug/" + slug))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(id.toString()));
+        mvc.perform(get("/api/v1/tenant/by-slug/no-such-marketplace"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("TENANT_NOT_FOUND"));
+
         // Its storefront can read what it may do; payments are in the Growth plan.
         mvc.perform(get("/api/v1/tenant").header("X-Tenant-Id", id.toString()))
                 .andExpect(status().isOk())
