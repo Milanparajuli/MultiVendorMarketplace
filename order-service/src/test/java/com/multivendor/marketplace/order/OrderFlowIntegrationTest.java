@@ -289,10 +289,13 @@ class OrderFlowIntegrationTest {
                 .andExpect(jsonPath("$.data.totalPayable").value(6200.00));
         assertThat(stockReleased(number)).isEqualTo(1);
 
-        // Accepted, but a prepaid order cannot leave before it is fully paid.
-        call(post(sale(handicrafts, bowlPart) + "/accept"), vendorToken, null).andExpect(jsonPath("$.data.readyToShip").value(false));
-        call(post(sale(handicrafts, bowlPart) + "/dispatch"), vendorToken, null)
-                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("PAYMENT_REQUIRED_BEFORE_DISPATCH"));
+        // A prepaid order cannot be accepted before it is fully paid, and is not timed out for that.
+        call(get(sale(handicrafts, bowlPart)), vendorToken, null).andExpect(jsonPath("$.data.awaitingPayment").value(true));
+        call(post(sale(handicrafts, bowlPart) + "/accept"), vendorToken, null)
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("PAYMENT_REQUIRED_BEFORE_ACCEPTANCE"));
+        jdbc.sql("update vendor_orders set acceptance_due_at = acceptance_due_at - interval '23 hours' where id = :id")
+                .param("id", bowlPart).update();
+        jdbc.sql("update customer_orders set placed_at = placed_at - interval '23 hours' where id = :id").param("id", orderId).update();
 
         // Payment totals arrive out of order: the older total never overwrites the newer one.
         orderService.paymentsChanged(orderId, new BigDecimal("6200.00"), BigDecimal.ZERO, 2);
@@ -301,6 +304,15 @@ class OrderFlowIntegrationTest {
         call(get("/api/v1/orders/" + orderId), sitaToken, null).andExpect(jsonPath("$.data.paymentStatus").value("PAID"))
                 .andExpect(jsonPath("$.data.balanceDue").value(0));
         assertThat(events("order.payment-completed", orderId)).isEqualTo(1);
+        assertThat(events("order.ready-for-stores", orderId)).isEqualTo(1);
+        // The store gets its whole time to accept from the payment on.
+        assertThat(jdbc.sql("select acceptance_due_at > now() + interval '23 hours' from vendor_orders where id = :id")
+                .param("id", bowlPart).query(Boolean.class).single()).isTrue();
+        call(post(sale(handicrafts, bowlPart) + "/accept"), vendorToken, null).andExpect(jsonPath("$.data.readyToShip").value(true));
+        // The rejected part's money goes back; what is left still covers the order, so it can ship.
+        orderService.paymentsChanged(orderId, new BigDecimal("9200.00"), BigDecimal.ZERO, 3);
+        assertThat(events("order.refund-due", orderId)).isEqualTo(1);
+        orderService.paymentsChanged(orderId, new BigDecimal("9200.00"), new BigDecimal("3000.00"), 4);
 
         call(post(sale(handicrafts, bowlPart) + "/dispatch"), vendorToken, null).andExpect(jsonPath("$.data.status").value("DISPATCHED"));
         // Once something has left, the customer can no longer cancel the whole order.
@@ -508,6 +520,7 @@ class OrderFlowIntegrationTest {
         call(get("/api/v1/orders/" + orderId), ramToken, null).andExpect(jsonPath("$.data.totalPayable").value(2500.00));
         orderService.paymentsChanged(orderId, new BigDecimal("6500.00"), BigDecimal.ZERO, 1);
         call(get("/api/v1/admin/orders/" + orderId), moderatorToken, null).andExpect(jsonPath("$.data.refundDue").value(4000.00));
+        assertThat(events("order.refund-due", orderId)).isEqualTo(1);
         call(get("/api/v1/admin/orders/returns").param("status", "RECEIVED"), moderatorToken, null)
                 .andExpect(jsonPath("$.data.content[?(@.id=='" + damaged + "')].resaleable").value(false));
         call(get("/api/v1/sales/vendors/" + books + "/returns"), vendorToken, null).andExpect(status().isOk());

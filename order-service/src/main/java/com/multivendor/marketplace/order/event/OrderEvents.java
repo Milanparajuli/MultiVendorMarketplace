@@ -29,6 +29,10 @@ public class OrderEvents {
     public static final String VENDOR_ORDER_DELIVERED = "order.vendor-order-delivered";
     /** For finance and accounting: returned units arrived back, with the money each party gives back. */
     public static final String RETURN_RECEIVED = "order.return-received";
+    /** For payment-service: the marketplace holds more of the customer's money than the order now costs. */
+    public static final String REFUND_DUE = "order.refund-due";
+    /** For communication-service: a prepaid order is paid, so its stores can accept it now. */
+    public static final String READY_FOR_STORES = "order.ready-for-stores";
     /** For communication-service: the store approved or rejected a customer's return request. */
     public static final String RETURN_DECIDED = "order.return-decided";
     /** For communication-service: every change of a store's part the customer or the store should hear about. */
@@ -65,6 +69,29 @@ public class OrderEvents {
         CustomerOrder order = part.getCustomerOrder();
         outbox.publish(VENDOR_ORDER_STATUS_CHANGED, part.getId(), new VendorOrderStatusChanged(order.getId(), order.getOrderNumber(),
                 order.getCustomerId(), part.getId(), part.getVendorId(), part.getVendorName(), part.getStatus().name(), by, reason));
+    }
+
+    /** Says what the order costs now; payment-service works out what is still to be sent back. */
+    public void refundDue(CustomerOrder order, String reason) {
+        if (order.refundDue().signum() > 0) {
+            outbox.publish(REFUND_DUE, order.getId(), new RefundDue(order.getId(), order.getTotalPayable(), reason));
+        }
+    }
+
+    public record RefundDue(UUID orderId, BigDecimal totalPayable, String reason) {
+    }
+
+    public void readyForStores(CustomerOrder order, List<VendorOrder> parts) {
+        if (!parts.isEmpty()) {
+            outbox.publish(READY_FOR_STORES, order.getId(), new ReadyForStores(order.getOrderNumber(),
+                    parts.stream().map(p -> new ReadyPart(p.getId(), p.getVendorId())).toList()));
+        }
+    }
+
+    public record ReadyForStores(String orderNumber, List<ReadyPart> vendorOrders) {
+    }
+
+    public record ReadyPart(UUID vendorOrderId, UUID vendorId) {
     }
 
     /** Fully paid: the stock hold must no longer expire. */

@@ -25,11 +25,22 @@ public class CommunicationEventHandlers {
         return handler("order.placed", "order-service", json, OrderPlaced.class, (e, p) -> {
             requests.toUser(e.id(), NotificationKind.ORDER_PLACED, p.customerId(), Map.of("orderId", p.orderId(),
                     "orderNumber", p.orderNumber(), "total", p.totalPayable().toPlainString()));
-            if (p.vendorOrders() != null) {
+            // Stores hear of a prepaid order once it is paid (order.ready-for-stores): until then they cannot accept it.
+            if (p.vendorOrders() != null && (p.paymentMethod() == null || "CASH_ON_DELIVERY".equals(p.paymentMethod()))) {
                 for (StorePart part : p.vendorOrders()) {
                     requests.toStore(e.id(), NotificationKind.NEW_STORE_ORDER, part.vendorId(), "MANAGE_ORDERS",
                             Map.of("orderNumber", p.orderNumber(), "vendorId", part.vendorId(), "vendorOrderId", part.vendorOrderId()));
                 }
+            }
+        });
+    }
+
+    @Bean
+    EventHandler readyForStores(NotificationRequests requests, JsonMapper json) {
+        return handler("order.ready-for-stores", "order-service", json, ReadyForStores.class, (e, p) -> {
+            for (StorePart part : p.vendorOrders()) {
+                requests.toStore(e.id(), NotificationKind.NEW_STORE_ORDER, part.vendorId(), "MANAGE_ORDERS",
+                        Map.of("orderNumber", p.orderNumber(), "vendorId", part.vendorId(), "vendorOrderId", part.vendorOrderId()));
             }
         });
     }

@@ -29,6 +29,7 @@ public enum PaymentErrorCode implements ErrorCode {
     REFUND_EXCEEDS_PAID(HttpStatus.UNPROCESSABLE_CONTENT, "The refund is more than what was received and not yet refunded."),
     REFUND_ALREADY_DECIDED(HttpStatus.CONFLICT, "This refund has already been approved or rejected."),
     REFUND_SAME_PERSON(HttpStatus.FORBIDDEN, "Another person must approve a refund you requested."),
+    REFUND_SOURCE_REQUIRED(HttpStatus.UNPROCESSABLE_CONTENT, "Choose where this refund was sent from: it cannot go back through cash on delivery."),
     REFUND_REFERENCE_TAKEN(HttpStatus.CONFLICT, "This refund reference is already recorded for this payment."),
     QR_CODE_NOT_FOUND(HttpStatus.NOT_FOUND, "QR code not found."),
     QR_CODE_NAME_TAKEN(HttpStatus.CONFLICT, "Another QR code already has this name. Please choose a different name."),

@@ -15,6 +15,8 @@ public interface ManualPaymentRepository extends JpaRepository<ManualPayment, UU
     @Query("select m from ManualPayment m where m.id = :id")
     Optional<ManualPayment> lock(UUID id);
 
+    List<ManualPayment> findByOrderId(UUID orderId);
+
     long countByOrderIdAndStatus(UUID orderId, ManualPayment.Status status);
 
     List<ManualPayment> findByOrderIdAndCustomerIdOrderByCreatedAtDesc(UUID orderId, UUID customerId);

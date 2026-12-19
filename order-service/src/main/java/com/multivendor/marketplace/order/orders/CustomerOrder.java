@@ -244,9 +244,10 @@ public class CustomerOrder extends BaseEntity {
         return verifiedPaid.subtract(refunded).subtract(totalPayable).max(BigDecimal.ZERO);
     }
 
-    /** Prepaid orders ship only when fully verified (guide 9.5); cash on delivery ships at once. */
+    /** Stores accept and ship prepaid orders only when fully verified (guide 9.5); cash on delivery at once. */
     public boolean readyToShip() {
-        return !paymentMethod.prepaid() || paymentStatus.coversPayable();
+        // By the money kept, not the status: after a part was refunded the status is PARTIALLY_REFUNDED though the rest is paid.
+        return !paymentMethod.prepaid() || (verifiedPaid.signum() > 0 && verifiedPaid.subtract(refunded).compareTo(totalPayable) >= 0);
     }
 
     public String getOrderNumber() {

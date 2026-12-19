@@ -14,7 +14,7 @@ final class EventPayloads {
     }
 
     /** order.placed */
-    record OrderPlaced(UUID orderId, String orderNumber, UUID customerId, BigDecimal totalPayable, List<StorePart> vendorOrders) {
+    record OrderPlaced(UUID orderId, String orderNumber, UUID customerId, BigDecimal totalPayable, String paymentMethod, List<StorePart> vendorOrders) {
     }
 
     /** order.vendor-order-status-changed; {@code by}: CUSTOMER, VENDOR, STAFF or SYSTEM (for ends) */
@@ -56,6 +56,9 @@ final class EventPayloads {
     }
 
     /** order.return-decided; {@code status}: APPROVED or REJECTED */
+    record ReadyForStores(String orderNumber, List<StorePart> vendorOrders) {
+    }
+
     record ReturnDecided(UUID returnId, UUID orderId, String orderNumber, UUID customerId, UUID vendorId, String vendorName, String status,
                          String note) {
     }

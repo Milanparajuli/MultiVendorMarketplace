@@ -101,10 +101,25 @@ class NotificationFlowIntegrationTest {
     }
 
     @Test
+    void storesHearOfAPrepaidOrderOnlyOnceItIsPaid() throws Exception {
+        List<Map<String, Object>> parts = List.of(Map.of("vendorOrderId", UUID.randomUUID(), "vendorId", vendor, "vendorName", "Everest Tea"));
+        long before = count("select count(*) from notifications");
+        deliver(event("order.placed", "order-service", Map.of("orderId", UUID.randomUUID(), "orderNumber", "HB-1002",
+                "customerId", customer, "totalPayable", "100.00", "paymentMethod", "ESEWA", "vendorOrders", parts)), "order-service")
+                .andExpect(status().isOk());
+        drain();
+        assertThat(count("select count(*) from notifications")).isEqualTo(before + 1);   // the customer only
+        deliver(event("order.ready-for-stores", "order-service", Map.of("orderNumber", "HB-1002", "vendorOrders", parts)), "order-service")
+                .andExpect(status().isOk());
+        drain();
+        assertThat(count("select count(*) from notifications")).isEqualTo(before + 3);   // and now the two of the store
+    }
+
+    @Test
     void aPlacedOrderTellsTheCustomerAndTheStoreTeam() throws Exception {
         UUID orderId = UUID.randomUUID();
         String event = event("order.placed", "order-service", Map.of("orderId", orderId, "orderNumber", "HB-1001", "customerId", customer,
-                "totalPayable", "2650.00", "paymentMethod", "ESEWA", "placedAt", Instant.now().toString(),
+                "totalPayable", "2650.00", "paymentMethod", "CASH_ON_DELIVERY", "placedAt", Instant.now().toString(),
                 "vendorOrders", List.of(Map.of("vendorOrderId", UUID.randomUUID(), "vendorId", vendor, "vendorName", "Everest Tea"))));
         deliver(event, "order-service").andExpect(status().isOk());
         deliver(event, "order-service").andExpect(status().isOk());   // redelivered: no duplicates

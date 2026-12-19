@@ -37,7 +37,7 @@ listed at the end of its section.
 
 **Name, status and the features and limits of this marketplace's plan, so that the frontend shows only what is available.**
 
-Public. The marketplace comes from the host name or the <code>X-Tenant</code> header.
+Public. The marketplace comes from the host name or the <code>X-Tenant</code> header (its id).
 
 - **Who:** Public: no sign-in needed.
 - **Headers:** `X-Tenant`
@@ -54,6 +54,31 @@ Public. The marketplace comes from the host name or the <code>X-Tenant</code> he
 | `status` | enum |  |
 | `features` | enum[] |  |
 | `limits` | map of integer |  |
+
+</details>
+
+### `GET /api/v1/tenant/by-slug/{slug}`
+
+**The id of the marketplace with this slug.**
+
+A web address carries the slug; every other call names the marketplace by id in <code>X-Tenant</code>. Public.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `slug` | path | string | **required**; max length 40; pattern `^[a-z0-9-]+$` |  |
+
+**Response** 200: `data` is `TenantReference`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `slug` | string |  |
+| `name` | string |  |
 
 </details>
 
@@ -136,7 +161,7 @@ SUPER_ADMIN only.
 | `description` | string | max length 500; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `monthlyPrice` | number | **required**; min 0 |  |
 | `active` | boolean |  |  |
-| `features` | enum[] | **required**; one of `PAYMENTS`, `PAYMENT_ESEWA`, `PAYMENT_KHALTI`, `PAYMENT_FONEPAY`, `PAYMENT_BANK_TRANSFER`, `CASH_ON_DELIVERY`, `COUPONS`, `MULTI_VENDOR`, `VENDOR_STAFF`, `DEVICE_MANAGEMENT`, `CUSTOM_DOMAIN` |  |
+| `features` | enum[] | **required**; one of `PAYMENTS`, `PAYMENT_ESEWA`, `PAYMENT_KHALTI`, `PAYMENT_FONEPAY`, `PAYMENT_BANK_TRANSFER`, `CASH_ON_DELIVERY`, `COUPONS`, `MULTI_VENDOR`, `VENDOR_STAFF`, `DEVICE_MANAGEMENT`, `CUSTOM_DOMAIN`, `REVIEWS`, `PRODUCT_QUESTIONS`, `SPONSORED_PRODUCTS`, `PRODUCT_IMPORT`, `RECOMMENDATIONS`, `BACK_IN_STOCK_ALERTS`, `CART_REMINDERS` |  |
 | `limits` | map of integer | **required** | quota limits; a quota left out is unlimited |
 | `settings` | map of string |  | the plan's business rules (see the catalogue for types and bounds); a setting left out uses its default |
 
@@ -200,7 +225,7 @@ Applies at once to every marketplace on it: features switched off disappear from
 | `description` | string | max length 500; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `monthlyPrice` | number | **required**; min 0 |  |
 | `active` | boolean |  |  |
-| `features` | enum[] | **required**; one of `PAYMENTS`, `PAYMENT_ESEWA`, `PAYMENT_KHALTI`, `PAYMENT_FONEPAY`, `PAYMENT_BANK_TRANSFER`, `CASH_ON_DELIVERY`, `COUPONS`, `MULTI_VENDOR`, `VENDOR_STAFF`, `DEVICE_MANAGEMENT`, `CUSTOM_DOMAIN` |  |
+| `features` | enum[] | **required**; one of `PAYMENTS`, `PAYMENT_ESEWA`, `PAYMENT_KHALTI`, `PAYMENT_FONEPAY`, `PAYMENT_BANK_TRANSFER`, `CASH_ON_DELIVERY`, `COUPONS`, `MULTI_VENDOR`, `VENDOR_STAFF`, `DEVICE_MANAGEMENT`, `CUSTOM_DOMAIN`, `REVIEWS`, `PRODUCT_QUESTIONS`, `SPONSORED_PRODUCTS`, `PRODUCT_IMPORT`, `RECOMMENDATIONS`, `BACK_IN_STOCK_ALERTS`, `CART_REMINDERS` |  |
 | `limits` | map of integer | **required** | quota limits; a quota left out is unlimited |
 | `settings` | map of string |  | the plan's business rules (see the catalogue for types and bounds); a setting left out uses its default |
 
@@ -311,6 +336,12 @@ It starts PROVISIONING while every service prepares its data, then becomes ACTIV
 | `admin.fullName` | string | **required**; max length 120; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `admin.phone` | string | **required**; min length 1; pattern `^\+?[0-9]{7,15}$` |  |
 | `admin.password` | string | **required**; min length 10; max length 64; pattern `^(?=.*[A-Za-z])(?=.*[0-9]).*$` |  |
+| `database` | object | **required** | The marketplace's database: its name is always <code>mvm_t_&lt;slug&gt;</code>; the password is generated and never shown. |
+| `database.username` | string | **required**; max length 63 | the marketplace's database login, owner of its database only |
+| `database.platformServer` | boolean |  | true or absent: this platform's database server; false: <code>jdbcUrl</code> with that server's admin login |
+| `database.jdbcUrl` | string | max length 400 |  |
+| `database.adminUsername` | string | max length 63 | only for another server: a login with CREATEDB and CREATEROLE there |
+| `database.adminPassword` | string | max length 200 |  |
 
 ```json
 {
@@ -327,6 +358,13 @@ It starts PROVISIONING while every service prepares its data, then becomes ACTIV
     "fullName": "Some name",
     "phone": "+9779812345678",
     "password": "a-strong-password-1"
+  },
+  "database": {
+    "username": "Some name",
+    "platformServer": true,
+    "jdbcUrl": "https://example.com/x",
+    "adminUsername": "Some name",
+    "adminPassword": "a-strong-password-1"
   }
 }
 ```
@@ -370,12 +408,20 @@ It starts PROVISIONING while every service prepares its data, then becomes ACTIV
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
 ### `GET /api/v1/platform/tenants/{tenantId}`
 
-**One marketplace: plan, effective features and limits, overrides, set-up progress, domains.**
+**One marketplace: plan, effective features and limits, overrides, set-up progress, domains, database.**
 
 SUPER_ADMIN only.
 
@@ -425,6 +471,43 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/platform/tenants/{tenantId}/database/password`
+
+**A new database password for the marketplace: generated, stored sealed (ML-KEM-1024), set on its login and sent to every service, which use it for new connections; open connections keep working.**
+
+SUPER_ADMIN only.
+
+- **Who:** Signed in as SUPER_ADMIN, with `X-Tenant: platform`.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `tenantId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `DatabaseView`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `database` | string |  |
+| `username` | string |  |
+| `server` | string |  |
+| `platformServer` | boolean |  |
+| `passwordVersion` | integer |  |
+| `passwordChangedAt` | string (date-time) |  |
+| `readyAt` | string (date-time) |  |
 
 </details>
 
@@ -492,6 +575,14 @@ It routes after verification. SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -548,6 +639,14 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -604,6 +703,14 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -619,7 +726,7 @@ SUPER_ADMIN only.
 | Parameter | In | Type | Rules | Meaning |
 |---|---|---|---|---|
 | `tenantId` | path | string (uuid) | **required** |  |
-| `feature` | path | enum | **required**; one of `PAYMENTS`, `PAYMENT_ESEWA`, `PAYMENT_KHALTI`, `PAYMENT_FONEPAY`, `PAYMENT_BANK_TRANSFER`, `CASH_ON_DELIVERY`, `COUPONS`, `MULTI_VENDOR`, `VENDOR_STAFF`, `DEVICE_MANAGEMENT`, `CUSTOM_DOMAIN` |  |
+| `feature` | path | enum | **required**; one of `PAYMENTS`, `PAYMENT_ESEWA`, `PAYMENT_KHALTI`, `PAYMENT_FONEPAY`, `PAYMENT_BANK_TRANSFER`, `CASH_ON_DELIVERY`, `COUPONS`, `MULTI_VENDOR`, `VENDOR_STAFF`, `DEVICE_MANAGEMENT`, `CUSTOM_DOMAIN`, `REVIEWS`, `PRODUCT_QUESTIONS`, `SPONSORED_PRODUCTS`, `PRODUCT_IMPORT`, `RECOMMENDATIONS`, `BACK_IN_STOCK_ALERTS`, `CART_REMINDERS` |  |
 
 **Request body** (`FeatureOverrideRequest`)
 
@@ -676,6 +783,14 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -691,7 +806,7 @@ SUPER_ADMIN only.
 | Parameter | In | Type | Rules | Meaning |
 |---|---|---|---|---|
 | `tenantId` | path | string (uuid) | **required** |  |
-| `feature` | path | enum | **required**; one of `PAYMENTS`, `PAYMENT_ESEWA`, `PAYMENT_KHALTI`, `PAYMENT_FONEPAY`, `PAYMENT_BANK_TRANSFER`, `CASH_ON_DELIVERY`, `COUPONS`, `MULTI_VENDOR`, `VENDOR_STAFF`, `DEVICE_MANAGEMENT`, `CUSTOM_DOMAIN` |  |
+| `feature` | path | enum | **required**; one of `PAYMENTS`, `PAYMENT_ESEWA`, `PAYMENT_KHALTI`, `PAYMENT_FONEPAY`, `PAYMENT_BANK_TRANSFER`, `CASH_ON_DELIVERY`, `COUPONS`, `MULTI_VENDOR`, `VENDOR_STAFF`, `DEVICE_MANAGEMENT`, `CUSTOM_DOMAIN`, `REVIEWS`, `PRODUCT_QUESTIONS`, `SPONSORED_PRODUCTS`, `PRODUCT_IMPORT`, `RECOMMENDATIONS`, `BACK_IN_STOCK_ALERTS`, `CART_REMINDERS` |  |
 
 **Response** 200: `data` is `TenantResponse`
 
@@ -732,6 +847,14 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -747,7 +870,7 @@ SUPER_ADMIN only.
 | Parameter | In | Type | Rules | Meaning |
 |---|---|---|---|---|
 | `tenantId` | path | string (uuid) | **required** |  |
-| `quota` | path | enum | **required**; one of `MAX_VENDORS`, `MAX_PRODUCTS`, `ORDERS_PER_MONTH` |  |
+| `quota` | path | enum | **required**; one of `MAX_VENDORS`, `MAX_PRODUCTS`, `ORDERS_PER_DAY`, `ORDERS_PER_MONTH` |  |
 
 **Request body** (`LimitOverrideRequest`)
 
@@ -804,6 +927,14 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -819,7 +950,7 @@ SUPER_ADMIN only.
 | Parameter | In | Type | Rules | Meaning |
 |---|---|---|---|---|
 | `tenantId` | path | string (uuid) | **required** |  |
-| `quota` | path | enum | **required**; one of `MAX_VENDORS`, `MAX_PRODUCTS`, `ORDERS_PER_MONTH` |  |
+| `quota` | path | enum | **required**; one of `MAX_VENDORS`, `MAX_PRODUCTS`, `ORDERS_PER_DAY`, `ORDERS_PER_MONTH` |  |
 
 **Response** 200: `data` is `TenantResponse`
 
@@ -860,6 +991,14 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -927,6 +1066,14 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -996,6 +1143,14 @@ Takes effect at once. SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -1069,6 +1224,14 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -1136,6 +1299,14 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -1208,6 +1379,14 @@ ORDER_PAYMENT_WINDOW = PT2H), optionally until a date. Checked against the rule'
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -1264,6 +1443,14 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -1331,6 +1518,14 @@ SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -1398,6 +1593,14 @@ Cannot be undone. SUPER_ADMIN only.
 | `domains[][].host` | string |  |
 | `domains[][].verificationToken` | string |  |
 | `domains[][].verifiedAt` | string (date-time) |  |
+| `database` | object | What the console shows. Never the password. |
+| `database.database` | string |  |
+| `database.username` | string |  |
+| `database.server` | string |  |
+| `database.platformServer` | boolean |  |
+| `database.passwordVersion` | integer |  |
+| `database.passwordChangedAt` | string (date-time) |  |
+| `database.readyAt` | string (date-time) |  |
 
 </details>
 
@@ -1412,17 +1615,25 @@ switch on `code`, and show `message` (it is written for the user).
 | 404 | `PLAN_NOT_FOUND` | Plan not found. |
 | 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
+| 409 | `DATABASE_NAME_TAKEN` | A database with this marketplace's name already exists on that server. |
+| 409 | `DATABASE_USERNAME_TAKEN` | This database username already exists on that server. Please choose another. |
 | 409 | `DOMAIN_TAKEN` | This domain is already used by a marketplace. |
 | 409 | `INVALID_TENANT_TRANSITION` | The marketplace cannot be changed this way in its current status. |
 | 409 | `PLAN_CODE_TAKEN` | A plan with this code already exists. |
 | 409 | `SLUG_TAKEN` | This marketplace address is already taken. |
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
+| 422 | `DATABASE_SERVER_INVALID` | Enter the database server's JDBC URL with its host and port, and its admin username and password. |
+| 422 | `DATABASE_SERVER_NOT_ALLOWED` | That admin login may not create databases and logins (it needs CREATEDB and CREATEROLE). |
+| 422 | `DATABASE_SERVER_UNREACHABLE` | The database server could not be reached with that admin login. Check the URL, username and password. |
+| 422 | `DATABASE_USERNAME_INVALID` | Use 1 to 63 lower-case letters, digits or '_' for the database username, starting with a letter and not with 'mvm_' or 'pg_'. |
 | 422 | `PLAN_NOT_ACTIVE` | This plan is no longer offered. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `SLUG_RESERVED` | This marketplace address is reserved. Please choose another. |
 | 422 | `UNKNOWN_FEATURE` | This feature does not exist. |
 | 422 | `UNKNOWN_QUOTA` | This limit does not exist. |
 | 422 | `UNKNOWN_SERVICE` | This service does not hold marketplace data. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Accounts and sign-in (auth-service)
 
@@ -1462,6 +1673,7 @@ Signed-in user.
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
 | `emailVerified` | boolean |  |
+| `avatarUrl` | string |  |
 
 </details>
 
@@ -1489,7 +1701,7 @@ One is sent automatically on registration. 409 EMAIL_ALREADY_VERIFIED. Signed-in
 
 **Sign in with email and password.**
 
-Five wrong passwords lock the account for 15 minutes; the gateway also rate-limits this endpoint per IP. Public.
+Five wrong passwords (or codes) lock the account for 15 minutes; the gateway also rate-limits this endpoint per IP. When the account has two-step sign-in on, the answer is not a session but <code>{twoStepRequired: true, challengeToken, expiresIn</code>}: send the code to /login/code. Public.
 
 - **Who:** Public: no sign-in needed.
 - **Headers:** `X-Tenant`, `Content-Type: application/json`
@@ -1505,6 +1717,31 @@ Five wrong passwords lock the account for 15 minutes; the gateway also rate-limi
 {
   "email": "someone@example.com",
   "password": "a-strong-password-1"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/auth/login/code`
+
+**The second step of sign-in: the challenge from /login and a 6-digit code from the app, or a recovery code.**
+
+Public.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`, `Content-Type: application/json`
+
+**Request body** (`LoginCodeRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `challengeToken` | string | **required**; max length 128 |  |
+| `code` | string | **required**; max length 20 |  |
+
+```json
+{
+  "challengeToken": "text",
+  "code": "CODE1"
 }
 ```
 
@@ -1529,6 +1766,7 @@ Five wrong passwords lock the account for 15 minutes; the gateway also rate-limi
 | `user.lastLoginAt` | string (date-time) |  |
 | `user.createdAt` | string (date-time) |  |
 | `user.emailVerified` | boolean |  |
+| `user.avatarUrl` | string |  |
 
 </details>
 
@@ -1647,6 +1885,7 @@ Each refresh token works once; reusing an old one signs out the whole session. P
 | `user.lastLoginAt` | string (date-time) |  |
 | `user.createdAt` | string (date-time) |  |
 | `user.emailVerified` | boolean |  |
+| `user.avatarUrl` | string |  |
 
 </details>
 
@@ -1698,6 +1937,7 @@ Returns an access token (15 minutes) and a refresh token. A code to confirm the 
 | `user.lastLoginAt` | string (date-time) |  |
 | `user.createdAt` | string (date-time) |  |
 | `user.emailVerified` | boolean |  |
+| `user.avatarUrl` | string |  |
 
 </details>
 
@@ -1723,6 +1963,7 @@ Returns an access token (15 minutes) and a refresh token. A code to confirm the 
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
 | `emailVerified` | boolean |  |
+| `avatarUrl` | string |  |
 
 </details>
 
@@ -1762,6 +2003,93 @@ Returns an access token (15 minutes) and a refresh token. A code to confirm the 
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
 | `emailVerified` | boolean |  |
+| `avatarUrl` | string |  |
+
+</details>
+
+### `PUT /api/v1/users/me/avatar`
+
+**Sets or removes the profile photo (upload it first, see /api/v1/files).**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`AvatarRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `url` | string | max length 300; pattern `^/api/gw/files/[0-9a-f-]{36}/profiles/[0-9a-f-]{36}\.(png\|jpg\|webp)$` | from POST /api/v1/files/profiles; null removes the photo |
+
+```json
+{
+  "url": "https://example.com/x"
+}
+```
+
+**Response** 200: `data` is `UserResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `email` | string |  |
+| `phone` | string |  |
+| `fullName` | string |  |
+| `status` | enum |  |
+| `roles` | enum[] |  |
+| `lastLoginAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `emailVerified` | boolean |  |
+| `avatarUrl` | string |  |
+
+</details>
+
+### `POST /api/v1/users/me/deletion`
+
+**Close this account for good (customers only).**
+
+Needs the password. Refused while an order, return or refund is under way, or while the account works for a store or the marketplace. Orders and invoices are kept without the customer's name; addresses, cart, wishlist and alerts are removed; reviews and questions stay, anonymised.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`DeleteAccountRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `password` | string | **required**; max length 128 |  |
+
+```json
+{
+  "password": "a-strong-password-1"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/users/me/export`
+
+**What the marketplace's accounts hold about you, to download (the profile part of "download my data").**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `AccountExport`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `email` | string |  |
+| `phone` | string |  |
+| `fullName` | string |  |
+| `roles` | enum[] |  |
+| `createdAt` | string (date-time) |  |
+| `lastLoginAt` | string (date-time) |  |
+| `emailVerifiedAt` | string (date-time) |  |
+| `passwordChangedAt` | string (date-time) |  |
 
 </details>
 
@@ -1790,6 +2118,171 @@ Needs the current password; signs out every other session.
 
 **Response** 200: `data` is `null`.
 
+### `GET /api/v1/users/me/two-step`
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Status`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `enabled` | boolean |  |
+| `enabledAt` | string (date-time) |  |
+| `recoveryCodesLeft` | integer | unused recovery codes; 0 when off |
+| `method` | enum |  |
+
+</details>
+
+### `POST /api/v1/users/me/two-step/disable`
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`ConfirmRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `password` | string | **required**; max length 128 |  |
+| `code` | string | **required**; max length 20 | from the app, or a recovery code |
+
+```json
+{
+  "password": "a-strong-password-1",
+  "code": "CODE1"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/users/me/two-step/email`
+
+**Emails a code; send it to /enable to turn two-step sign-in by email on.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`PasswordRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `password` | string | **required**; max length 128 |  |
+
+```json
+{
+  "password": "a-strong-password-1"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/users/me/two-step/email-code`
+
+**Email method only: a new code, to turn it off or to renew recovery codes.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/users/me/two-step/enable`
+
+**Turns it on with a code from the app.**
+
+The answer holds ten recovery codes, shown only this once.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`CodeRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `code` | string | **required**; max length 20 |  |
+
+```json
+{
+  "code": "CODE1"
+}
+```
+
+**Response** 200: `data` is `RecoveryCodes`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `codes` | string[] |  |
+
+</details>
+
+### `POST /api/v1/users/me/two-step/recovery-codes`
+
+**Ten new recovery codes; the old ones stop working.**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`ConfirmRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `password` | string | **required**; max length 128 |  |
+| `code` | string | **required**; max length 20 | from the app, or a recovery code |
+
+```json
+{
+  "password": "a-strong-password-1",
+  "code": "CODE1"
+}
+```
+
+**Response** 200: `data` is `RecoveryCodes`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `codes` | string[] |  |
+
+</details>
+
+### `POST /api/v1/users/me/two-step/setup`
+
+**A new secret for the authenticator app (key and otpauth link for a QR code).**
+
+Nothing changes until /enable.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`StartRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `password` | string | **required**; max length 128 |  |
+| `label` | string | max length 60 | the name the app shows, normally the marketplace's |
+
+```json
+{
+  "password": "a-strong-password-1",
+  "label": "text"
+}
+```
+
+**Response** 200: `data` is `Setup`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `secret` | string |  |
+| `otpauthUri` | string |  |
+
+</details>
+
 ### `GET /api/v1/admin/users`
 
 **Search accounts by email or name, filter by status or role.**
@@ -1802,7 +2295,7 @@ Paged; sort by createdAt, email or fullName. ADMIN only.
 | Parameter | In | Type | Rules | Meaning |
 |---|---|---|---|---|
 | `q` | query | string | max length 100 |  |
-| `status` | query | enum | one of `ACTIVE`, `DISABLED` |  |
+| `status` | query | enum | one of `ACTIVE`, `DISABLED`, `DELETED` |  |
 | `role` | query | enum | one of `CUSTOMER`, `VENDOR_OWNER`, `VENDOR_STAFF`, `MODERATOR`, `FINANCE`, `ADMIN`, `SUPER_ADMIN` |  |
 | `page` | query | integer | default `0` |  |
 | `size` | query | integer | default `20` |  |
@@ -1824,6 +2317,7 @@ Paged; sort by createdAt, email or fullName. ADMIN only.
 | `content[][].lastLoginAt` | string (date-time) |  |
 | `content[][].createdAt` | string (date-time) |  |
 | `content[][].emailVerified` | boolean |  |
+| `content[][].avatarUrl` | string |  |
 | `page` | integer |  |
 | `size` | integer |  |
 | `totalElements` | integer |  |
@@ -1879,6 +2373,7 @@ ADMIN only.
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
 | `emailVerified` | boolean |  |
+| `avatarUrl` | string |  |
 
 </details>
 
@@ -1910,6 +2405,7 @@ ADMIN only.
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
 | `emailVerified` | boolean |  |
+| `avatarUrl` | string |  |
 
 </details>
 
@@ -1957,14 +2453,11 @@ Admins cannot change their own roles. ADMIN only.
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
 | `emailVerified` | boolean |  |
+| `avatarUrl` | string |  |
 
 </details>
 
 ### `PATCH /api/v1/admin/users/{id}/status`
-
-**Enable or disable an account; disabling signs it out everywhere.**
-
-Admins cannot change their own status. ADMIN only.
 
 - **Who:** Signed in as ADMIN.
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
@@ -1977,7 +2470,7 @@ Admins cannot change their own status. ADMIN only.
 
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
-| `status` | enum | **required**; one of `ACTIVE`, `DISABLED` |  |
+| `status` | enum | **required**; one of `ACTIVE`, `DISABLED`, `DELETED` |  |
 | `reason` | string | **required**; max length 500 |  |
 
 ```json
@@ -2002,8 +2495,48 @@ Admins cannot change their own status. ADMIN only.
 | `lastLoginAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
 | `emailVerified` | boolean |  |
+| `avatarUrl` | string |  |
 
 </details>
+
+### `GET /api/v1/admin/users/{id}/two-step`
+
+**Whether an account has two-step sign-in on (shown on the account's page).**
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `id` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Status`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `enabled` | boolean |  |
+| `enabledAt` | string (date-time) |  |
+| `recoveryCodesLeft` | integer | unused recovery codes; 0 when off |
+| `method` | enum |  |
+
+</details>
+
+### `DELETE /api/v1/admin/users/{id}/two-step`
+
+**Turns two-step sign-in off for someone who lost their phone and recovery codes.**
+
+They can set it up again.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `id` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
 
 ### Error codes of auth-service
 
@@ -2015,14 +2548,22 @@ switch on `code`, and show `message` (it is written for the user).
 | 401 | `INVALID_CLIENT_CREDENTIALS` | Invalid client credentials. |
 | 401 | `INVALID_CREDENTIALS` | Email or password is incorrect. |
 | 401 | `INVALID_REFRESH_TOKEN` | Your session has expired; sign in again. |
+| 401 | `TWO_STEP_SIGN_IN_EXPIRED` | This sign-in has expired. Enter your email and password again. |
 | 403 | `ACCOUNT_DISABLED` | This account is disabled; contact support. |
 | 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
 | 404 | `USER_NOT_FOUND` | User not found. |
+| 409 | `ACCOUNT_DELETED` | This account has been closed and cannot be changed. |
+| 409 | `ACCOUNT_HAS_OPEN_ORDERS` | You have orders, returns or refunds still under way. You can close your account once they are finished. |
+| 409 | `ACCOUNT_HAS_ROLES` | This account works for a store or the marketplace. Ask an administrator to remove those roles first. |
 | 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
 | 409 | `EMAIL_ALREADY_REGISTERED` | An account with this email already exists. |
 | 409 | `EMAIL_ALREADY_VERIFIED` | Your email address is already verified. |
 | 409 | `PHONE_ALREADY_REGISTERED` | An account with this phone number already exists. |
+| 409 | `TWO_STEP_ALREADY_ON` | Two-step sign-in is already on. |
+| 409 | `TWO_STEP_EMAIL_UNAVAILABLE` | Email codes are not available for this account. Use an authenticator app. |
+| 409 | `TWO_STEP_NOT_ON` | Two-step sign-in is not on. |
+| 409 | `TWO_STEP_NOT_SET_UP` | Start setting up two-step sign-in first. |
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
 | 422 | `CODE_ATTEMPTS_EXCEEDED` | Too many wrong codes. Please request a new code. |
 | 422 | `CODE_INVALID` | The code is wrong or has expired. |
@@ -2031,9 +2572,12 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `ROLE_NOT_ASSIGNABLE` | This role cannot be assigned here. |
 | 422 | `SELF_MODIFICATION_FORBIDDEN` | You cannot change your own status or roles. |
+| 422 | `TWO_STEP_CODE_INVALID` | That code is not right. Enter the current code from your authenticator app or email, or a recovery code. |
 | 429 | `ACCOUNT_TEMPORARILY_LOCKED` | Too many failed sign-in attempts; try again later. |
 | 429 | `CODE_RECENTLY_SENT` | A code was sent less than a minute ago. Please check your email or wait a moment. |
 | 429 | `CODE_SEND_LIMIT` | Too many codes were requested. Please try again in an hour. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Vendors and stores (vendor-service)
 
@@ -2998,7 +3542,7 @@ Needs MANAGE_STORE.
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
 | `displayName` | string | **required**; max length 150; pattern `^[^\p{Cntrl}]+$` |  |
-| `logoUrl` | string | pattern `^https://[^\s]{4,490}$` |  |
+| `logoUrl` | string | pattern `(^https://[^\s]{4,490}$)\|(^/api/gw/files/[0-9a-f-]{36}/stores/[0-9a-f-]{36}\.(png\|jpg\|webp)$)` |  |
 | `description` | string | max length 4000; pattern `^[^\p{Cntrl}]*(?:[\r\n\t]+[^\p{Cntrl}]*)*$` |  |
 | `returnPolicy` | string | max length 4000; pattern `^[^\p{Cntrl}]*(?:[\r\n\t]+[^\p{Cntrl}]*)*$` |  |
 | `supportEmail` | string (email) | max length 254 |  |
@@ -3601,6 +4145,8 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `ROLE_LIMIT_REACHED` | A store can have at most 30 roles. |
 | 422 | `STAFF_USER_NOT_ELIGIBLE` | This account cannot be added to a vendor team. |
 | 422 | `STAFF_USER_NOT_FOUND` | No account uses this email; send an invitation instead. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Products and categories (catalog-service)
 
@@ -3660,6 +4206,272 @@ Public.
 
 </details>
 
+### `GET /api/v1/catalog/cards`
+
+**Products of guests' local history, as cards (sold-out and removed ones dropped).**
+
+Public.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `ids` | query | string (uuid)[] | **required**; min items 1; max items 50 |  |
+
+**Response** 200: `data` is `ProductCardRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].slug` | string |  |
+| `[].title` | string |  |
+| `[].minPrice` | number |  |
+| `[].maxPrice` | number |  |
+| `[].imageUrl` | string |  |
+| `[].inStock` | boolean |  |
+| `[].vendorId` | string (uuid) |  |
+| `[].vendorSlug` | string |  |
+| `[].vendorName` | string |  |
+| `[].categoryId` | string (uuid) |  |
+| `[].publishedAt` | string (date-time) |  |
+| `[].ratingCount` | integer |  |
+| `[].ratingAverage` | number |  |
+
+</details>
+
+### `GET /api/v1/catalog/me/reviews`
+
+**Your reviews (hidden ones with the reason) and the delivered products still waiting for your review.**
+
+**Plan feature:** `REVIEWS` (Customers rate and review products delivered to them; stores reply.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as CUSTOMER.
+- **Plan feature:** `REVIEWS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `MyReviews`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `written` | object[] |  |
+| `written[][].id` | string (uuid) |  |
+| `written[][].productId` | string (uuid) |  |
+| `written[][].productSlug` | string |  |
+| `written[][].productTitle` | string |  |
+| `written[][].rating` | integer |  |
+| `written[][].title` | string |  |
+| `written[][].body` | string |  |
+| `written[][].reviewerName` | string |  |
+| `written[][].status` | string |  |
+| `written[][].hiddenReason` | string |  |
+| `written[][].reply` | string |  |
+| `written[][].repliedAt` | string (date-time) |  |
+| `written[][].createdAt` | string (date-time) |  |
+| `written[][].updatedAt` | string (date-time) |  |
+| `toReview` | object[] |  |
+| `toReview[][].productId` | string (uuid) |  |
+| `toReview[][].productSlug` | string |  |
+| `toReview[][].productTitle` | string |  |
+| `toReview[][].imageUrl` | string |  |
+| `toReview[][].deliveredAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/catalog/my-data`
+
+**Reviews, questions, wishlist, stock alerts and recently viewed: the catalogue part of "download my data".**
+
+Signed-in customer.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `map of any`.
+
+### `GET /api/v1/catalog/recently-viewed`
+
+**Your recently viewed products, newest first.**
+
+- **Who:** Signed in as CUSTOMER.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `size` | query | integer | min 1; max 50; default `20` |  |
+
+**Response** 200: `data` is `ProductCardRow`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].slug` | string |  |
+| `[].title` | string |  |
+| `[].minPrice` | number |  |
+| `[].maxPrice` | number |  |
+| `[].imageUrl` | string |  |
+| `[].inStock` | boolean |  |
+| `[].vendorId` | string (uuid) |  |
+| `[].vendorSlug` | string |  |
+| `[].vendorName` | string |  |
+| `[].categoryId` | string (uuid) |  |
+| `[].publishedAt` | string (date-time) |  |
+| `[].ratingCount` | integer |  |
+| `[].ratingAverage` | number |  |
+
+</details>
+
+### `DELETE /api/v1/catalog/recently-viewed`
+
+**Clear your browsing history (it also stops shaping your recommendations).**
+
+- **Who:** Signed in as CUSTOMER.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/catalog/recommendations/for-you`
+
+**Personal recommendations from what the customer viewed, bought and saved; a guest sends the products it saw (newest first, from the browser).**
+
+With no history at all, what is popular. Public. **Plan feature:** `RECOMMENDATIONS` (Bought together, similar, trending and personal picks.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Public: no sign-in needed.
+- **Plan feature:** `RECOMMENDATIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `seen` | query | string (uuid)[] | min items 0; max items 30 |  |
+| `size` | query | integer | min 1; max 48; default `12` |  |
+
+**Response** 200: `data` is `Recommended`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].product` | object | A product card in the public shop window. |
+| `[].product.id` | string (uuid) |  |
+| `[].product.slug` | string |  |
+| `[].product.title` | string |  |
+| `[].product.minPrice` | number |  |
+| `[].product.maxPrice` | number |  |
+| `[].product.imageUrl` | string |  |
+| `[].product.inStock` | boolean |  |
+| `[].product.vendorId` | string (uuid) |  |
+| `[].product.vendorSlug` | string |  |
+| `[].product.vendorName` | string |  |
+| `[].product.categoryId` | string (uuid) |  |
+| `[].product.publishedAt` | string (date-time) |  |
+| `[].product.ratingCount` | integer |  |
+| `[].product.ratingAverage` | number |  |
+| `[].reason` | string |  |
+
+</details>
+
+### `GET /api/v1/catalog/recommendations/trending`
+
+**Popular now, in a category (and its sub-categories) or overall.**
+
+Public. **Plan feature:** `RECOMMENDATIONS` (Bought together, similar, trending and personal picks.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Public: no sign-in needed.
+- **Plan feature:** `RECOMMENDATIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `categoryId` | query | string (uuid) |  |  |
+| `size` | query | integer | min 1; max 48; default `12` |  |
+
+**Response** 200: `data` is `Recommended`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].product` | object | A product card in the public shop window. |
+| `[].product.id` | string (uuid) |  |
+| `[].product.slug` | string |  |
+| `[].product.title` | string |  |
+| `[].product.minPrice` | number |  |
+| `[].product.maxPrice` | number |  |
+| `[].product.imageUrl` | string |  |
+| `[].product.inStock` | boolean |  |
+| `[].product.vendorId` | string (uuid) |  |
+| `[].product.vendorSlug` | string |  |
+| `[].product.vendorName` | string |  |
+| `[].product.categoryId` | string (uuid) |  |
+| `[].product.publishedAt` | string (date-time) |  |
+| `[].product.ratingCount` | integer |  |
+| `[].product.ratingAverage` | number |  |
+| `[].reason` | string |  |
+
+</details>
+
+### `GET /api/v1/catalog/sponsored`
+
+**Running sponsored products for a page (rotating); in a category when given.**
+
+Each counts an impression. Public. **Plan feature:** `SPONSORED_PRODUCTS` (Stores pay to show products in sponsored places.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Public: no sign-in needed.
+- **Plan feature:** `SPONSORED_PRODUCTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `categoryId` | query | string (uuid) |  |  |
+| `size` | query | integer | min 1; max 12; default `4` |  |
+
+**Response** 200: `data` is `SponsoredCard`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].sponsorshipId` | string (uuid) |  |
+| `[].product` | object | A product card in the public shop window. |
+| `[].product.id` | string (uuid) |  |
+| `[].product.slug` | string |  |
+| `[].product.title` | string |  |
+| `[].product.minPrice` | number |  |
+| `[].product.maxPrice` | number |  |
+| `[].product.imageUrl` | string |  |
+| `[].product.inStock` | boolean |  |
+| `[].product.vendorId` | string (uuid) |  |
+| `[].product.vendorSlug` | string |  |
+| `[].product.vendorName` | string |  |
+| `[].product.categoryId` | string (uuid) |  |
+| `[].product.publishedAt` | string (date-time) |  |
+| `[].product.ratingCount` | integer |  |
+| `[].product.ratingAverage` | number |  |
+
+</details>
+
+### `POST /api/v1/catalog/sponsored/{sponsorshipId}/click`
+
+**A shopper opened a sponsored product.**
+
+Public. **Plan feature:** `SPONSORED_PRODUCTS` (Stores pay to show products in sponsored places.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Public: no sign-in needed.
+- **Plan feature:** `SPONSORED_PRODUCTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `sponsorshipId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
 ### `GET /api/v1/catalog/vendors/{vendorId}/commission-rates`
 
 **The commission this store pays in each open category right now (basis points: 100 = 1%), what decided it (<code>source</code>: STORE_CATEGORY, STORE, CATEGORY or MARKETPLACE rule, or CATEGORY_RATE) and until when.**
@@ -3687,6 +4499,110 @@ Orders keep the rate they were placed with. Needs MANAGE_PRODUCTS for the store.
 | `[].until` | string (date-time) | when that rule ends (null: until changed) |
 
 </details>
+
+### `GET /api/v1/catalog/vendors/{vendorId}/imports`
+
+**The store's last 50 imports.**
+
+**Plan feature:** `PRODUCT_IMPORT` (Stores add many products at once from a CSV file.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `PRODUCT_IMPORT` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `ImportRecord`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].fileName` | string |  |
+| `[].rowsRead` | integer |  |
+| `[].products` | integer |  |
+| `[].created` | integer |  |
+| `[].stockLines` | integer |  |
+| `[].submitted` | boolean |  |
+| `[].createdAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/catalog/vendors/{vendorId}/imports`
+
+**Check (dryRun) or import a file; every problem comes back with its line, and nothing is written unless all is well.**
+
+**Plan feature:** `PRODUCT_IMPORT` (Stores add many products at once from a CSV file.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `PRODUCT_IMPORT` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Request body** (`ImportRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `fileName` | string | **required**; max length 200; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `content` | string | **required**; max length 900000 |  |
+| `dryRun` | boolean |  |  |
+| `submit` | boolean |  |  |
+
+```json
+{
+  "fileName": "Some name",
+  "content": "text",
+  "dryRun": true,
+  "submit": true
+}
+```
+
+**Response** 200: `data` is `Result`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `importId` | string (uuid) |  |
+| `dryRun` | boolean |  |
+| `rows` | integer |  |
+| `products` | integer |  |
+| `variants` | integer |  |
+| `stockLines` | integer |  |
+| `problems` | object[] |  |
+| `problems[][].line` | integer |  |
+| `problems[][].column` | string |  |
+| `problems[][].message` | string |  |
+| `created` | object[] |  |
+| `created[][].id` | string (uuid) |  |
+| `created[][].handle` | string |  |
+| `created[][].title` | string |  |
+| `created[][].status` | string |  |
+| `created[][].variants` | integer |  |
+
+</details>
+
+### `GET /api/v1/catalog/vendors/{vendorId}/imports/template`
+
+**The CSV template with example rows.**
+
+**Plan feature:** `PRODUCT_IMPORT` (Stores add many products at once from a CSV file.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `PRODUCT_IMPORT` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
 
 ### `GET /api/v1/catalog/vendors/{vendorId}/products`
 
@@ -4248,11 +5164,103 @@ Placed orders keep their price. Needs MANAGE_PRODUCTS.
 
 </details>
 
+### `GET /api/v1/catalog/vendors/{vendorId}/questions`
+
+**The store's questions; open=true: only unanswered ones, oldest first.**
+
+Needs VIEW_REVIEWS. **Plan feature:** `PRODUCT_QUESTIONS` (Shoppers ask questions on product pages; stores answer in public.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `PRODUCT_QUESTIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `open` | query | boolean | default `true` |  |
+| `page` | query | integer | min 0; default `0` |  |
+| `size` | query | integer | min 1; max 50; default `20` |  |
+
+**Response** 200: `data` is `CursorPageQuestion`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].productId` | string (uuid) |  |
+| `content[][].productSlug` | string |  |
+| `content[][].productTitle` | string |  |
+| `content[][].customerId` | string (uuid) |  |
+| `content[][].askerName` | string |  |
+| `content[][].question` | string |  |
+| `content[][].answer` | string |  |
+| `content[][].answeredAt` | string (date-time) |  |
+| `content[][].hidden` | boolean |  |
+| `content[][].hiddenReason` | string |  |
+| `content[][].createdAt` | string (date-time) |  |
+| `nextCursor` | string |  |
+| `hasMore` | boolean |  |
+
+</details>
+
+### `PUT /api/v1/catalog/vendors/{vendorId}/questions/{questionId}/answer`
+
+**Answer publicly (or correct the answer).**
+
+Needs REPLY_REVIEWS. **Plan feature:** `PRODUCT_QUESTIONS` (Shoppers ask questions on product pages; stores answer in public.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `PRODUCT_QUESTIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `questionId` | path | string (uuid) | **required** |  |
+
+**Request body** (`AnswerRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `answer` | string | **required**; min length 2; max length 1000; pattern `^[^<>\x00-\x09\x0B\x0C\x0E-\x1F\x7F]*$` |  |
+
+```json
+{
+  "answer": "text"
+}
+```
+
+**Response** 200: `data` is `Question`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `customerId` | string (uuid) |  |
+| `askerName` | string |  |
+| `question` | string |  |
+| `answer` | string |  |
+| `answeredAt` | string (date-time) |  |
+| `hidden` | boolean |  |
+| `hiddenReason` | string |  |
+| `createdAt` | string (date-time) |  |
+
+</details>
+
 ### `GET /api/v1/catalog/vendors/{vendorId}/reviews`
 
 **Newest first, hidden ones included (with the reason).**
 
+**Plan feature:** `REVIEWS` (Customers rate and review products delivered to them; stores reply.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
 - **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `REVIEWS` (403 `FEATURE_NOT_IN_PLAN` without it)
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
 
 | Parameter | In | Type | Rules | Meaning |
@@ -4292,7 +5300,10 @@ Placed orders keep their price. Needs MANAGE_PRODUCTS.
 
 **Answer a review publicly (replaces an earlier answer).**
 
+**Plan feature:** `REVIEWS` (Customers rate and review products delivered to them; stores reply.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
 - **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `REVIEWS` (403 `FEATURE_NOT_IN_PLAN` without it)
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
 
 | Parameter | In | Type | Rules | Meaning |
@@ -4337,7 +5348,12 @@ Placed orders keep their price. Needs MANAGE_PRODUCTS.
 
 ### `DELETE /api/v1/catalog/vendors/{vendorId}/reviews/{reviewId}/reply`
 
+****Plan feature:** `REVIEWS` (Customers rate and review products delivered to them; stores reply.).**
+
+Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
 - **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `REVIEWS` (403 `FEATURE_NOT_IN_PLAN` without it)
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
 
 | Parameter | In | Type | Rules | Meaning |
@@ -4365,6 +5381,179 @@ Placed orders keep their price. Needs MANAGE_PRODUCTS.
 | `repliedAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/catalog/vendors/{vendorId}/sponsorships`
+
+****Plan feature:** `SPONSORED_PRODUCTS` (Stores pay to show products in sponsored places.).**
+
+Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `SPONSORED_PRODUCTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `status` | query | string | pattern `^(REQUESTED\|LIVE\|ENDED\|REJECTED\|CANCELLED)$` |  |
+| `page` | query | integer | min 0; default `0` |  |
+| `size` | query | integer | min 1; max 50; default `20` |  |
+
+**Response** 200: `data` is `CursorPageSponsorship`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].vendorId` | string (uuid) |  |
+| `content[][].vendorName` | string |  |
+| `content[][].productId` | string (uuid) |  |
+| `content[][].productSlug` | string |  |
+| `content[][].productTitle` | string |  |
+| `content[][].days` | integer |  |
+| `content[][].dailyRate` | number |  |
+| `content[][].fee` | number |  |
+| `content[][].vat` | number |  |
+| `content[][].status` | string |  |
+| `content[][].startsAt` | string (date-time) |  |
+| `content[][].endsAt` | string (date-time) |  |
+| `content[][].reason` | string |  |
+| `content[][].decidedAt` | string (date-time) |  |
+| `content[][].impressions` | integer |  |
+| `content[][].clicks` | integer |  |
+| `content[][].createdAt` | string (date-time) |  |
+| `nextCursor` | string |  |
+| `hasMore` | boolean |  |
+
+</details>
+
+### `POST /api/v1/catalog/vendors/{vendorId}/sponsorships`
+
+**Ask to sponsor a live product for 1-30 days at today's rate.**
+
+Needs MANAGE_PRODUCTS. **Plan feature:** `SPONSORED_PRODUCTS` (Stores pay to show products in sponsored places.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `SPONSORED_PRODUCTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Request body** (`SponsorRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `productId` | string (uuid) | **required** |  |
+| `days` | integer | min 1; max 30 |  |
+
+```json
+{
+  "productId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
+  "days": 1
+}
+```
+
+**Response** 200: `data` is `Sponsorship`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `vendorId` | string (uuid) |  |
+| `vendorName` | string |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `days` | integer |  |
+| `dailyRate` | number |  |
+| `fee` | number |  |
+| `vat` | number |  |
+| `status` | string |  |
+| `startsAt` | string (date-time) |  |
+| `endsAt` | string (date-time) |  |
+| `reason` | string |  |
+| `decidedAt` | string (date-time) |  |
+| `impressions` | integer |  |
+| `clicks` | integer |  |
+| `createdAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/catalog/vendors/{vendorId}/sponsorships/settings`
+
+**The price list a store sees before asking.**
+
+Needs VIEW_PRODUCTS. **Plan feature:** `SPONSORED_PRODUCTS` (Stores pay to show products in sponsored places.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `SPONSORED_PRODUCTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Settings`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `enabled` | boolean |  |
+| `dailyRate` | number |  |
+| `vatRateBps` | integer |  |
+| `maxSlots` | integer |  |
+| `updatedBy` | string |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/catalog/vendors/{vendorId}/sponsorships/{sponsorshipId}/cancel`
+
+****Plan feature:** `SPONSORED_PRODUCTS` (Stores pay to show products in sponsored places.).**
+
+Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_PRODUCTS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Plan feature:** `SPONSORED_PRODUCTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `sponsorshipId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Sponsorship`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `vendorId` | string (uuid) |  |
+| `vendorName` | string |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `days` | integer |  |
+| `dailyRate` | number |  |
+| `fee` | number |  |
+| `vat` | number |  |
+| `status` | string |  |
+| `startsAt` | string (date-time) |  |
+| `endsAt` | string (date-time) |  |
+| `reason` | string |  |
+| `decidedAt` | string (date-time) |  |
+| `impressions` | integer |  |
+| `clicks` | integer |  |
+| `createdAt` | string (date-time) |  |
 
 </details>
 
@@ -4454,6 +5643,52 @@ Public, cacheable for 5 minutes.
 
 </details>
 
+### `POST /api/v1/files/{category}`
+
+**PNG, JPEG or WebP, at most 1.5 MB (multipart: <code>file</code>).**
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `category` | path | string | **required** |  |
+
+**Request body** (`object`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `file` | string (binary) | **required** |  |
+
+```json
+{
+  "file": "text"
+}
+```
+
+**Response** 200: `data` is `Uploaded`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `url` | string |  |
+
+</details>
+
+### `GET /api/v1/files/{tenant}/{category}/{name}`
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `tenant` | path | string | **required** |  |
+| `category` | path | string | **required** |  |
+| `name` | path | string | **required** |  |
+
+**Response** 200: `data` is `null`.
+
 ### `GET /api/v1/products`
 
 **Search the shop window: active products of active vendors.**
@@ -4472,7 +5707,7 @@ Filters: text, category (including sub-categories), vendor, brand, price range, 
 | `minPrice` | query | number | min 0; max 10000000 |  |
 | `maxPrice` | query | number | min 0; max 10000000 |  |
 | `inStock` | query | boolean | default `false` |  |
-| `sort` | query | string | pattern `newest\|price_asc\|price_desc`; default `"newest"` |  |
+| `sort` | query | string | pattern `relevance\|newest\|price_asc\|price_desc` |  |
 | `cursor` | query | string | max length 200 |  |
 | `size` | query | integer | min 1; max 60; default `24` |  |
 
@@ -4502,13 +5737,193 @@ Filters: text, category (including sub-categories), vendor, brand, price range, 
 
 </details>
 
+### `GET /api/v1/products/suggestions`
+
+**As the customer types: up to six products, three categories and three brands whose names match, typos forgiven.**
+
+Needs at least two letters. Public.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `q` | query | string | **required**; max length 100 |  |
+
+**Response** 200: `data` is `Suggestions`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `products` | object[] |  |
+| `products[][].id` | string (uuid) |  |
+| `products[][].slug` | string |  |
+| `products[][].title` | string |  |
+| `categories` | object[] |  |
+| `categories[][].id` | string (uuid) |  |
+| `categories[][].slug` | string |  |
+| `categories[][].name` | string |  |
+| `brands` | object[] |  |
+| `brands[][].id` | string (uuid) |  |
+| `brands[][].slug` | string |  |
+| `brands[][].name` | string |  |
+
+</details>
+
+### `GET /api/v1/products/{productId}/bought-together`
+
+**"Frequently bought together": bought by the same customers; until there are such, popular complements.**
+
+Public. **Plan feature:** `RECOMMENDATIONS` (Bought together, similar, trending and personal picks.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Public: no sign-in needed.
+- **Plan feature:** `RECOMMENDATIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+| `size` | query | integer | min 1; max 12; default `4` |  |
+
+**Response** 200: `data` is `Recommended`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].product` | object | A product card in the public shop window. |
+| `[].product.id` | string (uuid) |  |
+| `[].product.slug` | string |  |
+| `[].product.title` | string |  |
+| `[].product.minPrice` | number |  |
+| `[].product.maxPrice` | number |  |
+| `[].product.imageUrl` | string |  |
+| `[].product.inStock` | boolean |  |
+| `[].product.vendorId` | string (uuid) |  |
+| `[].product.vendorSlug` | string |  |
+| `[].product.vendorName` | string |  |
+| `[].product.categoryId` | string (uuid) |  |
+| `[].product.publishedAt` | string (date-time) |  |
+| `[].product.ratingCount` | integer |  |
+| `[].product.ratingAverage` | number |  |
+| `[].reason` | string |  |
+
+</details>
+
+### `GET /api/v1/products/{productId}/questions`
+
+**Answered questions first, then the newest open ones.**
+
+Public. **Plan feature:** `PRODUCT_QUESTIONS` (Shoppers ask questions on product pages; stores answer in public.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Public: no sign-in needed.
+- **Plan feature:** `PRODUCT_QUESTIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+| `page` | query | integer | min 0; max 100; default `0` |  |
+| `size` | query | integer | min 1; max 50; default `10` |  |
+
+**Response** 200: `data` is `ProductQuestions`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `total` | integer |  |
+| `questions` | object[] |  |
+| `questions[][].id` | string (uuid) |  |
+| `questions[][].productId` | string (uuid) |  |
+| `questions[][].productSlug` | string |  |
+| `questions[][].productTitle` | string |  |
+| `questions[][].customerId` | string (uuid) |  |
+| `questions[][].askerName` | string |  |
+| `questions[][].question` | string |  |
+| `questions[][].answer` | string |  |
+| `questions[][].answeredAt` | string (date-time) |  |
+| `questions[][].hidden` | boolean |  |
+| `questions[][].hiddenReason` | string |  |
+| `questions[][].createdAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/products/{productId}/questions`
+
+**Ask the store about a product; it is shown once answered (and to you straight away).**
+
+**Plan feature:** `PRODUCT_QUESTIONS` (Shoppers ask questions on product pages; stores answer in public.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as CUSTOMER.
+- **Plan feature:** `PRODUCT_QUESTIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+
+**Request body** (`AskRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `question` | string | **required**; min length 10; max length 500; pattern `^[^<>\x00-\x09\x0B\x0C\x0E-\x1F\x7F]*$` |  |
+| `name` | string | **required**; max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
+
+```json
+{
+  "question": "text",
+  "name": "Some name"
+}
+```
+
+**Response** 200: `data` is `Question`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `customerId` | string (uuid) |  |
+| `askerName` | string |  |
+| `question` | string |  |
+| `answer` | string |  |
+| `answeredAt` | string (date-time) |  |
+| `hidden` | boolean |  |
+| `hiddenReason` | string |  |
+| `createdAt` | string (date-time) |  |
+
+</details>
+
+### `DELETE /api/v1/products/{productId}/questions/{questionId}`
+
+**Withdraw your question while it has no answer.**
+
+**Plan feature:** `PRODUCT_QUESTIONS` (Shoppers ask questions on product pages; stores answer in public.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as CUSTOMER.
+- **Plan feature:** `PRODUCT_QUESTIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+| `questionId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
 ### `GET /api/v1/products/{productId}/reviews`
 
 **The rating summary and the visible reviews, newest first; `rating` shows only one star rating.**
 
-Public.
+Public. **Plan feature:** `REVIEWS` (Customers rate and review products delivered to them; stores reply.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
 
 - **Who:** Public: no sign-in needed.
+- **Plan feature:** `REVIEWS` (403 `FEATURE_NOT_IN_PLAN` without it)
 - **Headers:** `X-Tenant`
 
 | Parameter | In | Type | Rules | Meaning |
@@ -4553,7 +5968,10 @@ Public.
 
 **Whether you may review the product (it was delivered to you), and your review if you wrote one.**
 
+**Plan feature:** `REVIEWS` (Customers rate and review products delivered to them; stores reply.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
 - **Who:** Signed in, any role (a customer account is enough).
+- **Plan feature:** `REVIEWS` (403 `FEATURE_NOT_IN_PLAN` without it)
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
 
 | Parameter | In | Type | Rules | Meaning |
@@ -4589,9 +6007,10 @@ Public.
 
 **Write or replace your review.**
 
-Needs the product to have been delivered to you.
+Needs the product to have been delivered to you. **Plan feature:** `REVIEWS` (Customers rate and review products delivered to them; stores reply.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
 
 - **Who:** Signed in, any role (a customer account is enough).
+- **Plan feature:** `REVIEWS` (403 `FEATURE_NOT_IN_PLAN` without it)
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
 
 | Parameter | In | Type | Rules | Meaning |
@@ -4641,8 +6060,117 @@ Needs the product to have been delivered to you.
 
 **Delete your review.**
 
+**Plan feature:** `REVIEWS` (Customers rate and review products delivered to them; stores reply.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
 - **Who:** Signed in, any role (a customer account is enough).
+- **Plan feature:** `REVIEWS` (403 `FEATURE_NOT_IN_PLAN` without it)
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/products/{productId}/similar`
+
+**"Customers also viewed": viewed or bought by the same people, then similar products.**
+
+Public. **Plan feature:** `RECOMMENDATIONS` (Bought together, similar, trending and personal picks.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Public: no sign-in needed.
+- **Plan feature:** `RECOMMENDATIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+| `size` | query | integer | min 1; max 24; default `12` |  |
+
+**Response** 200: `data` is `Recommended`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].product` | object | A product card in the public shop window. |
+| `[].product.id` | string (uuid) |  |
+| `[].product.slug` | string |  |
+| `[].product.title` | string |  |
+| `[].product.minPrice` | number |  |
+| `[].product.maxPrice` | number |  |
+| `[].product.imageUrl` | string |  |
+| `[].product.inStock` | boolean |  |
+| `[].product.vendorId` | string (uuid) |  |
+| `[].product.vendorSlug` | string |  |
+| `[].product.vendorName` | string |  |
+| `[].product.categoryId` | string (uuid) |  |
+| `[].product.publishedAt` | string (date-time) |  |
+| `[].product.ratingCount` | integer |  |
+| `[].product.ratingAverage` | number |  |
+| `[].reason` | string |  |
+
+</details>
+
+### `GET /api/v1/products/{productId}/stock-alerts`
+
+**The variants of this product you are waiting for.**
+
+**Plan feature:** `BACK_IN_STOCK_ALERTS` (Customers ask to be told when a sold-out option is back.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as CUSTOMER.
+- **Plan feature:** `BACK_IN_STOCK_ALERTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `string (uuid)[]`.
+
+### `PUT /api/v1/products/{productId}/stock-alerts/{variantId}`
+
+**Tell me when this sold-out variant (a simple product: its own id) is back in stock.**
+
+**Plan feature:** `BACK_IN_STOCK_ALERTS` (Customers ask to be told when a sold-out option is back.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as CUSTOMER.
+- **Plan feature:** `BACK_IN_STOCK_ALERTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+| `variantId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### `DELETE /api/v1/products/{productId}/stock-alerts/{variantId}`
+
+****Plan feature:** `BACK_IN_STOCK_ALERTS` (Customers ask to be told when a sold-out option is back.).**
+
+Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as CUSTOMER.
+- **Plan feature:** `BACK_IN_STOCK_ALERTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `productId` | path | string (uuid) | **required** |  |
+| `variantId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/products/{productId}/views`
+
+**Record that the shopper opened the product page (one per visitor, product and day counts).**
+
+Public.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`, `X-Visitor-Id` (optional)
+  - `X-Visitor-Id`: 
 
 | Parameter | In | Type | Rules | Meaning |
 |---|---|---|---|---|
@@ -5340,11 +6868,136 @@ ADMIN only.
 
 **Response** 200: `data` is `null`.
 
+### `GET /api/v1/admin/catalog/questions`
+
+**Every question, newest first; hidden filters to hidden (true) or visible (false) ones.**
+
+**Plan feature:** `PRODUCT_QUESTIONS` (Shoppers ask questions on product pages; stores answer in public.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as MODERATOR or ADMIN.
+- **Plan feature:** `PRODUCT_QUESTIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `hidden` | query | boolean |  |  |
+| `page` | query | integer | min 0; default `0` |  |
+| `size` | query | integer | min 1; max 50; default `20` |  |
+
+**Response** 200: `data` is `CursorPageQuestion`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].productId` | string (uuid) |  |
+| `content[][].productSlug` | string |  |
+| `content[][].productTitle` | string |  |
+| `content[][].customerId` | string (uuid) |  |
+| `content[][].askerName` | string |  |
+| `content[][].question` | string |  |
+| `content[][].answer` | string |  |
+| `content[][].answeredAt` | string (date-time) |  |
+| `content[][].hidden` | boolean |  |
+| `content[][].hiddenReason` | string |  |
+| `content[][].createdAt` | string (date-time) |  |
+| `nextCursor` | string |  |
+| `hasMore` | boolean |  |
+
+</details>
+
+### `PUT /api/v1/admin/catalog/questions/{questionId}/hidden`
+
+****Plan feature:** `PRODUCT_QUESTIONS` (Shoppers ask questions on product pages; stores answer in public.).**
+
+Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as MODERATOR or ADMIN.
+- **Plan feature:** `PRODUCT_QUESTIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `questionId` | path | string (uuid) | **required** |  |
+
+**Request body** (`HideRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `reason` | string | **required**; max length 300; pattern `^[^<>\p{Cntrl}]*$` |  |
+
+```json
+{
+  "reason": "Explain why, at least five characters"
+}
+```
+
+**Response** 200: `data` is `Question`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `customerId` | string (uuid) |  |
+| `askerName` | string |  |
+| `question` | string |  |
+| `answer` | string |  |
+| `answeredAt` | string (date-time) |  |
+| `hidden` | boolean |  |
+| `hiddenReason` | string |  |
+| `createdAt` | string (date-time) |  |
+
+</details>
+
+### `DELETE /api/v1/admin/catalog/questions/{questionId}/hidden`
+
+****Plan feature:** `PRODUCT_QUESTIONS` (Shoppers ask questions on product pages; stores answer in public.).**
+
+Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as MODERATOR or ADMIN.
+- **Plan feature:** `PRODUCT_QUESTIONS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `questionId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `Question`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `customerId` | string (uuid) |  |
+| `askerName` | string |  |
+| `question` | string |  |
+| `answer` | string |  |
+| `answeredAt` | string (date-time) |  |
+| `hidden` | boolean |  |
+| `hiddenReason` | string |  |
+| `createdAt` | string (date-time) |  |
+
+</details>
+
 ### `GET /api/v1/admin/catalog/reviews`
 
 **Newest first, optionally by status (VISIBLE, HIDDEN) and star rating.**
 
+**Plan feature:** `REVIEWS` (Customers rate and review products delivered to them; stores reply.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
 - **Who:** Signed in as MODERATOR or ADMIN.
+- **Plan feature:** `REVIEWS` (403 `FEATURE_NOT_IN_PLAN` without it)
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
 
 | Parameter | In | Type | Rules | Meaning |
@@ -5384,9 +7037,10 @@ ADMIN only.
 
 **Take a review down; it no longer shows or counts in the rating.**
 
-The store still sees it, with the reason.
+The store still sees it, with the reason. **Plan feature:** `REVIEWS` (Customers rate and review products delivered to them; stores reply.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
 
 - **Who:** Signed in as MODERATOR or ADMIN.
+- **Plan feature:** `REVIEWS` (403 `FEATURE_NOT_IN_PLAN` without it)
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
 
 | Parameter | In | Type | Rules | Meaning |
@@ -5397,7 +7051,7 @@ The store still sees it, with the reason.
 
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
-| `reason` | string | **required**; min length 5; max length 300; pattern `^[^<>\p{Cntrl}]*$` |  |
+| `reason` | string | **required**; max length 300; pattern `^[^<>\p{Cntrl}]*$` |  |
 
 ```json
 {
@@ -5430,7 +7084,12 @@ The store still sees it, with the reason.
 
 ### `POST /api/v1/admin/catalog/reviews/{reviewId}/show`
 
+****Plan feature:** `REVIEWS` (Customers rate and review products delivered to them; stores reply.).**
+
+Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
 - **Who:** Signed in as MODERATOR or ADMIN.
+- **Plan feature:** `REVIEWS` (403 `FEATURE_NOT_IN_PLAN` without it)
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
 
 | Parameter | In | Type | Rules | Meaning |
@@ -5460,6 +7119,226 @@ The store still sees it, with the reason.
 
 </details>
 
+### `GET /api/v1/admin/catalog/sponsorships`
+
+****Plan feature:** `SPONSORED_PRODUCTS` (Stores pay to show products in sponsored places.).**
+
+Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as MODERATOR or ADMIN or FINANCE.
+- **Plan feature:** `SPONSORED_PRODUCTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `status` | query | string | pattern `^(REQUESTED\|LIVE\|ENDED\|REJECTED\|CANCELLED)$` |  |
+| `page` | query | integer | min 0; default `0` |  |
+| `size` | query | integer | min 1; max 50; default `20` |  |
+
+**Response** 200: `data` is `CursorPageSponsorship`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `content` | object[] |  |
+| `content[][].id` | string (uuid) |  |
+| `content[][].vendorId` | string (uuid) |  |
+| `content[][].vendorName` | string |  |
+| `content[][].productId` | string (uuid) |  |
+| `content[][].productSlug` | string |  |
+| `content[][].productTitle` | string |  |
+| `content[][].days` | integer |  |
+| `content[][].dailyRate` | number |  |
+| `content[][].fee` | number |  |
+| `content[][].vat` | number |  |
+| `content[][].status` | string |  |
+| `content[][].startsAt` | string (date-time) |  |
+| `content[][].endsAt` | string (date-time) |  |
+| `content[][].reason` | string |  |
+| `content[][].decidedAt` | string (date-time) |  |
+| `content[][].impressions` | integer |  |
+| `content[][].clicks` | integer |  |
+| `content[][].createdAt` | string (date-time) |  |
+| `nextCursor` | string |  |
+| `hasMore` | boolean |  |
+
+</details>
+
+### `GET /api/v1/admin/catalog/sponsorships/settings`
+
+****Plan feature:** `SPONSORED_PRODUCTS` (Stores pay to show products in sponsored places.).**
+
+Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as MODERATOR or ADMIN or FINANCE.
+- **Plan feature:** `SPONSORED_PRODUCTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Settings`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `enabled` | boolean |  |
+| `dailyRate` | number |  |
+| `vatRateBps` | integer |  |
+| `maxSlots` | integer |  |
+| `updatedBy` | string |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `PUT /api/v1/admin/catalog/sponsorships/settings`
+
+**The daily rate, VAT and slots per page.**
+
+Requests already made keep their price. **Plan feature:** `SPONSORED_PRODUCTS` (Stores pay to show products in sponsored places.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as ADMIN.
+- **Plan feature:** `SPONSORED_PRODUCTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`SettingsRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `enabled` | boolean | **required** |  |
+| `dailyRate` | number | **required**; min 0; max 1000000 |  |
+| `vatRateBps` | integer | min 0; max 5000 |  |
+| `maxSlots` | integer | min 1; max 12 |  |
+
+```json
+{
+  "enabled": true,
+  "dailyRate": 100.0,
+  "vatRateBps": 1,
+  "maxSlots": 1
+}
+```
+
+**Response** 200: `data` is `Settings`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `enabled` | boolean |  |
+| `dailyRate` | number |  |
+| `vatRateBps` | integer |  |
+| `maxSlots` | integer |  |
+| `updatedBy` | string |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/admin/catalog/sponsorships/{sponsorshipId}/approve`
+
+**Approve: runs from now for the days asked; the fee and VAT go to the store's next settlement.**
+
+**Plan feature:** `SPONSORED_PRODUCTS` (Stores pay to show products in sponsored places.). Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as MODERATOR or ADMIN.
+- **Plan feature:** `SPONSORED_PRODUCTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `sponsorshipId` | path | string (uuid) | **required** |  |
+
+**Request body** (`DecisionRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `reason` | string | max length 300; pattern `^[^<>\p{Cntrl}]*$` |  |
+
+```json
+{
+  "reason": "Explain why, at least five characters"
+}
+```
+
+**Response** 200: `data` is `Sponsorship`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `vendorId` | string (uuid) |  |
+| `vendorName` | string |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `days` | integer |  |
+| `dailyRate` | number |  |
+| `fee` | number |  |
+| `vat` | number |  |
+| `status` | string |  |
+| `startsAt` | string (date-time) |  |
+| `endsAt` | string (date-time) |  |
+| `reason` | string |  |
+| `decidedAt` | string (date-time) |  |
+| `impressions` | integer |  |
+| `clicks` | integer |  |
+| `createdAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/admin/catalog/sponsorships/{sponsorshipId}/reject`
+
+****Plan feature:** `SPONSORED_PRODUCTS` (Stores pay to show products in sponsored places.).**
+
+Without it: 403 `FEATURE_NOT_IN_PLAN`.
+
+- **Who:** Signed in as MODERATOR or ADMIN.
+- **Plan feature:** `SPONSORED_PRODUCTS` (403 `FEATURE_NOT_IN_PLAN` without it)
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `sponsorshipId` | path | string (uuid) | **required** |  |
+
+**Request body** (`RejectRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `reason` | string | **required**; max length 300; pattern `^[^<>\p{Cntrl}]*$` |  |
+
+```json
+{
+  "reason": "Explain why, at least five characters"
+}
+```
+
+**Response** 200: `data` is `Sponsorship`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `vendorId` | string (uuid) |  |
+| `vendorName` | string |  |
+| `productId` | string (uuid) |  |
+| `productSlug` | string |  |
+| `productTitle` | string |  |
+| `days` | integer |  |
+| `dailyRate` | number |  |
+| `fee` | number |  |
+| `vat` | number |  |
+| `status` | string |  |
+| `startsAt` | string (date-time) |  |
+| `endsAt` | string (date-time) |  |
+| `reason` | string |  |
+| `decidedAt` | string (date-time) |  |
+| `impressions` | integer |  |
+| `clicks` | integer |  |
+| `createdAt` | string (date-time) |  |
+
+</details>
+
 ### Error codes of catalog-service
 
 Besides the common ones in the README. Each endpoint's description names the codes it is known for;
@@ -5474,10 +7353,13 @@ switch on `code`, and show `message` (it is written for the user).
 | 404 | `CATEGORY_NOT_FOUND` | Category not found. |
 | 404 | `COMMISSION_RULE_NOT_FOUND` | Commission rule not found. |
 | 404 | `PRODUCT_NOT_FOUND` | Product not found. |
+| 404 | `QUESTION_NOT_FOUND` | Question not found. |
 | 404 | `REVIEW_NOT_FOUND` | Review not found. |
+| 404 | `SPONSORSHIP_NOT_FOUND` | Sponsorship not found. |
 | 404 | `TERM_NOT_FOUND` | Prohibited term not found. |
 | 404 | `VARIANT_NOT_FOUND` | Variant not found. |
 | 404 | `VENDOR_NOT_FOUND` | Vendor not found. |
+| 409 | `ALREADY_IN_STOCK` | This item is in stock. You can order it now. |
 | 409 | `BRAND_NAME_TAKEN` | A brand with this name already exists. |
 | 409 | `CATEGORY_NAME_TAKEN` | A category with this name already exists at this level. |
 | 409 | `COMMISSION_RULE_ENDED` | This commission rule has already ended. |
@@ -5487,12 +7369,15 @@ switch on `code`, and show `message` (it is written for the user).
 | 409 | `INVALID_PRODUCT_TRANSITION` | This action is not possible in the product's current status. |
 | 409 | `PRODUCT_NOT_EDITABLE` | This product can no longer be changed. |
 | 409 | `SKU_ALREADY_USED` | This SKU is already used by another of your variants. |
+| 409 | `SPONSORSHIP_ALREADY_REQUESTED` | This product already has a sponsorship requested or running. |
+| 409 | `SPONSORSHIP_NOT_PENDING` | This sponsorship has already been decided. |
 | 409 | `TERM_ALREADY_EXISTS` | This term is already on the prohibited list. |
 | 409 | `VENDOR_NOT_ACTIVE` | The vendor is not active. |
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
 | 422 | `CATEGORY_INACTIVE` | This category is not open for new listings. Please choose another one. |
 | 422 | `CATEGORY_TOO_DEEP` | Categories can be at most three levels deep. |
 | 422 | `COMMISSION_OUT_OF_BOUNDS` | This commission rate is outside the range the platform allows this marketplace. |
+| 422 | `IMPORT_INVALID` | The file has errors. Nothing was imported; please fix the rows listed and try again. |
 | 422 | `LAST_ACTIVE_VARIANT` | A listed product needs at least one active variant. Hide the product instead. |
 | 422 | `PRODUCT_HAS_NO_VARIANTS` | This product is sold as a single item without variants. |
 | 422 | `PRODUCT_HAS_VARIANTS` | This product has variants. Change the price on each variant. |
@@ -5500,8 +7385,13 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `PROHIBITED_CONTENT` | The listing contains words that are not allowed on the marketplace. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `REVIEW_NOT_ALLOWED` | You can review a product once it has been delivered to you. |
+| 422 | `SPONSORSHIP_PRODUCT_NOT_LIVE` | Only a product that is live in the shop can be sponsored. |
+| 422 | `SPONSORSHIP_UNAVAILABLE` | Sponsored placements are not offered on this marketplace right now. |
+| 422 | `TOO_MANY_STOCK_ALERTS` | You are already waiting for 50 items. Please remove one first. |
 | 422 | `TOO_MANY_VARIANTS` | A product can have at most 50 variants. |
 | 422 | `WISHLIST_FULL` | Your wishlist can hold up to 200 products. Please remove one first. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Stock (inventory-service)
 
@@ -5509,7 +7399,7 @@ switch on `code`, and show `message` (it is written for the user).
 
 **The vendor's stock: physical, reserved, available and damaged per variant.**
 
-Filter by SKU or low stock. Paged. Needs MANAGE_INVENTORY.
+Filter by SKU, low stock or damaged goods. Paged. Needs MANAGE_INVENTORY.
 
 - **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_INVENTORY` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
 - **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
@@ -5519,6 +7409,7 @@ Filter by SKU or low stock. Paged. Needs MANAGE_INVENTORY.
 | `vendorId` | path | string (uuid) | **required** |  |
 | `q` | query | string | max length 64 |  |
 | `lowStock` | query | boolean | default `false` |  |
+| `damaged` | query | boolean | default `false` |  |
 | `page` | query | integer | default `0` |  |
 | `size` | query | integer | default `20` |  |
 | `sort` | query | string |  |  |
@@ -5640,7 +7531,7 @@ Cursor-paginated. Needs MANAGE_INVENTORY.
 
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
-| `type` | enum | **required**; one of `RESTOCK`, `ADJUSTMENT`, `COUNT`, `DAMAGE`, `RESERVE`, `RELEASE`, `EXPIRE`, `DISPATCH`, `RETURN_RESTOCK`, `RETURN_DAMAGED`, `TRANSFER`, `TRANSFER_OUT`, `TRANSFER_IN` |  |
+| `type` | enum | **required**; one of `RESTOCK`, `ADJUSTMENT`, `COUNT`, `DAMAGE`, `DAMAGE_DISPOSED`, `DAMAGE_REPAIRED`, `RESERVE`, `RELEASE`, `EXPIRE`, `DISPATCH`, `RETURN_RESTOCK`, `RETURN_DAMAGED`, `TRANSFER`, `TRANSFER_OUT`, `TRANSFER_IN` |  |
 | `quantity` | integer | min -100000; max 100000 |  |
 | `reason` | string | max length 500; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `warehouseId` | string (uuid) |  |  |
@@ -5815,6 +7706,8 @@ Needs MANAGE_INVENTORY.
 | `[].city` | string |  |
 | `[].area` | string |  |
 | `[].phone` | string |  |
+| `[].latitude` | number |  |
+| `[].longitude` | number |  |
 | `[].main` | boolean |  |
 | `[].active` | boolean |  |
 | `[].units` | integer |  |
@@ -5845,6 +7738,8 @@ Needs MANAGE_INVENTORY.
 | `city` | string | max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `area` | string | max length 150; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `phone` | string | pattern `^(\+?[0-9]{7,15})?$` |  |
+| `latitude` | number | min -90; max 90 |  |
+| `longitude` | number | min -180; max 180 |  |
 
 ```json
 {
@@ -5854,7 +7749,9 @@ Needs MANAGE_INVENTORY.
   "district": "text",
   "city": "text",
   "area": "text",
-  "phone": "+9779812345678"
+  "phone": "+9779812345678",
+  "latitude": 100.0,
+  "longitude": 100.0
 }
 ```
 
@@ -5872,6 +7769,8 @@ Needs MANAGE_INVENTORY.
 | `city` | string |  |
 | `area` | string |  |
 | `phone` | string |  |
+| `latitude` | number |  |
+| `longitude` | number |  |
 | `main` | boolean |  |
 | `active` | boolean |  |
 | `units` | integer |  |
@@ -5903,6 +7802,8 @@ Needs MANAGE_INVENTORY.
 | `city` | string | max length 60; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `area` | string | max length 150; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `phone` | string | pattern `^(\+?[0-9]{7,15})?$` |  |
+| `latitude` | number | min -90; max 90 |  |
+| `longitude` | number | min -180; max 180 |  |
 
 ```json
 {
@@ -5912,7 +7813,9 @@ Needs MANAGE_INVENTORY.
   "district": "text",
   "city": "text",
   "area": "text",
-  "phone": "+9779812345678"
+  "phone": "+9779812345678",
+  "latitude": 100.0,
+  "longitude": 100.0
 }
 ```
 
@@ -5930,6 +7833,8 @@ Needs MANAGE_INVENTORY.
 | `city` | string |  |
 | `area` | string |  |
 | `phone` | string |  |
+| `latitude` | number |  |
+| `longitude` | number |  |
 | `main` | boolean |  |
 | `active` | boolean |  |
 | `units` | integer |  |
@@ -5964,6 +7869,8 @@ Needs MANAGE_INVENTORY.
 | `city` | string |  |
 | `area` | string |  |
 | `phone` | string |  |
+| `latitude` | number |  |
+| `longitude` | number |  |
 | `main` | boolean |  |
 | `active` | boolean |  |
 | `units` | integer |  |
@@ -6000,6 +7907,8 @@ Needs MANAGE_INVENTORY.
 | `city` | string |  |
 | `area` | string |  |
 | `phone` | string |  |
+| `latitude` | number |  |
+| `longitude` | number |  |
 | `main` | boolean |  |
 | `active` | boolean |  |
 | `units` | integer |  |
@@ -6036,6 +7945,8 @@ Needs MANAGE_INVENTORY.
 | `city` | string |  |
 | `area` | string |  |
 | `phone` | string |  |
+| `latitude` | number |  |
+| `longitude` | number |  |
 | `main` | boolean |  |
 | `active` | boolean |  |
 | `units` | integer |  |
@@ -6121,6 +8032,8 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `TRANSFER_RECEIPT_EXCEEDS_SENT` | More units are being received than were sent. |
 | 422 | `WAREHOUSE_INACTIVE` | This warehouse is closed. Open it again or choose another. |
 | 422 | `WAREHOUSE_LIMIT_REACHED` | A store can have up to 20 warehouses. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Cart, checkout and orders (order-service)
 
@@ -6147,6 +8060,8 @@ switch on `code`, and show `message` (it is written for the user).
 | `[].area` | string |  |
 | `[].landmark` | string |  |
 | `[].isDefault` | boolean |  |
+| `[].latitude` | number |  |
+| `[].longitude` | number |  |
 
 </details>
 
@@ -6172,6 +8087,8 @@ The first one becomes the default. At most 10.
 | `area` | string | **required**; max length 200; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `landmark` | string | max length 200; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `makeDefault` | boolean |  | use this address by default at checkout; the first address is always the default |
+| `latitude` | number | min -90; max 90 |  |
+| `longitude` | number | min -180; max 180 |  |
 
 ```json
 {
@@ -6183,7 +8100,9 @@ The first one becomes the default. At most 10.
   "city": "text",
   "area": "text",
   "landmark": "text",
-  "makeDefault": true
+  "makeDefault": true,
+  "latitude": 100.0,
+  "longitude": 100.0
 }
 ```
 
@@ -6203,6 +8122,8 @@ The first one becomes the default. At most 10.
 | `area` | string |  |
 | `landmark` | string |  |
 | `isDefault` | boolean |  |
+| `latitude` | number |  |
+| `longitude` | number |  |
 
 </details>
 
@@ -6232,6 +8153,8 @@ Orders already placed keep the address they were placed with.
 | `area` | string | **required**; max length 200; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `landmark` | string | max length 200; pattern `^[^<>\p{Cntrl}]*$` |  |
 | `makeDefault` | boolean |  | use this address by default at checkout; the first address is always the default |
+| `latitude` | number | min -90; max 90 |  |
+| `longitude` | number | min -180; max 180 |  |
 
 ```json
 {
@@ -6243,7 +8166,9 @@ Orders already placed keep the address they were placed with.
   "city": "text",
   "area": "text",
   "landmark": "text",
-  "makeDefault": true
+  "makeDefault": true,
+  "latitude": 100.0,
+  "longitude": 100.0
 }
 ```
 
@@ -6263,6 +8188,8 @@ Orders already placed keep the address they were placed with.
 | `area` | string |  |
 | `landmark` | string |  |
 | `isDefault` | boolean |  |
+| `latitude` | number |  |
+| `longitude` | number |  |
 
 </details>
 
@@ -6312,6 +8239,10 @@ If it was the default, the oldest remaining one becomes the default.
 | `stores[][].lines[][].discountShare` | number |  |
 | `stores[][].lines[][].netAmount` | number |  |
 | `stores[][].lines[][].issue` | enum |  |
+| `stores[][].lines[][].offerPrice` | number |  |
+| `stores[][].deliveryCharge` | number |  |
+| `stores[][].distanceKm` | number |  |
+| `stores[][].deliveryIssue` | string |  |
 | `goodsSubtotal` | number |  |
 | `discount` | number |  |
 | `couponCode` | string |  |
@@ -6319,6 +8250,9 @@ If it was the default, the oldest remaining one becomes the default.
 | `total` | number |  |
 | `itemCount` | integer |  |
 | `blocked` | boolean |  |
+| `deliveryMode` | string |  |
+| `deliveryIssue` | string |  |
+| `couponAutomatic` | boolean |  |
 
 </details>
 
@@ -6385,6 +8319,10 @@ Public.
 | `stores[][].lines[][].discountShare` | number |  |
 | `stores[][].lines[][].netAmount` | number |  |
 | `stores[][].lines[][].issue` | enum |  |
+| `stores[][].lines[][].offerPrice` | number |  |
+| `stores[][].deliveryCharge` | number |  |
+| `stores[][].distanceKm` | number |  |
+| `stores[][].deliveryIssue` | string |  |
 | `goodsSubtotal` | number |  |
 | `discount` | number |  |
 | `couponCode` | string |  |
@@ -6392,6 +8330,9 @@ Public.
 | `total` | number |  |
 | `itemCount` | integer |  |
 | `blocked` | boolean |  |
+| `deliveryMode` | string |  |
+| `deliveryIssue` | string |  |
+| `couponAutomatic` | boolean |  |
 
 </details>
 
@@ -6442,6 +8383,10 @@ Only items on sale can be added; at most 50 different items.
 | `stores[][].lines[][].discountShare` | number |  |
 | `stores[][].lines[][].netAmount` | number |  |
 | `stores[][].lines[][].issue` | enum |  |
+| `stores[][].lines[][].offerPrice` | number |  |
+| `stores[][].deliveryCharge` | number |  |
+| `stores[][].distanceKm` | number |  |
+| `stores[][].deliveryIssue` | string |  |
 | `goodsSubtotal` | number |  |
 | `discount` | number |  |
 | `couponCode` | string |  |
@@ -6449,6 +8394,9 @@ Only items on sale can be added; at most 50 different items.
 | `total` | number |  |
 | `itemCount` | integer |  |
 | `blocked` | boolean |  |
+| `deliveryMode` | string |  |
+| `deliveryIssue` | string |  |
+| `couponAutomatic` | boolean |  |
 
 </details>
 
@@ -6499,6 +8447,10 @@ Only items on sale can be added; at most 50 different items.
 | `stores[][].lines[][].discountShare` | number |  |
 | `stores[][].lines[][].netAmount` | number |  |
 | `stores[][].lines[][].issue` | enum |  |
+| `stores[][].lines[][].offerPrice` | number |  |
+| `stores[][].deliveryCharge` | number |  |
+| `stores[][].distanceKm` | number |  |
+| `stores[][].deliveryIssue` | string |  |
 | `goodsSubtotal` | number |  |
 | `discount` | number |  |
 | `couponCode` | string |  |
@@ -6506,6 +8458,9 @@ Only items on sale can be added; at most 50 different items.
 | `total` | number |  |
 | `itemCount` | integer |  |
 | `blocked` | boolean |  |
+| `deliveryMode` | string |  |
+| `deliveryIssue` | string |  |
+| `couponAutomatic` | boolean |  |
 
 </details>
 
@@ -6544,6 +8499,10 @@ Only items on sale can be added; at most 50 different items.
 | `stores[][].lines[][].discountShare` | number |  |
 | `stores[][].lines[][].netAmount` | number |  |
 | `stores[][].lines[][].issue` | enum |  |
+| `stores[][].lines[][].offerPrice` | number |  |
+| `stores[][].deliveryCharge` | number |  |
+| `stores[][].distanceKm` | number |  |
+| `stores[][].deliveryIssue` | string |  |
 | `goodsSubtotal` | number |  |
 | `discount` | number |  |
 | `couponCode` | string |  |
@@ -6551,6 +8510,9 @@ Only items on sale can be added; at most 50 different items.
 | `total` | number |  |
 | `itemCount` | integer |  |
 | `blocked` | boolean |  |
+| `deliveryMode` | string |  |
+| `deliveryIssue` | string |  |
+| `couponAutomatic` | boolean |  |
 
 </details>
 
@@ -6608,6 +8570,10 @@ An item already there keeps the larger quantity; items no longer on sale, or bey
 | `stores[][].lines[][].discountShare` | number |  |
 | `stores[][].lines[][].netAmount` | number |  |
 | `stores[][].lines[][].issue` | enum |  |
+| `stores[][].lines[][].offerPrice` | number |  |
+| `stores[][].deliveryCharge` | number |  |
+| `stores[][].distanceKm` | number |  |
+| `stores[][].deliveryIssue` | string |  |
 | `goodsSubtotal` | number |  |
 | `discount` | number |  |
 | `couponCode` | string |  |
@@ -6615,6 +8581,9 @@ An item already there keeps the larger quantity; items no longer on sale, or bey
 | `total` | number |  |
 | `itemCount` | integer |  |
 | `blocked` | boolean |  |
+| `deliveryMode` | string |  |
+| `deliveryIssue` | string |  |
+| `couponAutomatic` | boolean |  |
 
 </details>
 
@@ -6632,10 +8601,12 @@ Send the total back when placing the order. Coupon problems are reported as erro
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
 | `couponCode` | string | max length 30; pattern `^[A-Za-z0-9][A-Za-z0-9_-]{2,29}$` |  |
+| `addressId` | string (uuid) |  |  |
 
 ```json
 {
-  "couponCode": "CODE1"
+  "couponCode": "CODE1",
+  "addressId": "01a25983-0ebf-7582-8b31-38faa5830b6b"
 }
 ```
 
@@ -6663,6 +8634,10 @@ Send the total back when placing the order. Coupon problems are reported as erro
 | `stores[][].lines[][].discountShare` | number |  |
 | `stores[][].lines[][].netAmount` | number |  |
 | `stores[][].lines[][].issue` | enum |  |
+| `stores[][].lines[][].offerPrice` | number |  |
+| `stores[][].deliveryCharge` | number |  |
+| `stores[][].distanceKm` | number |  |
+| `stores[][].deliveryIssue` | string |  |
 | `goodsSubtotal` | number |  |
 | `discount` | number |  |
 | `couponCode` | string |  |
@@ -6670,6 +8645,32 @@ Send the total back when placing the order. Coupon problems are reported as erro
 | `total` | number |  |
 | `itemCount` | integer |  |
 | `blocked` | boolean |  |
+| `deliveryMode` | string |  |
+| `deliveryIssue` | string |  |
+| `couponAutomatic` | boolean |  |
+
+</details>
+
+### `GET /api/v1/offers`
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `OfferResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].description` | string |  |
+| `[].discountType` | enum |  |
+| `[].discountValue` | number |  |
+| `[].maxDiscount` | number |  |
+| `[].minOrderValue` | number |  |
+| `[].firstOrderOnly` | boolean |  |
+| `[].endsAt` | string (date-time) |  |
+| `[].everyItem` | boolean |  |
+| `[].categoryPaths` | string[] |  |
 
 </details>
 
@@ -6804,6 +8805,8 @@ Stock is held at once. Prepaid orders must be fully paid by paymentDueAt or they
 | `vendorOrders[][].items[][].commissionRateBps` | integer |  |
 | `vendorOrders[][].items[][].returnWindowDays` | integer |  |
 | `vendorOrders[][].items[][].returnWindowEndsAt` | string (date-time) |  |
+| `vendorOrders[][].deliveryCharge` | number |  |
+| `vendorOrders[][].distanceKm` | number |  |
 | `history` | object[] |  |
 | `history[][].vendorOrderNumber` | string |  |
 | `history[][].fromStatus` | string |  |
@@ -6813,6 +8816,17 @@ Stock is held at once. Prepaid orders must be fully paid by paymentDueAt or they
 | `history[][].at` | string (date-time) |  |
 
 </details>
+
+### `GET /api/v1/orders/my-data`
+
+**Addresses, orders with their items, and returns: the orders part of "download my data".**
+
+Signed-in customer.
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `map of any`.
 
 ### `GET /api/v1/orders/returns`
 
@@ -7008,6 +9022,8 @@ One open request can cover several units.
 | `vendorOrders[][].items[][].commissionRateBps` | integer |  |
 | `vendorOrders[][].items[][].returnWindowDays` | integer |  |
 | `vendorOrders[][].items[][].returnWindowEndsAt` | string (date-time) |  |
+| `vendorOrders[][].deliveryCharge` | number |  |
+| `vendorOrders[][].distanceKm` | number |  |
 | `history` | object[] |  |
 | `history[][].vendorOrderNumber` | string |  |
 | `history[][].fromStatus` | string |  |
@@ -7109,6 +9125,8 @@ Only possible while nothing has been dispatched (guide 7.4).
 | `vendorOrders[][].items[][].commissionRateBps` | integer |  |
 | `vendorOrders[][].items[][].returnWindowDays` | integer |  |
 | `vendorOrders[][].items[][].returnWindowEndsAt` | string (date-time) |  |
+| `vendorOrders[][].deliveryCharge` | number |  |
+| `vendorOrders[][].distanceKm` | number |  |
 | `history` | object[] |  |
 | `history[][].vendorOrderNumber` | string |  |
 | `history[][].fromStatus` | string |  |
@@ -7209,6 +9227,8 @@ Only possible while nothing has been dispatched (guide 7.4).
 | `vendorOrders[][].items[][].commissionRateBps` | integer |  |
 | `vendorOrders[][].items[][].returnWindowDays` | integer |  |
 | `vendorOrders[][].items[][].returnWindowEndsAt` | string (date-time) |  |
+| `vendorOrders[][].deliveryCharge` | number |  |
+| `vendorOrders[][].distanceKm` | number |  |
 | `history` | object[] |  |
 | `history[][].vendorOrderNumber` | string |  |
 | `history[][].fromStatus` | string |  |
@@ -7249,16 +9269,69 @@ AWAITING_ACCEPTANCE). Sort: placedAt (default, newest first) or acceptanceDueAt.
 | `content[][].status` | string |  |
 | `content[][].paymentMethod` | string |  |
 | `content[][].readyToShip` | boolean |  |
+| `content[][].awaitingPayment` | boolean |  |
 | `content[][].netAmount` | number |  |
 | `content[][].itemCount` | integer |  |
 | `content[][].placedAt` | string (date-time) |  |
 | `content[][].acceptanceDueAt` | string (date-time) |  |
+| `content[][].sellerAmount` | number |  |
 | `page` | integer |  |
 | `size` | integer |  |
 | `totalElements` | integer |  |
 | `totalPages` | integer |  |
 | `first` | boolean |  |
 | `last` | boolean |  |
+
+</details>
+
+### `GET /api/v1/sales/vendors/{vendorId}/orders/labels`
+
+**Packing slips and shipping labels for up to 50 of the store's orders, in the order asked: recipient, phone, address and the cash the courier collects.**
+
+Only for accepted or dispatched orders; each print is audited. Needs MANAGE_ORDERS.
+
+- **Who:** Signed in as a member of store `{vendorId}`: its owner, or staff with `MANAGE_ORDERS` (checked by the service; 403 `VENDOR_PERMISSION_DENIED` otherwise).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+| `ids` | query | string (uuid)[] | **required**; min items 1; max items 50 |  |
+
+**Response** 200: `data` is `ShippingLabel`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].vendorOrderId` | string (uuid) |  |
+| `[].vendorOrderNumber` | string |  |
+| `[].customerOrderNumber` | string |  |
+| `[].storeName` | string |  |
+| `[].status` | enum |  |
+| `[].placedAt` | string (date-time) |  |
+| `[].shipTo` | object |  |
+| `[].shipTo.recipientName` | string |  |
+| `[].shipTo.phone` | string |  |
+| `[].shipTo.province` | string |  |
+| `[].shipTo.district` | string |  |
+| `[].shipTo.city` | string |  |
+| `[].shipTo.area` | string |  |
+| `[].shipTo.landmark` | string |  |
+| `[].paymentMethod` | string |  |
+| `[].cashOnDelivery` | boolean |  |
+| `[].goodsTotal` | number |  |
+| `[].collectGoods` | number |  |
+| `[].collectDelivery` | number |  |
+| `[].collectAmount` | number |  |
+| `[].units` | integer |  |
+| `[].items` | object[] |  |
+| `[].items[][].sku` | string |  |
+| `[].items[][].productTitle` | string |  |
+| `[].items[][].variantName` | string |  |
+| `[].items[][].quantity` | integer |  |
+| `[].items[][].unitPrice` | number |  |
+| `[].items[][].lineTotal` | number |  |
 
 </details>
 
@@ -7288,6 +9361,7 @@ No customer contact details. Needs MANAGE_ORDERS.
 | `status` | enum |  |
 | `paymentMethod` | enum |  |
 | `readyToShip` | boolean |  |
+| `awaitingPayment` | boolean |  |
 | `goodsSubtotal` | number |  |
 | `discountTotal` | number |  |
 | `netAmount` | number |  |
@@ -7313,6 +9387,8 @@ No customer contact details. Needs MANAGE_ORDERS.
 | `items[][].commissionRateBps` | integer |  |
 | `items[][].returnWindowDays` | integer |  |
 | `items[][].returnWindowEndsAt` | string (date-time) |  |
+| `earningGoods` | number |  |
+| `commission` | number |  |
 
 </details>
 
@@ -7342,6 +9418,7 @@ Needs MANAGE_ORDERS.
 | `status` | enum |  |
 | `paymentMethod` | enum |  |
 | `readyToShip` | boolean |  |
+| `awaitingPayment` | boolean |  |
 | `goodsSubtotal` | number |  |
 | `discountTotal` | number |  |
 | `netAmount` | number |  |
@@ -7367,6 +9444,8 @@ Needs MANAGE_ORDERS.
 | `items[][].commissionRateBps` | integer |  |
 | `items[][].returnWindowDays` | integer |  |
 | `items[][].returnWindowEndsAt` | string (date-time) |  |
+| `earningGoods` | number |  |
+| `commission` | number |  |
 
 </details>
 
@@ -7396,6 +9475,7 @@ Prepaid orders must be fully paid first (readyToShip). Needs MANAGE_ORDERS.
 | `status` | enum |  |
 | `paymentMethod` | enum |  |
 | `readyToShip` | boolean |  |
+| `awaitingPayment` | boolean |  |
 | `goodsSubtotal` | number |  |
 | `discountTotal` | number |  |
 | `netAmount` | number |  |
@@ -7421,6 +9501,8 @@ Prepaid orders must be fully paid first (readyToShip). Needs MANAGE_ORDERS.
 | `items[][].commissionRateBps` | integer |  |
 | `items[][].returnWindowDays` | integer |  |
 | `items[][].returnWindowEndsAt` | string (date-time) |  |
+| `earningGoods` | number |  |
+| `commission` | number |  |
 
 </details>
 
@@ -7462,6 +9544,7 @@ item damaged): only this store's part is cancelled and its stock released. Needs
 | `status` | enum |  |
 | `paymentMethod` | enum |  |
 | `readyToShip` | boolean |  |
+| `awaitingPayment` | boolean |  |
 | `goodsSubtotal` | number |  |
 | `discountTotal` | number |  |
 | `netAmount` | number |  |
@@ -7487,6 +9570,8 @@ item damaged): only this store's part is cancelled and its stock released. Needs
 | `items[][].commissionRateBps` | integer |  |
 | `items[][].returnWindowDays` | integer |  |
 | `items[][].returnWindowEndsAt` | string (date-time) |  |
+| `earningGoods` | number |  |
+| `commission` | number |  |
 
 </details>
 
@@ -7658,6 +9743,10 @@ ADMIN only. **Plan feature:** `COUPONS` (Marketplace coupons at checkout.). With
 | `[].usedCount` | integer |  |
 | `[].fundedBy` | string |  |
 | `[].active` | boolean |  |
+| `[].firstOrderOnly` | boolean |  |
+| `[].automatic` | boolean |  |
+| `[].everyItem` | boolean |  |
+| `[].categoryPaths` | string[] |  |
 
 </details>
 
@@ -7685,6 +9774,10 @@ ADMIN only. **Plan feature:** `COUPONS` (Marketplace coupons at checkout.). With
 | `usageLimit` | integer | min 1 | total uses across all customers; empty for no limit |
 | `perCustomerLimit` | integer | min 1; max 100 |  |
 | `active` | boolean |  |  |
+| `firstOrderOnly` | boolean |  |  |
+| `automatic` | boolean |  |  |
+| `everyItem` | boolean |  |  |
+| `categoryPaths` | string[] | min items 0; max items 50 |  |
 
 ```json
 {
@@ -7698,7 +9791,13 @@ ADMIN only. **Plan feature:** `COUPONS` (Marketplace coupons at checkout.). With
   "endsAt": "2026-12-09T10:00:00Z",
   "usageLimit": 1,
   "perCustomerLimit": 1,
-  "active": true
+  "active": true,
+  "firstOrderOnly": true,
+  "automatic": true,
+  "everyItem": true,
+  "categoryPaths": [
+    "text"
+  ]
 }
 ```
 
@@ -7722,6 +9821,10 @@ ADMIN only. **Plan feature:** `COUPONS` (Marketplace coupons at checkout.). With
 | `usedCount` | integer |  |
 | `fundedBy` | string |  |
 | `active` | boolean |  |
+| `firstOrderOnly` | boolean |  |
+| `automatic` | boolean |  |
+| `everyItem` | boolean |  |
+| `categoryPaths` | string[] |  |
 
 </details>
 
@@ -7753,6 +9856,10 @@ The code cannot change. Orders already placed keep their discount. ADMIN only. *
 | `usageLimit` | integer | min 1 | total uses across all customers; empty for no limit |
 | `perCustomerLimit` | integer | min 1; max 100 |  |
 | `active` | boolean |  |  |
+| `firstOrderOnly` | boolean |  |  |
+| `automatic` | boolean |  |  |
+| `everyItem` | boolean |  |  |
+| `categoryPaths` | string[] | min items 0; max items 50 |  |
 
 ```json
 {
@@ -7766,7 +9873,13 @@ The code cannot change. Orders already placed keep their discount. ADMIN only. *
   "endsAt": "2026-12-09T10:00:00Z",
   "usageLimit": 1,
   "perCustomerLimit": 1,
-  "active": true
+  "active": true,
+  "firstOrderOnly": true,
+  "automatic": true,
+  "everyItem": true,
+  "categoryPaths": [
+    "text"
+  ]
 }
 ```
 
@@ -7790,6 +9903,87 @@ The code cannot change. Orders already placed keep their discount. ADMIN only. *
 | `usedCount` | integer |  |
 | `fundedBy` | string |  |
 | `active` | boolean |  |
+| `firstOrderOnly` | boolean |  |
+| `automatic` | boolean |  |
+| `everyItem` | boolean |  |
+| `categoryPaths` | string[] |  |
+
+</details>
+
+### `GET /api/v1/admin/delivery-settings`
+
+**The current settings and bands.**
+
+ADMIN only.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Settings`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mode` | enum |  |
+| `roadFactor` | number |  |
+| `freeOver` | number |  |
+| `bands` | object[] | ascending by distance |
+| `bands[][].upToKm` | number |  |
+| `bands[][].charge` | number |  |
+| `updatedBy` | string |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `PUT /api/v1/admin/delivery-settings`
+
+**Replace the settings and all bands.**
+
+Orders already placed keep their delivery charge. ADMIN only.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`SettingsRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `mode` | enum | **required**; one of `FLAT`, `DISTANCE` |  |
+| `roadFactor` | number | **required**; min 1; max 3 | straight-line distance × this ≈ road distance (1.00–3.00; 1.30 suits most cities) |
+| `freeOver` | number | min 0.01 | a store part whose goods reach this is delivered free; null: never |
+| `bands` | object[] | **required**; min items 0; max items 20 |  |
+| `bands[][].upToKm` | number | **required**; min 0.1; max 200 |  |
+| `bands[][].charge` | number | **required**; min 0 |  |
+
+```json
+{
+  "mode": "FLAT",
+  "roadFactor": 100.0,
+  "freeOver": 100.0,
+  "bands": [
+    {
+      "upToKm": 100.0,
+      "charge": 100.0
+    }
+  ]
+}
+```
+
+**Response** 200: `data` is `Settings`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mode` | enum |  |
+| `roadFactor` | number |  |
+| `freeOver` | number |  |
+| `bands` | object[] | ascending by distance |
+| `bands[][].upToKm` | number |  |
+| `bands[][].charge` | number |  |
+| `updatedBy` | string |  |
+| `updatedAt` | string (date-time) |  |
 
 </details>
 
@@ -7806,7 +10000,7 @@ MODERATOR, FINANCE or ADMIN.
 |---|---|---|---|---|
 | `status` | query | string | pattern `PLACED\|CONFIRMED\|PARTIALLY_DISPATCHED\|DISPATCHED\|PARTIALLY_DELIVERED\|DELIVERED\|PARTIALLY_CANCELLED\|CANCELLED` |  |
 | `paymentStatus` | query | string | pattern `UNPAID\|PARTIALLY_PAID\|PAID\|OVERPAID\|PARTIALLY_REFUNDED\|REFUNDED` |  |
-| `orderNumber` | query | string | pattern `^([0-9]{4}/[0-9]{2}-[0-9]{6}\|HB-[0-9]{4,12})$` |  |
+| `orderNumber` | query | string | pattern `^([0-9]{4}-[0-9]{2}-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}\|[0-9]{4}/[0-9]{2}-[0-9]{6}\|HB-[0-9]{4,12})$` |  |
 | `customerId` | query | string (uuid) |  |  |
 | `from` | query | string (date-time) |  |  |
 | `to` | query | string (date-time) |  |  |
@@ -7839,6 +10033,27 @@ MODERATOR, FINANCE or ADMIN.
 | `totalPages` | integer |  |
 | `first` | boolean |  |
 | `last` | boolean |  |
+
+</details>
+
+### `GET /api/v1/admin/orders/daily-limit`
+
+**Orders placed today (Nepal time) against the plan's daily limit.**
+
+MODERATOR, FINANCE or ADMIN.
+
+- **Who:** Signed in as MODERATOR or FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Today`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `used` | integer |  |
+| `limit` | integer |  |
+| `remaining` | integer |  |
 
 </details>
 
@@ -8037,6 +10252,46 @@ MODERATOR, FINANCE or ADMIN.
 
 </details>
 
+### `GET /api/v1/admin/orders/vendor-order-items`
+
+**What customers bought in these store parts (vendor orders, at most 200): customer, items, prices and commission, for finance to check a store's payout against the goods.**
+
+FINANCE or ADMIN.
+
+- **Who:** Signed in as FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `ids` | query | string (uuid)[] | **required**; min items 1; max items 200 |  |
+
+**Response** 200: `data` is `Part`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].vendorOrderId` | string (uuid) |  |
+| `[].orderNumber` | string |  |
+| `[].customerOrderNumber` | string |  |
+| `[].customerName` | string |  |
+| `[].city` | string |  |
+| `[].paymentMethod` | string |  |
+| `[].placedAt` | string (date-time) |  |
+| `[].items` | object[] |  |
+| `[].items[][].productTitle` | string |  |
+| `[].items[][].variantName` | string |  |
+| `[].items[][].sku` | string |  |
+| `[].items[][].quantity` | integer |  |
+| `[].items[][].unitPrice` | number |  |
+| `[].items[][].lineTotal` | number | price × quantity (before any coupon share, which the marketplace funds) |
+| `[].items[][].discountShare` | number |  |
+| `[].items[][].commissionRateBps` | integer |  |
+| `[].items[][].commission` | number | on lineTotal at the rate frozen at checkout, as finance counts it |
+| `[].items[][].returnedQuantity` | integer | received back from the customer (taken off the store's sales) |
+
+</details>
+
 ### `POST /api/v1/admin/orders/vendor-orders/{vendorOrderId}/delivery`
 
 **Record a delivery attempt for a dispatched part: delivered with proof, or failed with reason and cost bearer.**
@@ -8140,6 +10395,8 @@ MODERATOR or ADMIN.
 | `vendorOrders[][].items[][].commissionRateBps` | integer |  |
 | `vendorOrders[][].items[][].returnWindowDays` | integer |  |
 | `vendorOrders[][].items[][].returnWindowEndsAt` | string (date-time) |  |
+| `vendorOrders[][].deliveryCharge` | number |  |
+| `vendorOrders[][].distanceKm` | number |  |
 | `history` | object[] |  |
 | `history[][].vendorOrderNumber` | string |  |
 | `history[][].fromStatus` | string |  |
@@ -8229,6 +10486,8 @@ MODERATOR or ADMIN.
 | `vendorOrders[][].items[][].commissionRateBps` | integer |  |
 | `vendorOrders[][].items[][].returnWindowDays` | integer |  |
 | `vendorOrders[][].items[][].returnWindowEndsAt` | string (date-time) |  |
+| `vendorOrders[][].deliveryCharge` | number |  |
+| `vendorOrders[][].distanceKm` | number |  |
 | `history` | object[] |  |
 | `history[][].vendorOrderNumber` | string |  |
 | `history[][].fromStatus` | string |  |
@@ -8330,6 +10589,8 @@ The store restocks what is resaleable. MODERATOR or ADMIN.
 | `vendorOrders[][].items[][].commissionRateBps` | integer |  |
 | `vendorOrders[][].items[][].returnWindowDays` | integer |  |
 | `vendorOrders[][].items[][].returnWindowEndsAt` | string (date-time) |  |
+| `vendorOrders[][].deliveryCharge` | number |  |
+| `vendorOrders[][].distanceKm` | number |  |
 | `history` | object[] |  |
 | `history[][].vendorOrderNumber` | string |  |
 | `history[][].fromStatus` | string |  |
@@ -8419,6 +10680,8 @@ MODERATOR, FINANCE or ADMIN.
 | `vendorOrders[][].items[][].commissionRateBps` | integer |  |
 | `vendorOrders[][].items[][].returnWindowDays` | integer |  |
 | `vendorOrders[][].items[][].returnWindowEndsAt` | string (date-time) |  |
+| `vendorOrders[][].deliveryCharge` | number |  |
+| `vendorOrders[][].distanceKm` | number |  |
 | `history` | object[] |  |
 | `history[][].vendorOrderNumber` | string |  |
 | `history[][].fromStatus` | string |  |
@@ -8522,6 +10785,8 @@ MODERATOR or ADMIN.
 | `vendorOrders[][].items[][].commissionRateBps` | integer |  |
 | `vendorOrders[][].items[][].returnWindowDays` | integer |  |
 | `vendorOrders[][].items[][].returnWindowEndsAt` | string (date-time) |  |
+| `vendorOrders[][].deliveryCharge` | number |  |
+| `vendorOrders[][].distanceKm` | number |  |
 | `history` | object[] |  |
 | `history[][].vendorOrderNumber` | string |  |
 | `history[][].fromStatus` | string |  |
@@ -8539,6 +10804,7 @@ switch on `code`, and show `message` (it is written for the user).
 
 | HTTP | `code` | Message |
 |---|---|---|
+| 400 | `DELIVERY_SETTINGS_INVALID` | These delivery settings are not valid. |
 | 400 | `INVALID_DATE_RANGE` | Choose a range that ends after it starts and spans at most 400 days. |
 | 403 | `CONFLICT_OF_INTEREST` | You cannot review or moderate a vendor you belong to. |
 | 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
@@ -8554,26 +10820,34 @@ switch on `code`, and show `message` (it is written for the user).
 | 409 | `COUPON_CODE_TAKEN` | A coupon with this code already exists. |
 | 409 | `INSUFFICIENT_STOCK` | Some items do not have enough stock. Please reduce the quantity. |
 | 409 | `INVALID_RETURN_TRANSITION` | This return request is no longer in a state that allows that. |
+| 409 | `LABEL_NOT_AVAILABLE` | A shipping label can be printed once the order is accepted. |
 | 409 | `ORDER_NOT_PAYABLE` | This order has nothing left to pay. |
 | 409 | `PAYMENT_DEADLINE_PASSED` | The time to pay for this order has passed. |
 | 409 | `PRICE_CHANGED` | Prices or your total have changed. Please review your order before placing it. |
 | 409 | `VENDOR_NOT_ACTIVE` | The vendor is not active. |
 | 422 | `ADDRESS_LIMIT_REACHED` | You can save up to 10 addresses. Please remove one first. |
+| 422 | `ADDRESS_LOCATION_REQUIRED` | Delivery here is priced by distance: put your address on the map first. |
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
 | 422 | `CART_EMPTY` | Your cart is empty. |
 | 422 | `CART_LIMIT_REACHED` | Your cart can hold up to 50 different items. |
 | 422 | `COUPON_ALREADY_USED` | You have already used this coupon. |
+| 422 | `COUPON_FIRST_ORDER_ONLY` | This coupon is only for your first order. |
 | 422 | `COUPON_MINIMUM_NOT_MET` | Your order does not reach this coupon's minimum value. |
 | 422 | `COUPON_NOT_ACTIVE` | This coupon is not valid at the moment. |
 | 422 | `COUPON_USAGE_LIMIT_REACHED` | This coupon has been fully used. |
+| 422 | `DELIVERY_OUT_OF_AREA` | A store in your cart does not deliver this far. Remove its items or choose a nearer address. |
 | 422 | `INVALID_ORDER_TRANSITION` | This action is not allowed in the order's current status. |
 | 422 | `ORDER_NOT_CANCELLABLE` | This order can no longer be cancelled; items already dispatched can be refused or returned. |
+| 422 | `PAYMENT_METHOD_UNAVAILABLE` | This payment method is not available right now. Please choose another. |
+| 422 | `PAYMENT_REQUIRED_BEFORE_ACCEPTANCE` | This order is not paid yet. You can accept it once the payment is confirmed. |
 | 422 | `PAYMENT_REQUIRED_BEFORE_DISPATCH` | Prepaid orders can be dispatched only when fully paid. |
 | 422 | `PRODUCT_UNAVAILABLE` | Some items are no longer available. Please remove them from your cart. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `RETURN_NOT_ALLOWED` | This item can be returned only after delivery, while its return window is open. |
 | 422 | `RETURN_QUANTITY_EXCEEDED` | That is more units than were delivered and not already being returned. |
 | 422 | `TOO_MANY_VENDORS` | One order can include items from up to 20 stores. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Payments and refunds (payment-service)
 
@@ -8784,6 +11058,7 @@ Khalti's lookup API decides.
 | `[].decidedAt` | string (date-time) |  |
 | `[].recordedByStaff` | boolean |  |
 | `[].createdAt` | string (date-time) |  |
+| `[].qrCodeName` | string |  |
 
 </details>
 
@@ -8809,6 +11084,7 @@ It shows as SUBMITTED until staff check it. The same reference cannot be reporte
 | `payerName` | string | max length 100; pattern `^[^<>]*$` |  |
 | `proofUrl` | string | max length 500; pattern `^https://[^\s<>"]{4,490}$` | optional https link to a screenshot or receipt (uploaded elsewhere) |
 | `note` | string | max length 300; pattern `^[^<>]*$` |  |
+| `qrCodeId` | string (uuid) |  | for QR: which of the marketplace's QR codes was scanned |
 
 ```json
 {
@@ -8819,7 +11095,8 @@ It shows as SUBMITTED until staff check it. The same reference cannot be reporte
   "paidAt": "2026-12-09T10:00:00Z",
   "payerName": "Some name",
   "proofUrl": "https://example.com/x",
-  "note": "Optional note"
+  "note": "Optional note",
+  "qrCodeId": "01a25983-0ebf-7582-8b31-38faa5830b6b"
 }
 ```
 
@@ -8845,12 +11122,13 @@ It shows as SUBMITTED until staff check it. The same reference cannot be reporte
 | `decidedAt` | string (date-time) |  |
 | `recordedByStaff` | boolean |  |
 | `createdAt` | string (date-time) |  |
+| `qrCodeName` | string |  |
 
 </details>
 
 ### `GET /api/v1/payments/manual/instructions`
 
-**Where to pay: the bank account and/or the QR to scan, for the methods this marketplace offers.**
+**Where to pay: the bank account and/or the QR codes to scan (any one; say which in the report), for the methods this marketplace offers.**
 
 Put the order number in the remarks.
 
@@ -8871,6 +11149,14 @@ Put the order number in the remarks.
 | `[].qrImageUrl` | string |  |
 | `[].note` | string |  |
 | `[].updatedAt` | string (date-time) |  |
+| `[].qrCodes` | object[] |  |
+| `[].qrCodes[][].id` | string (uuid) |  |
+| `[].qrCodes[][].name` | string |  |
+| `[].qrCodes[][].uploaded` | boolean |  |
+| `[].qrCodes[][].imageUrl` | string |  |
+| `[].qrCodes[][].active` | boolean |  |
+| `[].qrCodes[][].position` | integer |  |
+| `[].qrCodes[][].updatedAt` | string (date-time) |  |
 
 </details>
 
@@ -8894,6 +11180,21 @@ Put the order number in the remarks.
 | `[].available` | boolean |  |
 
 </details>
+
+### `GET /api/v1/payments/qr-codes/{id}/image`
+
+**The picture of a QR code customers can pay to.**
+
+Public: it is shown at checkout.
+
+- **Who:** Public: no sign-in needed.
+- **Headers:** `X-Tenant`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `id` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
 
 ### `GET /api/v1/payments/{paymentId}`
 
@@ -9009,6 +11310,64 @@ If it cannot be reached, the payment is unchanged and we keep checking.
 
 </details>
 
+### `GET /api/v1/admin/payments/collections`
+
+**Money received per day: cash on delivery against online (eSewa, Khalti, QR, bank transfer), with today's totals first.**
+
+Dates are in the marketplace's time zone; default the last 30 days; at most 92. FINANCE or ADMIN.
+
+- **Who:** Signed in as FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date) |  |  |
+| `to` | query | string (date) |  |  |
+
+**Response** 200: `data` is `Report`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `timeZone` | string |  |
+| `today` | string (date) |  |
+| `todayTotals` | object |  |
+| `todayTotals.date` | string (date) |  |
+| `todayTotals.cashOnDelivery` | number |  |
+| `todayTotals.esewa` | number |  |
+| `todayTotals.khalti` | number |  |
+| `todayTotals.qr` | number |  |
+| `todayTotals.bankTransfer` | number |  |
+| `todayTotals.online` | number | eSewa + Khalti + QR + bank transfer |
+| `todayTotals.total` | number |  |
+| `todayTotals.payments` | integer |  |
+| `todayTotals.cashWaiting` | number | cash recorded by staff, not yet verified (not in total) |
+| `rangeTotals` | object |  |
+| `rangeTotals.date` | string (date) |  |
+| `rangeTotals.cashOnDelivery` | number |  |
+| `rangeTotals.esewa` | number |  |
+| `rangeTotals.khalti` | number |  |
+| `rangeTotals.qr` | number |  |
+| `rangeTotals.bankTransfer` | number |  |
+| `rangeTotals.online` | number | eSewa + Khalti + QR + bank transfer |
+| `rangeTotals.total` | number |  |
+| `rangeTotals.payments` | integer |  |
+| `rangeTotals.cashWaiting` | number | cash recorded by staff, not yet verified (not in total) |
+| `days` | object[] |  |
+| `days[][].date` | string (date) |  |
+| `days[][].cashOnDelivery` | number |  |
+| `days[][].esewa` | number |  |
+| `days[][].khalti` | number |  |
+| `days[][].qr` | number |  |
+| `days[][].bankTransfer` | number |  |
+| `days[][].online` | number | eSewa + Khalti + QR + bank transfer |
+| `days[][].total` | number |  |
+| `days[][].payments` | integer |  |
+| `days[][].cashWaiting` | number | cash recorded by staff, not yet verified (not in total) |
+
+</details>
+
 ### `GET /api/v1/admin/payments/instructions`
 
 **The bank account and QR customers are shown.**
@@ -9032,12 +11391,20 @@ ADMIN.
 | `[].qrImageUrl` | string |  |
 | `[].note` | string |  |
 | `[].updatedAt` | string (date-time) |  |
+| `[].qrCodes` | object[] |  |
+| `[].qrCodes[][].id` | string (uuid) |  |
+| `[].qrCodes[][].name` | string |  |
+| `[].qrCodes[][].uploaded` | boolean |  |
+| `[].qrCodes[][].imageUrl` | string |  |
+| `[].qrCodes[][].active` | boolean |  |
+| `[].qrCodes[][].position` | integer |  |
+| `[].qrCodes[][].updatedAt` | string (date-time) |  |
 
 </details>
 
 ### `PUT /api/v1/admin/payments/instructions/{method}`
 
-**Set where customers pay by <code>BANK_TRANSFER</code> (bank, account name and number) or <code>QR</code> (an https link to the QR image).**
+**Set where customers pay by <code>BANK_TRANSFER</code> (bank, account name and number) or <code>QR</code> (the name on the account and a note; the codes themselves are under /qr-codes).**
 
 Customers see it only while the plan offers the method. ADMIN.
 
@@ -9084,6 +11451,14 @@ Customers see it only while the plan offers the method. ADMIN.
 | `qrImageUrl` | string |  |
 | `note` | string |  |
 | `updatedAt` | string (date-time) |  |
+| `qrCodes` | object[] |  |
+| `qrCodes[][].id` | string (uuid) |  |
+| `qrCodes[][].name` | string |  |
+| `qrCodes[][].uploaded` | boolean |  |
+| `qrCodes[][].imageUrl` | string |  |
+| `qrCodes[][].active` | boolean |  |
+| `qrCodes[][].position` | integer |  |
+| `qrCodes[][].updatedAt` | string (date-time) |  |
 
 </details>
 
@@ -9169,6 +11544,7 @@ Another person verifies it. Idempotency-Key required. FINANCE or ADMIN.
 | `payerName` | string | max length 100; pattern `^[^<>]*$` |  |
 | `proofUrl` | string | max length 500; pattern `^https://[^\s<>"]{4,490}$` | optional https link to a screenshot or receipt (uploaded elsewhere) |
 | `note` | string | max length 300; pattern `^[^<>]*$` |  |
+| `qrCodeId` | string (uuid) |  | for QR: which of the marketplace's QR codes was scanned |
 
 ```json
 {
@@ -9179,7 +11555,8 @@ Another person verifies it. Idempotency-Key required. FINANCE or ADMIN.
   "paidAt": "2026-12-09T10:00:00Z",
   "payerName": "Some name",
   "proofUrl": "https://example.com/x",
-  "note": "Optional note"
+  "note": "Optional note",
+  "qrCodeId": "01a25983-0ebf-7582-8b31-38faa5830b6b"
 }
 ```
 
@@ -9205,6 +11582,7 @@ Another person verifies it. Idempotency-Key required. FINANCE or ADMIN.
 | `decidedAt` | string (date-time) |  |
 | `recordedByStaff` | boolean |  |
 | `createdAt` | string (date-time) |  |
+| `qrCodeName` | string |  |
 
 </details>
 
@@ -9239,6 +11617,7 @@ Another person verifies it. Idempotency-Key required. FINANCE or ADMIN.
 | `decidedAt` | string (date-time) |  |
 | `recordedByStaff` | boolean |  |
 | `createdAt` | string (date-time) |  |
+| `qrCodeName` | string |  |
 
 </details>
 
@@ -9289,6 +11668,7 @@ FINANCE or ADMIN.
 | `decidedAt` | string (date-time) |  |
 | `recordedByStaff` | boolean |  |
 | `createdAt` | string (date-time) |  |
+| `qrCodeName` | string |  |
 
 </details>
 
@@ -9341,6 +11721,7 @@ Not by whoever recorded it. FINANCE or ADMIN.
 | `decidedAt` | string (date-time) |  |
 | `recordedByStaff` | boolean |  |
 | `createdAt` | string (date-time) |  |
+| `qrCodeName` | string |  |
 
 </details>
 
@@ -9436,6 +11817,163 @@ Payments already started with it are still confirmed. ADMIN. **Plan feature:** `
 
 **Response** 200: `data` is `null`.
 
+### `GET /api/v1/admin/payments/qr-codes`
+
+**Every code, switched off ones included, in the order customers see them.**
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `QrCodeResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].name` | string |  |
+| `[].uploaded` | boolean |  |
+| `[].imageUrl` | string |  |
+| `[].active` | boolean |  |
+| `[].position` | integer |  |
+| `[].updatedAt` | string (date-time) |  |
+
+</details>
+
+### `POST /api/v1/admin/payments/qr-codes`
+
+**Upload a new code (multipart: <code>name</code>, <code>image</code> as PNG, JPEG or WebP, at most 1 MB).**
+
+At most 10.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `name` | query | string | **required**; min length 2; max length 60; pattern `^[\p{L}\p{N} .,&()'/-]+$` |  |
+
+**Request body** (`object`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `image` | string (binary) | **required** |  |
+
+```json
+{
+  "image": "text"
+}
+```
+
+**Response** 200: `data` is `QrCodeResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `uploaded` | boolean |  |
+| `imageUrl` | string |  |
+| `active` | boolean |  |
+| `position` | integer |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `DELETE /api/v1/admin/payments/qr-codes/{id}`
+
+**Customers no longer see it; payments already reported with it keep its name.**
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `id` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### `PATCH /api/v1/admin/payments/qr-codes/{id}`
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `id` | path | string (uuid) | **required** |  |
+
+**Request body** (`QrCodeChange`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `name` | string | min length 2; max length 60; pattern `^[^<>]*$` |  |
+| `active` | boolean |  |  |
+| `position` | integer | min 0; max 99 |  |
+
+```json
+{
+  "name": "Some name",
+  "active": true,
+  "position": 1
+}
+```
+
+**Response** 200: `data` is `QrCodeResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `uploaded` | boolean |  |
+| `imageUrl` | string |  |
+| `active` | boolean |  |
+| `position` | integer |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `PUT /api/v1/admin/payments/qr-codes/{id}/image`
+
+**A new picture for the same code (multipart: <code>image</code>).**
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `id` | path | string (uuid) | **required** |  |
+
+**Request body** (`object`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `image` | string (binary) | **required** |  |
+
+```json
+{
+  "image": "text"
+}
+```
+
+**Response** 200: `data` is `QrCodeResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `name` | string |  |
+| `uploaded` | boolean |  |
+| `imageUrl` | string |  |
+| `active` | boolean |  |
+| `position` | integer |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
 ### `GET /api/v1/admin/payments/refunds`
 
 **An order's refunds.**
@@ -9467,6 +12005,8 @@ FINANCE or ADMIN.
 | `[].decisionNote` | string |  |
 | `[].decidedAt` | string (date-time) |  |
 | `[].createdAt` | string (date-time) |  |
+| `[].orderNumber` | string |  |
+| `[].paidFrom` | string |  |
 
 </details>
 
@@ -9488,13 +12028,15 @@ It changes the order's balance only once another person approves it. Idempotency
 | `amount` | number | **required**; min 0.01 |  |
 | `reason` | string | **required**; min length 5; max length 300; pattern `^[^<>]*$` |  |
 | `providerReference` | string | **required**; max length 100; pattern `^[A-Za-z0-9_./-]+$` | the refund's reference in the provider's merchant portal |
+| `paidFrom` | string | pattern `^(ESEWA\|KHALTI\|BANK_TRANSFER\|QR)$` |  |
 
 ```json
 {
   "paymentId": "01a25983-0ebf-7582-8b31-38faa5830b6b",
   "amount": 100.0,
   "reason": "Explain why, at least five characters",
-  "providerReference": "text"
+  "providerReference": "text",
+  "paidFrom": "text"
 }
 ```
 
@@ -9516,6 +12058,40 @@ It changes the order's balance only once another person approves it. Idempotency
 | `decisionNote` | string |  |
 | `decidedAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
+| `orderNumber` | string |  |
+| `paidFrom` | string |  |
+
+</details>
+
+### `GET /api/v1/admin/payments/refunds/due`
+
+**Refunds owed and not sent yet, oldest first (at most 200).**
+
+FINANCE or ADMIN.
+
+- **Who:** Signed in as FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `RefundResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].id` | string (uuid) |  |
+| `[].orderId` | string (uuid) |  |
+| `[].paymentId` | string (uuid) |  |
+| `[].amount` | number |  |
+| `[].reason` | string |  |
+| `[].providerReference` | string |  |
+| `[].status` | string |  |
+| `[].requestedBy` | string (uuid) |  |
+| `[].decidedBy` | string (uuid) |  |
+| `[].decisionNote` | string |  |
+| `[].decidedAt` | string (date-time) |  |
+| `[].createdAt` | string (date-time) |  |
+| `[].orderNumber` | string |  |
+| `[].paidFrom` | string |  |
 
 </details>
 
@@ -9562,6 +12138,8 @@ FINANCE or ADMIN.
 | `decisionNote` | string |  |
 | `decidedAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
+| `orderNumber` | string |  |
+| `paidFrom` | string |  |
 
 </details>
 
@@ -9608,6 +12186,58 @@ FINANCE or ADMIN.
 | `decisionNote` | string |  |
 | `decidedAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
+| `orderNumber` | string |  |
+| `paidFrom` | string |  |
+
+</details>
+
+### `POST /api/v1/admin/payments/refunds/{refundId}/sent`
+
+**Record that a refund listed as due has been sent.**
+
+Another person then approves it. FINANCE or ADMIN.
+
+- **Who:** Signed in as FINANCE or ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `refundId` | path | string (uuid) | **required** |  |
+
+**Request body** (`RefundSentRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `providerReference` | string | **required**; max length 100; pattern `^[A-Za-z0-9_./-]+$` |  |
+| `paidFrom` | string | pattern `^(ESEWA\|KHALTI\|BANK_TRANSFER\|QR)$` | where the money was sent from; required for cash collected on delivery |
+
+```json
+{
+  "providerReference": "text",
+  "paidFrom": "text"
+}
+```
+
+**Response** 200: `data` is `RefundResponse`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string (uuid) |  |
+| `orderId` | string (uuid) |  |
+| `paymentId` | string (uuid) |  |
+| `amount` | number |  |
+| `reason` | string |  |
+| `providerReference` | string |  |
+| `status` | string |  |
+| `requestedBy` | string (uuid) |  |
+| `decidedBy` | string (uuid) |  |
+| `decisionNote` | string |  |
+| `decidedAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `orderNumber` | string |  |
+| `paidFrom` | string |  |
 
 </details>
 
@@ -9789,6 +12419,7 @@ switch on `code`, and show `message` (it is written for the user).
 | 404 | `ORDER_NOT_FOUND` | Order not found. |
 | 404 | `PAYMENT_NOT_FOUND` | Payment not found. |
 | 404 | `PROVIDER_NOT_CONFIGURED` | This payment method is not set up. |
+| 404 | `QR_CODE_NOT_FOUND` | QR code not found. |
 | 404 | `REFUND_NOT_FOUND` | Refund not found. |
 | 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
@@ -9797,6 +12428,7 @@ switch on `code`, and show `message` (it is written for the user).
 | 409 | `PAYMENT_ALREADY_RECEIVED` | We have received a payment for this order. Please refresh to see what is left to pay. |
 | 409 | `PAYMENT_IN_PROGRESS` | A payment for this order is still in progress. Please finish it, or try again in a few minutes. |
 | 409 | `PAYMENT_REFERENCE_TAKEN` | A payment with this reference has already been reported. Please check the reference. |
+| 409 | `QR_CODE_NAME_TAKEN` | Another QR code already has this name. Please choose a different name. |
 | 409 | `REFUND_ALREADY_DECIDED` | This refund has already been approved or rejected. |
 | 409 | `REFUND_REFERENCE_TAKEN` | This refund reference is already recorded for this payment. |
 | 409 | `REQUEST_IN_PROGRESS` | The same request is still being processed. Please wait a moment and try again. |
@@ -9809,11 +12441,16 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `PAYMENT_CALLBACK_INVALID` | We could not accept this payment response. If you paid, the payment will be confirmed shortly. |
 | 422 | `PAYMENT_METHOD_UNAVAILABLE` | This payment method is not available right now. Please choose another one. |
 | 422 | `PAYMENT_NOT_RECEIVED` | Only received payments can be refunded. |
+| 422 | `QR_CODE_LIMIT_REACHED` | You can have at most 10 QR codes. Remove one you no longer use first. |
+| 422 | `QR_IMAGE_INVALID` | Upload the QR as a PNG, JPEG or WebP image of at most 1 MB. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `REFUND_EXCEEDS_PAID` | The refund is more than what was received and not yet refunded. |
+| 422 | `REFUND_SOURCE_REQUIRED` | Choose where this refund was sent from: it cannot go back through cash on delivery. |
 | 422 | `TEST_CREDENTIALS_NOT_ALLOWED` | Sandbox credentials cannot be used here. Enter the live merchant credentials. |
 | 422 | `TOO_MANY_PAYMENT_REPORTS` | This order already has 3 payments waiting to be checked. Please wait for them to be checked. |
 | 422 | `WRONG_PAYMENT_METHOD` | This order was placed with another payment method. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Devices and sign-in history (device-service)
 
@@ -10156,6 +12793,8 @@ switch on `code`, and show `message` (it is written for the user).
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Notifications (communication-service)
 
@@ -10348,6 +12987,238 @@ Administrators.
 
 **Response** 200: `data` is `null`.
 
+### `GET /api/v1/admin/email/alerts`
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Settings`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `notifyStores` | boolean |  |
+| `staff` | object[] |  |
+| `staff[][].kind` | enum |  |
+| `staff[][].enabled` | boolean |  |
+| `staff[][].email` | boolean |  |
+
+</details>
+
+### `PUT /api/v1/admin/email/alerts`
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`Settings`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `notifyStores` | boolean |  |  |
+| `staff` | object[] |  |  |
+| `staff[][].kind` | enum | one of `ORDER_PLACED`, `ORDER_ACCEPTED`, `ORDER_DISPATCHED`, `ORDER_DELIVERED`, `DELIVERY_FAILED`, `ORDER_CANCELLED`, `PAYMENT_VERIFIED`, `PAYMENT_REJECTED`, `RETURN_APPROVED`, `RETURN_REJECTED`, `REFUND_SENT`, `BACK_IN_STOCK`, `QUESTION_ANSWERED`, `CART_REMINDER`, `NEW_STORE_ORDER`, `STORE_ORDER_CANCELLED`, `PRODUCT_APPROVED`, `PRODUCT_REJECTED`, `PRODUCT_REMOVED`, `LOW_STOCK`, `QUESTION_ASKED`, `STATEMENT_APPROVED`, `PAYOUT_SENT`, `PAYOUT_FAILED`, `STORE_APPROVED`, `STORE_NEEDS_INFO`, `STORE_REJECTED`, `STORE_SUSPENDED`, `STORE_REINSTATED`, `STORE_TERMINATED`, `PAYMENT_AWAITING_CHECK`, `STORE_APPLICATION_RECEIVED`, `ORDER_LIMIT`, `LOW_STOCK_ADMIN`, `PASSWORD_CHANGED`, `CAMPAIGN` |  |
+| `staff[][].enabled` | boolean |  |  |
+| `staff[][].email` | boolean |  |  |
+
+```json
+{
+  "notifyStores": true,
+  "staff": [
+    {
+      "kind": "ORDER_PLACED",
+      "enabled": true,
+      "email": true
+    }
+  ]
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/email/settings`
+
+**data is null when the marketplace has no mail server of its own yet.**
+
+The password is never returned.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `View`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `enabled` | boolean |  |
+| `host` | string |  |
+| `port` | integer |  |
+| `security` | string |  |
+| `username` | string |  |
+| `passwordSet` | boolean | whether a password is stored; the password itself is never returned |
+| `fromAddress` | string |  |
+| `fromName` | string |  |
+| `updatedAt` | string (date-time) |  |
+| `lastSentAt` | string (date-time) |  |
+| `lastError` | string |  |
+
+</details>
+
+### `PUT /api/v1/admin/email/settings`
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`SettingsRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `enabled` | boolean |  |  |
+| `host` | string | **required**; max length 253; pattern `^[A-Za-z0-9.-]+$` |  |
+| `port` | integer |  |  |
+| `security` | string | **required**; pattern `^(STARTTLS\|SSL)$` |  |
+| `username` | string | **required**; max length 254 |  |
+| `password` | string | max length 200 |  |
+| `fromAddress` | string (email) | **required**; max length 254 |  |
+| `fromName` | string | max length 80; pattern `^[^<>\r\n]*$` |  |
+
+```json
+{
+  "enabled": true,
+  "host": "text",
+  "port": 1,
+  "security": "text",
+  "username": "Some name",
+  "password": "a-strong-password-1",
+  "fromAddress": "someone@example.com",
+  "fromName": "Some name"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `POST /api/v1/admin/email/settings/test`
+
+**Queues a test message through the saved settings; the result shows in GET /settings (lastSentAt, lastError).**
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`TestRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `to` | string (email) | **required**; max length 254 |  |
+
+```json
+{
+  "to": "someone@example.com"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/email/templates`
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Template`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].key` | string |  |
+| `[].subject` | string |  |
+| `[].body` | string |  |
+| `[].footer` | string |  |
+| `[].variables` | string[] | what this template can use, besides the administrators' own variables |
+| `[].customised` | boolean |  |
+
+</details>
+
+### `PUT /api/v1/admin/email/templates/{key}`
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `key` | path | string | **required** |  |
+
+**Request body** (`TemplateRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `subject` | string | **required**; max length 200 |  |
+| `body` | string | **required**; max length 4000 |  |
+| `footer` | string | **required**; max length 500 |  |
+
+```json
+{
+  "subject": "text",
+  "body": "text",
+  "footer": "text"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `DELETE /api/v1/admin/email/templates/{key}`
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `key` | path | string | **required** |  |
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/email/variables`
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Variable`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `[].name` | string |  |
+| `[].value` | string |  |
+
+</details>
+
+### `PUT /api/v1/admin/email/variables`
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`VariablesRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `variables` | object[] | **required**; min items 0; max items 30 |  |
+| `variables[][].name` | string | **required**; min length 1; pattern `^[a-z][A-Za-z0-9]{0,39}$` |  |
+| `variables[][].value` | string | **required**; max length 500 |  |
+
+```json
+{
+  "variables": [
+    {
+      "name": "Some name",
+      "value": "text"
+    }
+  ]
+}
+```
+
+**Response** 200: `data` is `null`.
+
 ### Error codes of communication-service
 
 Besides the common ones in the README. Each endpoint's description names the codes it is known for;
@@ -10357,6 +13228,7 @@ switch on `code`, and show `message` (it is written for the user).
 |---|---|---|
 | 403 | `FEATURE_NOT_IN_PLAN` | This feature is not included in this marketplace's plan. |
 | 404 | `CAMPAIGN_NOT_FOUND` | Campaign not found. |
+| 404 | `EMAIL_TEMPLATE_NOT_FOUND` | Email template not found. |
 | 404 | `NOTIFICATION_NOT_FOUND` | Notification not found. |
 | 409 | `CONCURRENT_MODIFICATION` | This record was changed by someone else. Please refresh and try again. |
 | 409 | `CONFLICT` | This action conflicts with the current state. Please refresh and try again. |
@@ -10364,7 +13236,12 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `CAMPAIGN_DATES_INVALID` | A campaign must end after it starts, and run at most 90 days. |
 | 422 | `CODE_ATTEMPTS_EXCEEDED` | Too many wrong codes. Please request a new code. |
 | 422 | `CODE_INVALID` | The code is wrong or has expired. |
+| 422 | `MAIL_NOT_CONFIGURED` | Email is not set up for this marketplace yet. An administrator has to add the mail server. |
+| 422 | `MAIL_PASSWORD_REQUIRED` | Enter the password for this mail server and username. |
+| 422 | `MAIL_SERVER_NOT_ALLOWED` | Use a public mail server on port 25, 465, 587 or 2525. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Background jobs (scheduler-service)
 
@@ -10793,6 +13670,8 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `BUSINESS_RULE_VIOLATION` | The request breaks a business rule. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `SCHEDULE_TOO_FREQUENT` | This job cannot run that often. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Warehouse transfers (transfer-service)
 
@@ -11336,6 +14215,8 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `RECEIPT_LINES_MISMATCH` | List every item of the transfer once, with what arrived. |
 | 422 | `SAME_WAREHOUSE` | Choose two different warehouses. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Store earnings, settlement and payouts (finance-service)
 
@@ -11572,6 +14453,136 @@ Administrators and finance.
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | string (uuid) |  |
+
+</details>
+
+### `GET /api/v1/admin/finance/payout-schedule`
+
+**data is null until the admin sets the payout days (until then no store is ever due).**
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Schedule`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `frequency` | enum |  |
+| `weekdays` | integer[] |  |
+| `monthDays` | integer[] |  |
+| `updatedBy` | string |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `PUT /api/v1/admin/finance/payout-schedule`
+
+**WEEKLY with weekdays (1 Monday ..**
+
+7 Sunday), or MONTHLY with dates (1..31; past the month's end means its last day). On those days the stores owed money show as due, and as overdue until they are paid.
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`ScheduleRequest`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `frequency` | enum | **required**; one of `WEEKLY`, `MONTHLY` |  |
+| `weekdays` | integer[] | min items 0; max items 7 |  |
+| `monthDays` | integer[] | min items 0; max items 31 |  |
+
+```json
+{
+  "frequency": "WEEKLY",
+  "weekdays": [
+    1
+  ],
+  "monthDays": [
+    1
+  ]
+}
+```
+
+**Response** 200: `data` is `Schedule`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `frequency` | enum |  |
+| `weekdays` | integer[] |  |
+| `monthDays` | integer[] |  |
+| `updatedBy` | string |  |
+| `updatedAt` | string (date-time) |  |
+
+</details>
+
+### `GET /api/v1/admin/finance/payouts-due`
+
+**Every store with money outstanding, those due today first: approved and not yet transferred (pay now), or ready for the next settlement.**
+
+storesDue drives the "payouts due" alert.
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Summary`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `pending` | number | ordered, not yet delivered (an estimate: price less commission) |
+| `onHold` | number | delivered; waiting for the return window to end or the order to be paid |
+| `eligible` | number | ready for the next settlement |
+| `openAdjustments` | number |  |
+| `inSettlement` | number | on statements not yet fully paid, after VAT on commission and adjustments |
+| `paid` | number | paid out, before TDS; tdsWithheld of it went to IRD for the store |
+| `tdsWithheld` | number |  |
+| `balance` | number | everything delivered and not yet paid, as the books show it (negative: the store owes) |
+
+</details>
+
+### `GET /api/v1/admin/finance/payouts-due/{vendorId}`
+
+**A store's delivered orders not yet paid to it (since its previous payout), with cash on delivery apart from online.**
+
+- **Who:** Signed in as ADMIN or FINANCE.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+| Parameter | In | Type | Rules | Meaning |
+|---|---|---|---|---|
+| `vendorId` | path | string (uuid) | **required** |  |
+
+**Response** 200: `data` is `StoreOrders`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `vendorId` | string (uuid) |  |
+| `vendorName` | string |  |
+| `lastPaidOn` | string (date) | the last transfer to the store; null for a store never paid (then its orders since it began) |
+| `cashOnDelivery` | number |  |
+| `online` | number |  |
+| `total` | number |  |
+| `orders` | object[] |  |
+| `orders[][].id` | string (uuid) |  |
+| `orders[][].orderNumber` | string |  |
+| `orders[][].paymentMethod` | string |  |
+| `orders[][].sales` | number | sold, less goods returned; commission likewise; earning = sales − commission |
+| `orders[][].commission` | number |  |
+| `orders[][].returned` | number | the goods returned (already off sales) |
+| `orders[][].earning` | number |  |
+| `orders[][].placedAt` | string (date-time) |  |
+| `orders[][].deliveredAt` | string (date-time) |  |
+| `orders[][].holdUntil` | string (date-time) |  |
+| `orders[][].orderPaid` | boolean | the customer's money has reached the marketplace (cash verified, or paid online) |
+| `orders[][].state` | string | IN_RETURN_WINDOW, AWAITING_COLLECTION (customer's money not received), READY_TO_SETTLE or ON_STATEMENT (on a settlement, see statementNumber) |
+| `orders[][].statementNumber` | string |  |
 
 </details>
 
@@ -12096,10 +15107,13 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `NOTHING_TO_SETTLE` | No store has anything eligible to settle yet. |
 | 422 | `PAYOUT_DATE_INVALID` | The payout date cannot be in the future or before the settlement. |
 | 422 | `PAYOUT_EXCEEDS_BALANCE` | This is more than is left to pay on the statement. |
+| 422 | `PAYOUT_SCHEDULE_INVALID` | Choose at least one payout day: weekdays for weekly, dates for monthly. |
 | 422 | `QUOTA_EXCEEDED` | The plan's limit for this has been reached. |
 | 422 | `STATEMENT_NOT_HELD` | This statement is not held. |
 | 422 | `STATEMENT_NOT_PAYABLE` | This statement cannot be paid now: it is held, paid, has nothing to pay or is not approved. |
 | 422 | `TDS_RATE_IN_USE` | A TDS rate can only be set from today onwards. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |
 
 ## Books, VAT, TDS and IRD invoices (accounting-service)
 
@@ -12741,6 +15755,52 @@ Administrators only.
 ```json
 {
   "accountCode": "CODE1"
+}
+```
+
+**Response** 200: `data` is `null`.
+
+### `GET /api/v1/admin/accounting/settings/invoice-template`
+
+- **Who:** Signed in, any role (a customer account is enough).
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`
+
+**Response** 200: `data` is `Template`
+
+<details><summary>Fields</summary>
+
+| Field | Type | Meaning |
+|---|---|---|
+| `logoUrl` | string |  |
+| `contactLine` | string |  |
+| `terms` | string |  |
+| `footerNote` | string |  |
+| `signatureLabel` | string |  |
+
+</details>
+
+### `PUT /api/v1/admin/accounting/settings/invoice-template`
+
+- **Who:** Signed in as ADMIN.
+- **Headers:** `X-Tenant`, `Authorization: Bearer <accessToken>`, `Content-Type: application/json`
+
+**Request body** (`Template`)
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| `logoUrl` | string | max length 500; pattern `^(https://[^\s<>"]+\|/api/gw/files/[0-9a-f-]{36}/stores/[0-9a-f-]{36}\.(png\|jpg\|webp))$` |  |
+| `contactLine` | string | max length 200; pattern `^[^<>]*$` |  |
+| `terms` | string | max length 1000; pattern `^[^<>]*$` |  |
+| `footerNote` | string | max length 300; pattern `^[^<>]*$` |  |
+| `signatureLabel` | string | max length 80; pattern `^[^<>]*$` |  |
+
+```json
+{
+  "logoUrl": "https://example.com/x",
+  "contactLine": "text",
+  "terms": "text",
+  "footerNote": "Optional note",
+  "signatureLabel": "text"
 }
 ```
 
@@ -13535,3 +16595,5 @@ switch on `code`, and show `message` (it is written for the user).
 | 422 | `SYSTEM_ACCOUNT_LOCKED` | This control account is kept by the system and cannot be changed or posted to by hand. |
 | 422 | `VOUCHERS_PENDING` | Approve or reject the vouchers waiting in this period first. |
 | 422 | `VOUCHER_TYPE_MISMATCH` | These lines make a different voucher: payment when cash or bank is credited, receipt when debited, contra when only cash and bank accounts are used, otherwise journal. |
+| 503 | `MARKETPLACE_BUSY` | This marketplace is very busy right now. Please try again in a moment. |
+| 503 | `MARKETPLACE_UPGRADING` | This marketplace is being updated. Please try again in a few minutes. |

@@ -130,8 +130,11 @@ public class OrderDeadlines {
     int expireUnacceptedBatch() {
         return Objects.requireNonNull(tx.execute(status -> {
             List<UUID> ids = jdbc.sql("""
-                            select id from vendor_orders where status = 'AWAITING_ACCEPTANCE' and acceptance_due_at < :now
-                            order by acceptance_due_at limit :batch for update skip locked
+                            select v.id from vendor_orders v join customer_orders o on o.id = v.customer_order_id
+                            where v.status = 'AWAITING_ACCEPTANCE' and v.acceptance_due_at < :now
+                              -- An unpaid prepaid order cannot be accepted; the payment deadline ends it instead.
+                              and (o.payment_method = 'CASH_ON_DELIVERY' or o.verified_paid - o.refunded >= o.total_payable)
+                            order by v.acceptance_due_at limit :batch for update of v skip locked
                             """)
                     .param("now", Timestamp.from(clock.instant())).param("batch", BATCH).query(UUID.class).list();
             for (UUID id : ids) {

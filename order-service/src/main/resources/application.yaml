@@ -78,6 +78,8 @@ mvm:
       order.vendor-order-delivered: [ catalog-service, finance-service, accounting-service ]
       order.return-received: [ finance-service, accounting-service ]
       order.return-decided: [ communication-service ]
+      order.refund-due: [ payment-service ]
+      order.ready-for-stores: [ communication-service ]
       order.daily-limit: [ communication-service ]
       order.vendor-order-status-changed: [ communication-service, finance-service ]
     endpoints:
@@ -86,6 +88,7 @@ mvm:
       catalog-service: ${CATALOG_URL}
       finance-service: ${FINANCE_URL}
       accounting-service: ${ACCOUNTING_URL}
+      payment-service: ${PAYMENT_URL}
 
 management:
   endpoints:

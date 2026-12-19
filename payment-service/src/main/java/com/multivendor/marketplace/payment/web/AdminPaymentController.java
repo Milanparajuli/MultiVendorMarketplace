@@ -158,9 +158,25 @@ public class AdminPaymentController {
             @Valid @RequestBody RefundRequest body) {
         var result = idempotency.run(CurrentUser.require().id(), key, "refund.request", body, RefundResponse.class,
                 () -> new IdempotencyStore.Result<>(HttpStatus.CREATED.value(), RefundResponse.from(refunds.request(body.paymentId(), body.amount(),
-                        body.reason().strip(), body.providerReference())), "Refund recorded. Another person must approve it.", false));
+                        body.reason().strip(), body.providerReference(), body.paidFrom())), "Refund recorded. Another person must approve it.", false));
         return ResponseEntity.status(result.status()).header("Idempotent-Replayed", String.valueOf(result.replayed()))
                 .body(ApiResponse.ok(result.data(), result.message()));
+    }
+
+    /** Record that a refund listed as due has been sent. Another person then approves it. FINANCE or ADMIN. */
+    @PostMapping("/refunds/{refundId}/sent")
+    @PreAuthorize("hasAnyRole('FINANCE', 'ADMIN')")
+    public ApiResponse<RefundResponse> refundSent(@PathVariable UUID refundId,
+                                                  @Valid @RequestBody com.multivendor.marketplace.payment.web.dto.PaymentDtos.RefundSentRequest body) {
+        return ApiResponse.ok(RefundResponse.from(refunds.sent(refundId, body.providerReference(), body.paidFrom())),
+                "Refund recorded. Another person must approve it.");
+    }
+
+    /** Refunds owed and not sent yet, oldest first (at most 200). FINANCE or ADMIN. */
+    @GetMapping("/refunds/due")
+    @PreAuthorize("hasAnyRole('FINANCE', 'ADMIN')")
+    public ApiResponse<List<RefundResponse>> refundsDue() {
+        return ApiResponse.ok(refunds.due().stream().map(RefundResponse::from).toList(), "Refunds due loaded.");
     }
 
     /** Approve a refund someone else recorded; the order's balance changes now. FINANCE or ADMIN. */

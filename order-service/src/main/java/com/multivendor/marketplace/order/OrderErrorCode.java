@@ -36,6 +36,7 @@ public enum OrderErrorCode implements ErrorCode {
     DELIVERY_OUT_OF_AREA(HttpStatus.UNPROCESSABLE_CONTENT, "A store in your cart does not deliver this far. Remove its items or choose a nearer address."),
     DELIVERY_SETTINGS_INVALID(HttpStatus.BAD_REQUEST, "These delivery settings are not valid."),
     INVALID_DATE_RANGE(HttpStatus.BAD_REQUEST, "Choose a range that ends after it starts and spans at most 400 days."),
+    PAYMENT_REQUIRED_BEFORE_ACCEPTANCE(HttpStatus.UNPROCESSABLE_CONTENT, "This order is not paid yet. You can accept it once the payment is confirmed."),
     PAYMENT_REQUIRED_BEFORE_DISPATCH(HttpStatus.UNPROCESSABLE_CONTENT, "Prepaid orders can be dispatched only when fully paid.");
 
     private final HttpStatus httpStatus;

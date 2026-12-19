@@ -45,7 +45,10 @@
 
     <select id="vendorOrders" resultType="com.multivendor.marketplace.order.query.OrderRows$SaleSummaryRow">
         select v.id, v.order_number, o.order_number as customer_order_number, v.status, o.payment_method,
-               (v.status = 'ACCEPTED' and (o.payment_method = 'CASH_ON_DELIVERY' or o.payment_status in ('PAID', 'OVERPAID'))) as ready_to_ship,
+               (v.status = 'ACCEPTED' and (o.payment_method = 'CASH_ON_DELIVERY'
+                    or (o.verified_paid > 0 and o.verified_paid - o.refunded >= o.total_payable))) as ready_to_ship,
+               (v.status = 'AWAITING_ACCEPTANCE' and o.payment_method &lt;&gt; 'CASH_ON_DELIVERY'
+                    and not (o.verified_paid > 0 and o.verified_paid - o.refunded >= o.total_payable)) as awaiting_payment,
                v.goods_subtotal - v.discount_total - v.returned_amount as net_amount,
                (select coalesce(sum(i.quantity), 0) from order_items i where i.vendor_order_id = v.id) as item_count,
                o.placed_at, v.acceptance_due_at,

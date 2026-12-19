@@ -72,7 +72,8 @@ public final class OrderViews {
      * {@code commission}: what the store is paid on, before marketplace coupons and less received returns.
      */
     public record SaleView(UUID id, String orderNumber, String customerOrderNumber, VendorOrderStatus status,
-                           PaymentMethod paymentMethod, boolean readyToShip, BigDecimal goodsSubtotal, BigDecimal discountTotal,
+                           PaymentMethod paymentMethod, boolean readyToShip, boolean awaitingPayment, BigDecimal goodsSubtotal,
+                           BigDecimal discountTotal,
                            BigDecimal netAmount, Instant placedAt, Instant acceptanceDueAt, Instant acceptedAt,
                            Instant dispatchedAt, Instant deliveredAt, String cancelledBy, String cancelReason, List<ItemView> items,
                            BigDecimal earningGoods, BigDecimal commission) {
@@ -80,7 +81,8 @@ public final class OrderViews {
         static SaleView of(VendorOrder v, com.multivendor.marketplace.order.query.OrderRows.Earnings earned) {
             CustomerOrder o = v.getCustomerOrder();
             return new SaleView(v.getId(), v.getOrderNumber(), o.getOrderNumber(), v.getStatus(), o.getPaymentMethod(),
-                    v.getStatus() == VendorOrderStatus.ACCEPTED && o.readyToShip(), v.getGoodsSubtotal(), v.getDiscountTotal(),
+                    v.getStatus() == VendorOrderStatus.ACCEPTED && o.readyToShip(),
+                    v.getStatus() == VendorOrderStatus.AWAITING_ACCEPTANCE && !o.readyToShip(), v.getGoodsSubtotal(), v.getDiscountTotal(),
                     v.netAmount(), o.getPlacedAt(), v.getAcceptanceDueAt(), v.getAcceptedAt(), v.getDispatchedAt(),
                     v.getDeliveredAt(), v.getCancelledBy(), v.getCancelReason(),
                     v.getItems().stream().map(i -> ItemView.of(i, true)).toList(),

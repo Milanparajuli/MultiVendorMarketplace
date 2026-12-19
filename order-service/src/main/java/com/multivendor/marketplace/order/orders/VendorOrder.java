@@ -62,7 +62,7 @@ public class VendorOrder extends BaseEntity {
     @Column(name = "returned_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal returnedAmount = BigDecimal.ZERO.setScale(2);
 
-    @Column(name = "acceptance_due_at", nullable = false, updatable = false)
+    @Column(name = "acceptance_due_at", nullable = false)
     private Instant acceptanceDueAt;
 
     @Column(name = "accepted_at")
@@ -115,6 +115,11 @@ public class VendorOrder extends BaseEntity {
         VendorOrderStatus previous = status;
         status = target;
         return previous;
+    }
+
+    /** A prepaid order was paid: the store gets its whole time to accept from now. */
+    void restartAcceptance(Instant placedAt, Instant now) {
+        acceptanceDueAt = now.plus(java.time.Duration.between(placedAt, acceptanceDueAt));
     }
 
     VendorOrderStatus accept(Instant now) {

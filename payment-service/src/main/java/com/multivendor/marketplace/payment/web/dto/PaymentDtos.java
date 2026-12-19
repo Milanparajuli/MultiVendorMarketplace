@@ -116,17 +116,27 @@ public final class PaymentDtos {
     public record RefundRequest(@NotNull UUID paymentId,
                                 @NotNull @DecimalMin("0.01") @Digits(integer = 10, fraction = 2) BigDecimal amount,
                                 @NotBlank @Size(min = 5, max = 300) @Pattern(regexp = SAFE_TEXT) String reason,
-                                @NotBlank @Size(max = 100) @Pattern(regexp = "^[A-Za-z0-9_./-]+$") String providerReference) {
+                                @NotBlank @Size(max = 100) @Pattern(regexp = "^[A-Za-z0-9_./-]+$") String providerReference,
+                                @Pattern(regexp = PAID_FROM) String paidFrom) {
     }
+
+    /** @param paidFrom where the money was sent from; required for cash collected on delivery */
+    public record RefundSentRequest(@NotBlank @Size(max = 100) @Pattern(regexp = "^[A-Za-z0-9_./-]+$") String providerReference,
+                                    @Pattern(regexp = PAID_FROM) String paidFrom) {
+    }
+
+    private static final String PAID_FROM = "^(ESEWA|KHALTI|BANK_TRANSFER|QR)$";
 
     public record RefundDecisionRequest(@Size(max = 300) @Pattern(regexp = SAFE_TEXT) String note) {
     }
 
     public record RefundResponse(UUID id, UUID orderId, UUID paymentId, BigDecimal amount, String reason, String providerReference, String status,
-                                 UUID requestedBy, UUID decidedBy, String decisionNote, Instant decidedAt, Instant createdAt) {
+                                 UUID requestedBy, UUID decidedBy, String decisionNote, Instant decidedAt, Instant createdAt,
+                                 String orderNumber, String paidFrom) {
         public static RefundResponse from(Refund r) {
             return new RefundResponse(r.getId(), r.getOrderId(), r.getPaymentId(), r.getAmount(), r.getReason(), r.getProviderReference(),
-                    r.getStatus().name(), r.getRequestedBy(), r.getDecidedBy(), r.getDecisionNote(), r.getDecidedAt(), r.getCreatedAt());
+                    r.getStatus().name(), r.getRequestedBy(), r.getDecidedBy(), r.getDecisionNote(), r.getDecidedAt(), r.getCreatedAt(),
+                    r.getOrderNumber(), r.getPaidFrom());
         }
     }
 }

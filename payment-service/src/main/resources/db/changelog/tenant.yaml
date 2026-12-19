@@ -12,3 +12,5 @@ databaseChangeLog:
       file: db/changelog/tenant/004-qr-codes-and-collections.sql
   - include:
       file: db/changelog/tenant/005-qr-pictures-as-files.sql
+  - include:
+      file: db/changelog/tenant/006-refunds-due.sql

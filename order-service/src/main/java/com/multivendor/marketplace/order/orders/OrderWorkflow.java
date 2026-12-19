@@ -60,6 +60,9 @@ public class OrderWorkflow {
 
     public void accept(VendorOrder part, String actor) {
         Instant now = clock.instant();
+        if (part.getStatus() == VendorOrderStatus.AWAITING_ACCEPTANCE && !part.getCustomerOrder().readyToShip()) {
+            throw new BusinessException(OrderErrorCode.PAYMENT_REQUIRED_BEFORE_ACCEPTANCE);
+        }
         VendorOrderStatus previous = part.accept(now);
         changed(part, previous, actor, null, "VENDOR_ORDER_ACCEPTED");
         events.vendorOrderStatusChanged(part, null, null);
@@ -93,6 +96,7 @@ public class OrderWorkflow {
             }
         }
         orderStatusChanged(order, before, actor, reason);
+        events.refundDue(order, reason);
         if (!heldVariants.isEmpty()) {
             events.stockReleased(order, heldVariants, reason);
         }
@@ -140,7 +144,14 @@ public class OrderWorkflow {
         orderStatusChanged(order, status, "payment-service", null);
         if (nowPaid) {
             events.paymentCompleted(order);
+            if (order.getPaymentMethod().prepaid()) {
+                List<VendorOrder> waiting = order.getVendorOrders().stream()
+                        .filter(v -> v.getStatus() == VendorOrderStatus.AWAITING_ACCEPTANCE).toList();
+                waiting.forEach(v -> v.restartAcceptance(order.getPlacedAt(), clock.instant()));
+                events.readyForStores(order, waiting);
+            }
         }
+        events.refundDue(order, "Paid more than the order owes.");
         return nowPaid;
     }
 

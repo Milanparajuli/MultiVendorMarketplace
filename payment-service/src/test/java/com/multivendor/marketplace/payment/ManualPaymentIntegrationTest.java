@@ -62,6 +62,8 @@ class ManualPaymentIntegrationTest {
     JdbcClient jdbc;
     @Autowired
     TestTenant testTenant;
+    @Autowired
+    com.multivendor.marketplace.payment.refund.RefundService refunds;
     @MockitoBean
     OrderClient orders;
 
@@ -241,7 +243,31 @@ class ManualPaymentIntegrationTest {
                 .andExpect(jsonPath("$.code").value("PAYMENT_REFERENCE_TAKEN"));
         call(post("/api/v1/admin/payments/refunds").header("Idempotency-Key", UUID.randomUUID().toString()), financeA,
                 Map.of("paymentId", id, "amount", "200.00", "reason", "One item returned", "providerReference", "CASH-RF-1"))
+                .andExpect(jsonPath("$.code").value("REFUND_SOURCE_REQUIRED"));
+        call(post("/api/v1/admin/payments/refunds").header("Idempotency-Key", UUID.randomUUID().toString()), financeA,
+                Map.of("paymentId", id, "amount", "200.00", "reason", "One item returned", "providerReference", "CASH-RF-1",
+                        "paidFrom", "BANK_TRANSFER"))
                 .andExpect(status().isCreated());
+
+        // The order now costs 2,500 of the 3,200 received: 200 is already recorded, so 500 is listed, and only once.
+        refunds.due(order, new BigDecimal("2500.00"), "Returned items were received.");
+        refunds.due(order, new BigDecimal("2500.00"), "Returned items were received.");
+        JsonNode due = data(call(get("/api/v1/admin/payments/refunds/due"), financeA, null).andExpect(status().isOk()));
+        List<JsonNode> mine = due.valueStream().filter(r -> r.get("orderId").asString().equals(order.toString())).toList();
+        assertThat(mine).hasSize(1);
+        assertThat(mine.getFirst().get("amount").decimalValue()).isEqualByComparingTo("500.00");
+        String dueId = mine.getFirst().get("id").asString();
+        call(post("/api/v1/admin/payments/refunds/" + dueId + "/approve"), financeB, null)
+                .andExpect(jsonPath("$.code").value("REFUND_ALREADY_DECIDED"));
+        String sent = "/api/v1/admin/payments/refunds/" + dueId + "/sent";
+        call(post(sent), financeA, Map.of("providerReference", "NABIL-RF-9")).andExpect(jsonPath("$.code").value("REFUND_SOURCE_REQUIRED"));
+        call(post(sent), financeA, Map.of("providerReference", "NABIL-RF-9", "paidFrom", "BANK_TRANSFER"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("REQUESTED"));
+        call(post("/api/v1/admin/payments/refunds/" + dueId + "/approve"), financeA, null).andExpect(jsonPath("$.code").value("REFUND_SAME_PERSON"));
+        call(post("/api/v1/admin/payments/refunds/" + dueId + "/approve"), financeB, null).andExpect(status().isOk());
+        // Booked against the bank it left from, not the cash with riders.
+        assertThat(jdbc.sql("select payload ->> 'channel' from outbox_events where event_type = 'payment.refunded' and payload ->> 'orderId' = :o")
+                .param("o", order.toString()).query(String.class).list()).containsExactly("BANK_TRANSFER");
         // Online-payment admin screens stay off on this plan.
         call(get("/api/v1/admin/payments/providers"), adminToken, null).andExpect(jsonPath("$.code").value("FEATURE_NOT_IN_PLAN"));
     }

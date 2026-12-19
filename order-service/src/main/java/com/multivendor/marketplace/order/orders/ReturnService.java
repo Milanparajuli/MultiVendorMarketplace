@@ -138,6 +138,7 @@ public class ReturnService {
             VendorOrder part = order.vendorOrder(r.vendorOrderId()).orElseThrow();
             part.addReturned(r.refundAmount());
             order.recompute(now);
+            events.refundDue(order, "Returned items were received.");
             OrderItem item = part.getItems().stream().filter(i -> i.getVariantId().equals(r.variantId())).findFirst().orElseThrow();
             // Units of this line already back: the commission reversed so far is the commission on them.
             int before = jdbc.sql("""

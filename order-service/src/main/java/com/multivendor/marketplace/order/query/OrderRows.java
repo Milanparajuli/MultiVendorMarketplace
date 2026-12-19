@@ -22,7 +22,7 @@ public final class OrderRows {
 
     /** A vendor order in the vendor's list. {@code readyToShip}: accepted and, if prepaid, fully paid. */
     public record SaleSummaryRow(UUID id, String orderNumber, String customerOrderNumber, String status, String paymentMethod,
-                                 boolean readyToShip, BigDecimal netAmount, int itemCount, Instant placedAt,
+                                 boolean readyToShip, boolean awaitingPayment, BigDecimal netAmount, int itemCount, Instant placedAt,
                                  Instant acceptanceDueAt, BigDecimal sellerAmount) {
     }
 

@@ -49,7 +49,7 @@ public class OrderReports {
                           (select coalesce(sum(v.goods_subtotal - v.discount_total), 0) from vendor_orders v
                              where v.created_at >= :month and %1$s) as sales_this_month,
                           (select count(*) from vendor_orders where status = 'AWAITING_ACCEPTANCE') as awaiting_store,
-                          (select count(*) from vendor_orders where status = 'AWAITING_ACCEPTANCE' and acceptance_due_at < :now) as late_acceptance,
+                          (select count(*) from vendor_orders v join customer_orders o on o.id = v.customer_order_id where v.status = 'AWAITING_ACCEPTANCE' and v.acceptance_due_at < :now and (o.payment_method = 'CASH_ON_DELIVERY' or o.verified_paid - o.refunded >= o.total_payable)) as late_acceptance,
                           (select count(*) from vendor_orders where status = 'ACCEPTED') as awaiting_dispatch,
                           (select count(*) from vendor_orders where status = 'DELIVERY_FAILED') as failed_deliveries,
                           (select count(*) from customer_orders where status <> 'CANCELLED' and payment_status in ('UNPAID', 'PARTIALLY_PAID')) as unpaid_orders,
