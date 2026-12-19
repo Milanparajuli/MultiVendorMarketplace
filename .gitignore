@@ -16,3 +16,9 @@ docs/working.txt
 
 # Uploaded files
 /uploads/
+
+# Assistant notes: kept locally, not pushed
+AGENTS.md
+CLAUDE.md
+requirements.md
+HANDOFF.md
